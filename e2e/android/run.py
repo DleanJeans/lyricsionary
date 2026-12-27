@@ -430,6 +430,62 @@ def test_suggest():
     device.write_storage({'@lyricsionary_words': kept.get('@lyricsionary_words', '[]')})
 
 
+def test_synonyms():
+    """LYR-568: synonyms of synonyms in the Word Editor and in a guess, from the real Wiktionary. Only runs when named."""
+    device.stop()
+    kept = device.read_storage()
+    device.write_storage(fixtures.synonym_storage())
+
+    def suggestions():
+        return [node.desc.replace('Wiktionary meaning: ', '') for node in find(r'Wiktionary meaning: .*')]
+
+    device.launch('lyricsionary://word/humilie?lang=French')
+    started = time.time()
+    shown = []
+    while time.time() - started < 60:
+        now = suggestions()
+        if now != shown:
+            shown = now
+            note(f'humilie after {time.time() - started:.0f} s: {", ".join(shown)}')
+        time.sleep(1)
+    device.screenshot('43-synonyms-editor')
+    assert len(shown) > 6, f'no deeper synonyms: {shown}'
+    device.stop()
+    device.launch('lyricsionary://word/humilie?lang=French')
+    started = time.time()
+    while time.time() - started < 40 and len(suggestions()) < len(shown):
+        time.sleep(1)
+    note(f'opened again: {len(suggestions())} of {len(shown)} after {time.time() - started:.0f} s')
+
+    device.stop()
+    device.launch()
+    time.sleep(20)
+    device.launch('lyricsionary://songs')
+    time.sleep(8)
+    device.tap_at(*wait(rf'.*{fixtures.SYNONYM_SONG}.*', 120).center)
+    time.sleep(10)
+    device.tap_at(*locate('inscrivons'))
+    time.sleep(12)
+    device.tap_at(*wait(r'Your answer', 60).center)
+    time.sleep(2)
+    # The box starts with the word itself in French
+    shell('input keyevent KEYCODE_MOVE_END')
+    for _ in range(12):
+        shell('input keyevent KEYCODE_DEL')
+    shell('input text enroll')
+    time.sleep(2)
+    device.screenshot('44-synonyms-guess')
+    device.tap_at(*wait(r'Check answer').center)
+    time.sleep(8)
+    device.screenshot('45-synonyms-result')
+    right = bool(find(r'(?s).*Right!.*'))
+    note(f'"enroll" for inscrivons: {"right" if right else "wrong"}')
+    alive('synonyms')
+    device.stop()
+    device.write_storage({key: kept.get(key, '[]') for key in ('@lyricsionary_songs', '@lyricsionary_words')})
+    assert right, '"enroll" was marked wrong'
+
+
 def base_form_after(seconds):
     """How long until "Form of" shows on the open Word tab, or None."""
     started = time.time()
@@ -642,13 +698,13 @@ def main():
     device.adb('logcat', '-G', '16M', check=False)
     device.adb('logcat', '-c', check=False)
     only = os.environ.get('E2E_TESTS', '').split()
-    tests = [('screens', test_screens), ('tabs', test_tabs), ('library', test_library), ('import', test_import), ('read header', test_read_header), ('phrase', test_phrase), ('frame', test_frame), ('drag', test_drag), ('panel', test_panel), ('reimport', test_reimport), ('load', test_load), ('base', test_base), ('suggest', test_suggest)]
+    tests = [('screens', test_screens), ('tabs', test_tabs), ('library', test_library), ('import', test_import), ('read header', test_read_header), ('phrase', test_phrase), ('frame', test_frame), ('drag', test_drag), ('panel', test_panel), ('reimport', test_reimport), ('load', test_load), ('base', test_base), ('suggest', test_suggest), ('synonyms', test_synonyms)]
     results, failed = [], False
     seed()
     for name, test in tests:
         if only and name.split()[-1] not in only and name != 'import':
             continue
-        if name in ('tabs', 'library', 'load', 'base', 'suggest') and name not in only:
+        if name in ('tabs', 'library', 'load', 'base', 'suggest', 'synonyms') and name not in only:
             continue
         notes.clear()
         started = time.time()

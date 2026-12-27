@@ -109,6 +109,21 @@ def suggest_storage():
     return {'@lyricsionary_words': json.dumps([word]), '@lyricsionary_word_tab': json.dumps('meanings')}
 
 
+SYNONYM_SONG = 'Synonymlied'
+
+
+def synonym_storage():
+    """A song with two saved French verbs at 0%: one to guess by another meaning's synonym, one with synonyms to follow (LYR-568)."""
+    before = int(time.time() * 1000) - 86_400_000
+    lines = ['nous inscrivons nos noms', 'elle humilie son ami']
+    song = {'id': 'song-syn', 'songName': SYNONYM_SONG, 'artistName': 'Die Emulatoren', 'originalLyrics': '\n'.join(lines), 'originalLanguages': ['French'],
+            'translations': [], 'createdAt': before, 'updatedAt': before, 'lastOpenedAt': before, 'openCount': 1}
+    words = [{'id': f'word-{word}', 'word': word, 'language': 'French', 'pronunciation': '/x/', 'savedAt': before, 'lastLookedUp': before,
+              'contexts': [{'context': line, 'definition': definition, 'partOfSpeech': 'verb', 'fromSong': True, 'songId': 'song-syn', 'songName': SYNONYM_SONG}]}
+             for word, definition, line in (('inscrivons', 'inscribe', lines[0]), ('humilie', 'humiliate', lines[1]))]
+    return {'@lyricsionary_songs': json.dumps([song]), '@lyricsionary_words': json.dumps(words), '@lyricsionary_word_tab': json.dumps('meanings')}
+
+
 def tab_storage():
     """12 listed books (no text) and 150 snippets, to time switching between them (LYR-493)."""
     now = int(time.time() * 1000)

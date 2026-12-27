@@ -292,6 +292,32 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
     const drawn = withUnder(withMarks(withBand(renderWord(tail ? word.slice(0, -tail.length) : word, i), i), i), i);
     return hyphenAfter(i) ? withHyphen(drawn, i) : drawn;
   }
+  // The color of the word next to the hyphen at `i` with the higher level, the one before it when they tie
+  function hyphenShade(i: number): { color: string; ink: Ink } {
+    const before = shadeOf(i - 1, 'last');
+    const after = shadeOf(i + 1, 'first');
+    return after.rank > before.rank ? after : before;
+  }
+  // A word's level color and how well it's known, as renderWord colors it; of an elided word, e.g. d'herbe,
+  // the part on the `side` next to the hyphen
+  function shadeOf(i: number, side: 'first' | 'last'): { color: string; ink: Ink; rank: number } {
+    const whole = cleanLyricWord(textWords[i]);
+    const parts = (hasFrenchLanguage || hasItalianLanguage) && whole && hasContractedPrefix(whole) && !findWordEntry(whole)
+      ? splitElisionParts(whole) ?? []
+      : [];
+    const word = parts.length > 1 ? parts[side === 'first' ? 0 : parts.length - 1] : whole;
+    const entry = word ? (parts.length > 1 ? findWordEntry(word) : findSavedEntry(word)) : undefined;
+    const language = lineLanguages?.[0] || 'unknown';
+    const ignored = !!word && (isIgnoredWord(whole, language) || isIgnoredWord(word, language));
+    const listed = !entry && !ignored && !!word && isListed(word);
+    const level = entry?.masteryLevel ?? (listed ? 'Known' : undefined);
+    const color = ignored
+      ? Colors.textMuted
+      : highlightNewWords
+      ? (entry || listed ? Colors.textMuted : Colors.text)
+      : showMasteryLevelColors && level ? getMasteryLevelColor(level) : Colors.text;
+    return { color, ink: { word: word.toLowerCase(), token: i }, rank: ignored ? -1 : level ? LEVEL_RANK[level] : 0 };
+  }
   function hyphenAfter(i: number): boolean {
     return !!textWords[i]?.trim() && CHAIN_HYPHEN.test(textWords[i + 1] ?? '');
   }
@@ -641,9 +667,11 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
             : Colors.text;
         // Punctuation on its own after a space (French "fait ?", "fait »") takes the word before it
         const followsWord = !cleanedWord && isSpacedClosingPunctuation(word) && !!lastWordColor;
-        const baseColor = followsWord && lastWordColor ? lastWordColor : ownColor;
-        const ink = followsWord && lastWordInk ? lastWordInk : ownInk;
-        if (cleanedWord) {
+        // The hyphen between two words of a sentence written with hyphens takes the better-known one's color
+        const joining = CHAIN_HYPHEN.test(word) && textWords[i - 1]?.trim() && textWords[i + 1]?.trim() ? hyphenShade(i) : null;
+        const baseColor = joining ? joining.color : followsWord && lastWordColor ? lastWordColor : ownColor;
+        const ink = joining ? joining.ink : followsWord && lastWordInk ? lastWordInk : ownInk;
+        if (cleanedWord && !joining) {
           lastWordColor = ownColor;
           lastWordInk = ownInk;
         }
@@ -849,6 +877,7 @@ const inkColor = (said: boolean | undefined, own: string): string => (said ? Col
 const GAP = '_____';
 /** The hyphen between two words of a sentence written with hyphens, a token of its own (splitHyphenSentence) */
 const CHAIN_HYPHEN = /^[-‐‑]$/;
+const LEVEL_RANK = { Seen: 1, Recognized: 2, Recalled: 3, Known: 4 } as const;
 
 // A token of only closing punctuation, e.g. ? ! : ; » ” ) …
 export const isSpacedClosingPunctuation = (token: string) => /^[?!:;»”’)\]}….,]+$/.test(token);

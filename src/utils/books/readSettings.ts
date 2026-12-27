@@ -3,7 +3,7 @@
  * or Meaning off for reading doesn't change how songs look. A book starts from Learn's values the first time.
  */
 
-import { splitLyricTokens } from '../cleanLyrics';
+import { splitHyphenSentence, splitLyricTokens } from '../cleanLyrics';
 import { isCjkWord } from '../cjkWords';
 import { clampMargin, MARGIN_SLIDERS, PAGE_MARGIN_DEFAULTS, PAGE_WIDTHS, type PageMarginSettings } from './margins';
 import { clampSplitRatio, SPLIT_RATIO_DEFAULT } from './splitView';
@@ -119,8 +119,12 @@ const KEYS: (keyof BookSettings)[] = [
 /** A justified paragraph's word spaces are gaps between its words, so none is left at a line's end (LYR-274) */
 export const justifiedWordGap = (fontSize: number, wideWordSpacing: boolean) => fontSize * (wideWordSpacing ? 0.88 : 0.28);
 
-/** Chinese, Japanese and Thai are laid out a character at a time with no spaces, so gaps would break their words apart */
-export const canJustify = (sentences: string[]) => !sentences.some((sentence) => splitLyricTokens(sentence).some(isCjkWord));
+/**
+ * Chinese, Japanese and Thai are laid out a character at a time with no spaces, so gaps would break their words apart.
+ * The same goes for a sentence written with hyphens: justifying would spread space after each of its hyphens
+ */
+export const canJustify = (sentences: string[]) => !sentences.some((sentence) =>
+  splitLyricTokens(sentence).some(isCjkWord) || sentence.split(/\s+/).some((token) => splitHyphenSentence(token).length > 1));
 
 export const clampBookFontSize = (size: number) => Math.max(BOOK_FONT_MIN, Math.min(BOOK_FONT_MAX, Math.round(size)));
 

@@ -26,6 +26,14 @@ describe('learnFrom', () => {
     expect(withException(viForEnglish, 'English', 'French').except).toEqual([{ language: 'English', from: 'French' }]);
     expect(withoutException(viForEnglish, 'English')).toEqual(NO_LEARN_FROM);
   });
+  // LYR-540
+  it('keeps a language on the default until its From is picked', () => {
+    const added = withException({ default: 'French', except: [] }, 'German', '');
+    expect(isLearnFrom(added)).toBe(true);
+    expect(learnFromFor('German', added)).toBe('French');
+    expect(learnFromFor('German', withException(NO_LEARN_FROM, 'German', ''))).toBe('English');
+    expect(withException(added, 'German', 'Vietnamese').except).toEqual([{ language: 'German', from: 'Vietnamese' }]);
+  });
   it('validates and syncs the saved setting', () => {
     expect(isLearnFrom(viForEnglish)).toBe(true);
     expect(isLearnFrom({ except: [{ language: 'English' }] })).toBe(false);

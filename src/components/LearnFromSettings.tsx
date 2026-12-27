@@ -14,10 +14,11 @@ import { Text } from './Text';
 /** What the picker asks: the default, which language to add, or what `language` is learned from */
 type Ask = { kind: 'default' } | { kind: 'add' } | { kind: 'from'; language: string };
 
+/** An empty `language` is a row whose From isn't picked yet */
 function FromPill({ language, picked, label, onPress }: { language: string; picked?: boolean; label: string; onPress: () => void }) {
   return (
     <TouchableOpacity style={[local.pill, picked && local.pillPicked]} accessibilityRole="button" accessibilityLabel={label} onPress={onPress}>
-      <Text style={local.pillText}>{`${getFlagForLanguage(language)} ${language}`}</Text>
+      <Text style={language ? local.pillText : local.pillEmpty}>{language ? `${getFlagForLanguage(language)} ${language}` : 'Select'}</Text>
       <Ionicons name="chevron-down" size={14} color={Colors.text} />
     </TouchableOpacity>
   );
@@ -61,12 +62,15 @@ export default function LearnFromSettings() {
             title: 'Add a language you learn',
             value: [],
             languages: selectedFirst(LANGUAGES.filter((l) => !exceptionOf(l.name)), learned),
-            confirmText: 'Next',
-            onConfirm: ([language]: string[]) => show({ kind: 'from', language }),
+            confirmText: 'Add',
+            onConfirm: ([language]: string[]) => {
+              setSetting(withException(setting, language, ''));
+              close();
+            },
           }
         : {
             title: `Learn ${ask.language} from`,
-            value: exceptionOf(ask.language) ? [exceptionOf(ask.language)!.from] : [],
+            value: exceptionOf(ask.language)?.from ? [exceptionOf(ask.language)!.from] : [],
             languages: selectedFirst(LANGUAGES.filter((l) => l.name !== ask.language), native),
             confirmText: ([l]: string[]) => (l ? `Use ${l}` : 'Use'),
             onConfirm: ([from]: string[]) => {
@@ -95,7 +99,7 @@ export default function LearnFromSettings() {
             <Text style={styles.flag}>{getFlagForLanguage(language)}</Text>
             <Text style={styles.name}>{language}</Text>
             <Ionicons name="arrow-forward" size={16} color={Colors.textMuted} />
-            <FromPill language={from} picked label={`Learn ${language} from ${from}`} onPress={() => show({ kind: 'from', language })} />
+            <FromPill language={from} picked={!!from} label={from ? `Learn ${language} from ${from}` : `Pick what ${language} is learned from`} onPress={() => show({ kind: 'from', language })} />
           </View>
         ))}
         <AddLanguageRow label="Add a language" onPress={() => show({ kind: 'add' })} />
@@ -120,4 +124,5 @@ const local = StyleSheet.create({
   },
   pillPicked: { borderColor: Colors.primary, backgroundColor: `${Colors.primary}2A` },
   pillText: { fontSize: 14, color: Colors.text },
+  pillEmpty: { fontSize: 14, color: Colors.textMuted },
 });

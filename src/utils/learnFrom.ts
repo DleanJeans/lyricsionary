@@ -12,6 +12,7 @@ export const DEFAULT_LEARN_FROM = 'English';
 export interface LearnFrom {
   /** Unset until one is picked, so nothing changes before */
   default?: string;
+  /** `from` is empty on a row added but not picked yet (LYR-540): that language stays on the default */
   except: { language: string; from: string }[];
 }
 
@@ -30,7 +31,7 @@ export const isLearnFrom = (value: unknown): value is LearnFrom => {
 /** The language picked in Settings for `language`; undefined when none was, or it's the language itself */
 export function pickedLearnFrom(language: string | undefined, setting: LearnFrom): string | undefined {
   if (!language) return undefined;
-  const from = setting.except.find((e) => isSameLanguage(e.language, language))?.from ?? setting.default;
+  const from = setting.except.find((e) => isSameLanguage(e.language, language))?.from || setting.default;
   return from && !isSameLanguage(from, language) ? from : undefined;
 }
 

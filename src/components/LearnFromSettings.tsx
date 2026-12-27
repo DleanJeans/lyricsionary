@@ -1,25 +1,32 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { getFlagForLanguage, getLanguageNameFromCode, isSameLanguage, LANGUAGES } from '../constants/languages';
 import { Colors } from '../constants/theme';
+import { useIsWide } from '../hooks/useLayout';
 import { useStore } from '../store/useStore';
 import { DEFAULT_LEARN_FROM, useLearnFrom, withException, withoutException } from '../utils/learnFrom';
 import { useNativeLanguages } from '../utils/nativeLanguages';
-import { selectedFirst } from '../utils/selectedFirst';
-import LanguagePicker from './LanguagePicker';
+import type { Rect } from '../utils/dropdownPlace';
+import LanguageDropdown, { type LanguageDropdownProps } from './LanguageDropdown';
 import { AddLanguageRow, languageRowStyles as styles } from './LanguageRows';
 import { Text } from './Text';
 
-/** What the picker asks: the default, which language to add, or what `language` is learned from */
+/** What the dropdown asks: the default, which language to add, or what `language` is learned from */
 type Ask = { kind: 'default' } | { kind: 'add' } | { kind: 'from'; language: string };
 
+const idOf = (ask: Ask) => (ask.kind === 'from' ? `from ${ask.language}` : ask.kind);
+
+/** The widths of the dropdown where there is room for one of its own; on a phone it takes its row's */
+const ADD_WIDTH = 300;
+const FROM_WIDTH = 280;
+
 /** An empty `language` is a row whose From isn't picked yet */
-function FromPill({ language, picked, label, onPress }: { language: string; picked?: boolean; label: string; onPress: () => void }) {
+function FromPill({ language, picked, open, label, onPress }: { language: string; picked?: boolean; open: boolean; label: string; onPress: () => void }) {
   return (
-    <TouchableOpacity style={[local.pill, picked && local.pillPicked]} accessibilityRole="button" accessibilityLabel={label} onPress={onPress}>
+    <TouchableOpacity style={[local.pill, picked && local.pillPicked, open && local.pillOpen]} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ expanded: open }} onPress={onPress}>
       <Text style={language ? local.pillText : local.pillEmpty}>{language ? `${getFlagForLanguage(language)} ${language}` : 'Select'}</Text>
-      <Ionicons name="chevron-down" size={14} color={Colors.text} />
+      <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={14} color={Colors.text} />
     </TouchableOpacity>
   );
 }
@@ -29,14 +36,18 @@ export default function LearnFromSettings() {
   const [setting, setSetting] = useLearnFrom();
   const [native] = useNativeLanguages();
   const songs = useStore((s) => s.songs);
-  // Kept while the picker fades out, so its title doesn't change on the way
-  const [ask, setAsk] = useState<Ask>({ kind: 'default' });
-  const [open, setOpen] = useState(false);
-  const show = (next: Ask) => {
-    setAsk(next);
-    setOpen(true);
+  const isWide = useIsWide();
+  const [dropdown, setDropdown] = useState<{ ask: Ask; anchor: Rect } | null>(null);
+  // Each row and each thing tapped in it, by the dropdown's id: a phone's dropdown opens from the row
+  const rows = useRef<Record<string, View | null>>({});
+  const triggers = useRef<Record<string, View | null>>({});
+  const show = (ask: Ask) => {
+    const id = idOf(ask);
+    const from = (isWide && ask.kind !== 'add' ? triggers : rows).current[id];
+    from?.measureInWindow((x, y, width, height) => setDropdown({ ask, anchor: { x, y, width, height } }));
   };
-  const close = () => setOpen(false);
+  const close = () => setDropdown(null);
+  const isOpen = (ask: Ask) => !!dropdown && idOf(dropdown.ask) === idOf(ask);
 
   const defaultFrom = setting.default ?? DEFAULT_LEARN_FROM;
   const exceptionOf = (language: string) => setting.except.find((e) => isSameLanguage(e.language, language));
@@ -45,66 +56,86 @@ export default function LearnFromSettings() {
     [songs],
   );
 
-  const picker =
-    ask.kind === 'default'
-      ? {
-          title: 'Learn from',
-          value: [defaultFrom],
-          languages: selectedFirst(LANGUAGES, native),
-          confirmText: ([l]: string[]) => (l ? `Use ${l}` : 'Use'),
-          onConfirm: ([language]: string[]) => {
-            setSetting({ ...setting, default: language });
-            close();
-          },
-        }
-      : ask.kind === 'add'
-        ? {
-            title: 'Add a language you learn',
-            value: [],
-            languages: selectedFirst(LANGUAGES.filter((l) => !exceptionOf(l.name)), learned),
-            confirmText: 'Add',
-            onConfirm: ([language]: string[]) => {
-              setSetting(withException(setting, language, ''));
-              close();
-            },
-          }
-        : {
-            title: `Learn ${ask.language} from`,
-            value: exceptionOf(ask.language)?.from ? [exceptionOf(ask.language)!.from] : [],
-            languages: selectedFirst(LANGUAGES.filter((l) => l.name !== ask.language), native),
-            confirmText: ([l]: string[]) => (l ? `Use ${l}` : 'Use'),
-            onConfirm: ([from]: string[]) => {
-              setSetting(withException(setting, ask.language, from));
-              close();
-            },
-            removeText: exceptionOf(ask.language) ? `Remove, use default (${defaultFrom})` : undefined,
-            onRemove: () => {
-              setSetting(withoutException(setting, ask.language));
-              close();
-            },
-          };
+  const picker = (ask: Ask): Omit<LanguageDropdownProps, 'anchor' | 'width' | 'align' | 'onClose'> => {
+    if (ask.kind === 'default') {
+      return {
+        value: defaultFrom,
+        languages: LANGUAGES,
+        likely: [defaultFrom, ...native],
+        onPick: (language) => {
+          setSetting({ ...setting, default: language });
+          close();
+        },
+      };
+    }
+    if (ask.kind === 'add') {
+      return {
+        languages: LANGUAGES.filter((l) => !exceptionOf(l.name)),
+        likely: learned,
+        onPick: (language) => {
+          setSetting(withException(setting, language, ''));
+          close();
+        },
+      };
+    }
+    const from = exceptionOf(ask.language)?.from || undefined;
+    return {
+      value: from,
+      languages: LANGUAGES.filter((l) => l.name !== ask.language),
+      likely: [from, ...native, DEFAULT_LEARN_FROM],
+      onPick: (language) => {
+        setSetting(withException(setting, ask.language, language));
+        close();
+      },
+      removeText: `Remove, use default (${defaultFrom})`,
+      onRemove: () => {
+        setSetting(withoutException(setting, ask.language));
+        close();
+      },
+    };
+  };
+
+  const pill = (ask: Ask, language: string, picked: boolean, label: string) => (
+    <View ref={(view) => { triggers.current[idOf(ask)] = view; }} collapsable={false}>
+      <FromPill language={language} picked={picked} open={isOpen(ask)} label={label} onPress={() => show(ask)} />
+    </View>
+  );
+  const rowRef = (ask: Ask) => (view: View | null) => {
+    rows.current[idOf(ask)] = view;
+  };
 
   return (
     <View style={styles.box}>
       <Text style={styles.title}>Learn from</Text>
       <Text style={styles.hint}>The language your songs and books are translated into, in DeepL translations, Learn, quizzes and Write.</Text>
-      <View style={styles.row}>
+      <View ref={rowRef({ kind: 'default' })} collapsable={false} style={styles.row}>
         <Text style={styles.name}>Default</Text>
-        <FromPill language={defaultFrom} label={`Learn from ${defaultFrom} by default`} onPress={() => show({ kind: 'default' })} />
+        {pill({ kind: 'default' }, defaultFrom, false, `Learn from ${defaultFrom} by default`)}
       </View>
       <Text style={styles.title}>Except</Text>
       <View>
         {setting.except.map(({ language, from }) => (
-          <View key={language} style={styles.row}>
+          <View key={language} ref={rowRef({ kind: 'from', language })} collapsable={false} style={styles.row}>
             <Text style={styles.flag}>{getFlagForLanguage(language)}</Text>
             <Text style={styles.name}>{language}</Text>
             <Ionicons name="arrow-forward" size={16} color={Colors.textMuted} />
-            <FromPill language={from} picked={!!from} label={from ? `Learn ${language} from ${from}` : `Pick what ${language} is learned from`} onPress={() => show({ kind: 'from', language })} />
+            {pill({ kind: 'from', language }, from, !!from, from ? `Learn ${language} from ${from}` : `Pick what ${language} is learned from`)}
           </View>
         ))}
-        <AddLanguageRow label="Add a language" onPress={() => show({ kind: 'add' })} />
+        <View ref={rowRef({ kind: 'add' })} collapsable={false}>
+          <AddLanguageRow label="Add a language" onPress={() => show({ kind: 'add' })} />
+        </View>
       </View>
-      <LanguagePicker visible={open} onClose={close} {...picker} />
+      {dropdown && (
+        <LanguageDropdown
+          key={idOf(dropdown.ask)}
+          {...picker(dropdown.ask)}
+          anchor={dropdown.anchor}
+          width={isWide ? (dropdown.ask.kind === 'add' ? ADD_WIDTH : FROM_WIDTH) : dropdown.anchor.width}
+          align={isWide && dropdown.ask.kind !== 'add' ? 'right' : 'left'}
+          onClose={close}
+        />
+      )}
     </View>
   );
 }
@@ -123,6 +154,7 @@ const local = StyleSheet.create({
     backgroundColor: Colors.surfaceLight,
   },
   pillPicked: { borderColor: Colors.primary, backgroundColor: `${Colors.primary}2A` },
+  pillOpen: { borderColor: Colors.primaryLight },
   pillText: { fontSize: 14, color: Colors.text },
   pillEmpty: { fontSize: 14, color: Colors.textMuted },
 });

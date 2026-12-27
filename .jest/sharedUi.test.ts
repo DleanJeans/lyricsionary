@@ -18,6 +18,7 @@ describe('shared UI pieces', () => {
       'components/CefrLevel.tsx',
       'components/Dialog.tsx',
       'components/Dropdown.tsx',
+      'components/LanguageDropdown.tsx',
       'components/Popover.tsx',
       'components/ReviewSession.tsx',
       'components/VocabTest.tsx',

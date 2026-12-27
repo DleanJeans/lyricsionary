@@ -5,7 +5,7 @@ import { StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Text } from './Text';
 import { Colors, Opacity } from '../constants/theme';
-import { GLASS_BAR_HEIGHT, GLASS_ICON } from '../utils/glassHeader';
+import { GLASS_BAR_HEIGHT, GLASS_ICON, GLASS_SOURCE_HEIGHT } from '../utils/glassHeader';
 
 export interface TabSwitchOption<K extends string> {
   key: K;
@@ -27,9 +27,10 @@ export interface TabSwitchOption<K extends string> {
 }
 
 /** The pill tab switch used by Learn's Song | Quiz | Write, and Words' Saved | Top | Unsaved, so every tab row looks the same */
-export function TabSwitch<K extends string>({ options, selected, onSelect, fill = false, fit = false, short = false, underline = false, compact = false, stacked = false, cycleKey, glass = false }: {
+export function TabSwitch<K extends string>({ options, selected, onSelect, fill = false, fit = false, short = false, underline = false, compact = false, stacked = false, cycleKey, glass = false, tall = false }: {
   options: TabSwitchOption<K>[];
-  selected: K;
+  /** null: none is lit */
+  selected: K | null;
   onSelect: (key: K) => void;
   /** Stretch the tabs across the full width */
   fill?: boolean;
@@ -47,6 +48,8 @@ export function TabSwitch<K extends string>({ options, selected, onSelect, fill 
   cycleKey?: string;
   /** On a piece of Liquid Glass, as tall as it: nothing drawn behind the tabs but the open one's plain fill (LYR-566) */
   glass?: boolean;
+  /** With glass: as tall as the Word Editor's bar */
+  tall?: boolean;
 }) {
   const next = options[(options.findIndex((o) => o.key === selected) + 1) % options.length]?.key;
   const keyOf = (o: TabSwitchOption<K>) => o.shortcut ?? (cycleKey && o.key === next ? cycleKey : undefined);
@@ -82,7 +85,7 @@ export function TabSwitch<K extends string>({ options, selected, onSelect, fill 
     );
   }
   return (
-    <View style={[styles.switch, fill && styles.fill, glass && styles.switchGlass]} accessibilityRole="tablist">
+    <View style={[styles.switch, fill && styles.fill, glass && styles.switchGlass, tall && styles.switchTall]} accessibilityRole="tablist">
       {options.map((o) => {
         const on = o.key === selected && !o.disabled;
         const iconOnly = short && o.key !== selected && !!o.icon;
@@ -90,7 +93,7 @@ export function TabSwitch<K extends string>({ options, selected, onSelect, fill 
           <TouchableOpacity
             key={o.key}
             {...(keyOf(o) && shortcut(keyOf(o)!))}
-            style={[styles.option, fill && !fit && styles.optionFill, iconOnly && styles.optionShort, compact && styles.optionCompact, fit && styles.optionFit, glass && styles.optionGlass, glass && iconOnly && styles.optionGlassShort, on && styles.optionOn, o.disabled && styles.optionOff]}
+            style={[styles.option, fill && !fit && styles.optionFill, iconOnly && styles.optionShort, compact && styles.optionCompact, fit && styles.optionFit, glass && styles.optionGlass, glass && compact && styles.optionGlassCompact, glass && iconOnly && styles.optionGlassShort, on && styles.optionOn, o.disabled && styles.optionOff]}
             onPress={() => onSelect(o.key)}
             disabled={o.disabled}
             hitSlop={4}
@@ -133,7 +136,10 @@ const styles = StyleSheet.create({
   },
   fill: { alignSelf: 'stretch' },
   switchGlass: { height: GLASS_BAR_HEIGHT, padding: 4, borderWidth: 0, backgroundColor: 'transparent' },
+  switchTall: { height: GLASS_SOURCE_HEIGHT },
   optionGlass: { justifyContent: 'center', gap: 5, paddingHorizontal: 11, borderRadius: GLASS_BAR_HEIGHT / 2 },
+  // Three names beside two buttons on a small iPhone
+  optionGlassCompact: { paddingHorizontal: 9 },
   optionGlassShort: { minWidth: 32, paddingHorizontal: 7 },
   textGlass: { fontSize: 14, color: GLASS_ICON },
   option: {

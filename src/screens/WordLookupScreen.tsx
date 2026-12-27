@@ -3,7 +3,7 @@ import { findSynonyms, withSynonyms, type MeaningSynonyms } from '../utils/engli
 import { isSnippetBookId } from '../utils/snippets/ids';
 import { shortcut, shortcutMenu } from '../utils/webShortcuts';
 import TimedSpinner from '../components/TimedSpinner';
-import { TabSwitch } from '../components/TabSwitch';
+import { TabSwitch, type TabSwitchOption } from '../components/TabSwitch';
 import { resumeReview } from '../navigation/reviewResume';
 import { Ionicons } from '@expo/vector-icons';
 import { ignoreAndDropAutoSaved } from '../utils/autoSavedWord';
@@ -76,6 +76,9 @@ import { getEndonym, isSameLanguage } from '../constants/languages';
 import { isIpaKept, isWordIgnored, useStore } from '../store/useStore';
 import { makeKnownListChecker } from '../utils/knownList';
 import FoldAway from '../components/FoldAway';
+import GlassSourceBar, { type WordSource } from '../components/GlassSourceBar';
+import { Glass } from '../navigation/floatingTabBar';
+import { GLASS_SOURCE_HEIGHT, glassSourceBottom } from '../utils/glassHeader';
 import { isSaveEnter } from '../utils/enterSaves';
 import { saveButtonLabel, saveSnapshotKey, snapshotChanges } from '../utils/saveSnapshot';
 import { contextTranslationLines } from '../utils/wordOfTheDay';
@@ -146,6 +149,11 @@ const underKeyboard = {
   automaticallyAdjustKeyboardInsets: true,
   keyboardDismissMode: Platform.OS === 'ios' ? 'on-drag' : 'none',
 } as const;
+
+const SOURCE_TABS: TabSwitchOption<WordSource>[] = [
+  { key: 'wiktionary', label: 'Wiktionary', icon: 'book-outline' },
+  { key: 'google', label: 'Google', icon: 'logo-google' },
+];
 
 /** `placeSwitch` (LYR-288): the book reader on wide web adds the button that moves Word Details */
 export default function WordLookupScreen({ embedded = false, placeSwitch = false, onListen }: { embedded?: boolean; placeSwitch?: boolean; /** Beside a book: the voice starts at the word's sentence (LYR-419) */ onListen?: () => void }) {
@@ -1403,6 +1411,16 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
   };
   const closePreview = useCallback(() => setPreview(null), []);
 
+  // iPhone: the tabs are Liquid Glass over the details' end, with Save beside them, and stay there over the page (LYR-566)
+  const sourceGlass = !!Glass && !isWide && !embedded;
+  const glassBottom = glassSourceBottom(insets.bottom);
+  const detailsEnd = sourceGlass ? GLASS_SOURCE_HEIGHT + glassBottom + 16 : SHEET_PEEK_HEIGHT + 16;
+  const pickSource = (source: WordSource) => {
+    // Tapping a tab also pulls the browser up
+    if (source === 'google') switchToGoogle();
+    else switchToWiktionary();
+    setSheetUp(true);
+  };
   const sourceTabs = (
     <View style={styles.sourceSelector} accessibilityRole="tablist">
       {sheetUp && (
@@ -1418,17 +1436,9 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
       <View style={{ flex: 1 }}>
         <TabSwitch
           fill
-          selected={lookupSource as 'wiktionary' | 'google'}
-          onSelect={(source) => {
-            // Tapping a tab also pulls the browser up
-            if (source === 'google') switchToGoogle();
-            else switchToWiktionary();
-            setSheetUp(true);
-          }}
-          options={[
-            { key: 'wiktionary', label: 'Wiktionary', icon: 'book-outline' },
-            { key: 'google', label: 'Google', icon: 'logo-google' },
-          ]}
+          selected={lookupSource as WordSource}
+          onSelect={pickSource}
+          options={SOURCE_TABS}
         />
       </View>
     </View>
@@ -1511,6 +1521,8 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
             ref={webViewRef}
             source={{ uri: currentUrl }}
             style={styles.webview}
+            // The page runs behind the glass tabs, and its end can still be scrolled clear of them
+            {...(sourceGlass && { contentInset: { top: 0, left: 0, right: 0, bottom: GLASS_SOURCE_HEIGHT + glassBottom + 8 } })}
             onNavigationStateChange={(navState) => {
               setPageTitle(navState.title ?? '');
               setCanGoBackInWebView(navState.canGoBack);
@@ -1752,6 +1764,17 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
         onExpandedChange={setSheetUp}
         peekHeight={SHEET_PEEK_HEIGHT}
         top={sourceTabs}
+        bar={sourceGlass && (
+          <View style={{ paddingBottom: glassBottom }} pointerEvents="box-none">
+            <GlassSourceBar
+              options={SOURCE_TABS}
+              open={sheetUp ? (lookupSource as WordSource) : null}
+              onPick={pickSource}
+              onClose={() => setSheetUp(false)}
+              save={{ hidden: saveHidden || sheetUp, busy: isSaving, label: saveLabelRef.current || saveButtonLabel(!!existingWord), onPress: handleSave }}
+            />
+          </View>
+        )}
         sheet={browser}
       >
       <View style={styles.content}>
@@ -1766,7 +1789,7 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
       {/* Word and Skills start at their top for each word; only the open tab is built, the others once opened */}
       <View style={styles.panes} onLayout={tabSlide.onLayout}>
       <TabPane key={`word\u0001${lookupKey}`} {...tabSlide.pane(0)}>
-        <ScrollView style={styles.content} contentContainerStyle={styles.tabContent} keyboardShouldPersistTaps="handled" {...underKeyboard}>
+        <ScrollView style={styles.content} contentContainerStyle={{ paddingBottom: detailsEnd }} keyboardShouldPersistTaps="handled" {...underKeyboard}>
         {!detailsDrawn ? detailsLoading : (
         <View style={styles.fieldSection}>
           <View style={styles.field}>
@@ -1932,7 +1955,7 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
       <ScrollView
         ref={scrollViewRef}
         style={styles.content}
-        contentContainerStyle={{ paddingBottom: SHEET_PEEK_HEIGHT + 16, minHeight: cardAnchor.minHeight }}
+        contentContainerStyle={{ paddingBottom: detailsEnd, minHeight: cardAnchor.minHeight }}
         keyboardShouldPersistTaps="handled"
         {...underKeyboard}
         {...cardAnchor.scrollProps}
@@ -2088,7 +2111,7 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
       </ScrollView>
       </TabPane>
       <TabPane key={`skills\u0001${lookupKey}`} {...tabSlide.pane(2)}>
-        <ScrollView style={styles.content} contentContainerStyle={styles.tabContent} keyboardShouldPersistTaps="handled" {...underKeyboard}>
+        <ScrollView style={styles.content} contentContainerStyle={{ paddingBottom: detailsEnd }} keyboardShouldPersistTaps="handled" {...underKeyboard}>
         {!detailsDrawn ? detailsLoading : (
         <View style={styles.fieldSection}>
           {skillsEntry && (
@@ -2121,7 +2144,7 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
 
       {/* Save stays under the details and goes away while the browser is up. It slides up once there is
           something to save; the bottom inset stays when it's away, so the tabs clear the system bar */}
-      {!sheetUp && (
+      {!sheetUp && !sourceGlass && (
         <View style={[styles.saveArea, { paddingBottom: insets.bottom }]}>
           <FoldAway collapsed={saveHidden}>
             <View style={styles.saveBar} aria-hidden={saveHidden}>
@@ -2356,7 +2379,6 @@ const styles = StyleSheet.create({
   splitEditor: { paddingHorizontal: 16, paddingBottom: 10, backgroundColor: Colors.surface },
   // One surface with the header and the word's line above them
   tabs: { backgroundColor: Colors.surface },
-  tabContent: { paddingBottom: SHEET_PEEK_HEIGHT + 16 },
   contextSection: {
     padding: 16,
     backgroundColor: Colors.surface,

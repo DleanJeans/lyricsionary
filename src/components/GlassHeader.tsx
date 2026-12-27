@@ -1,5 +1,5 @@
 import React from 'react';
-import { Platform, ScrollView, StyleSheet, TouchableOpacity, View, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewProps, type StyleProp, type ViewProps, type ViewStyle } from 'react-native';
+import { ActivityIndicator, FlatList, Platform, ScrollView, StyleSheet, TouchableOpacity, View, type NativeScrollEvent, type FlatListProps, type NativeSyntheticEvent, type ScrollViewProps, type StyleProp, type ViewProps, type ViewStyle } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import Animated, { useAnimatedScrollHandler, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
@@ -11,8 +11,8 @@ import { gradientStyle } from '../utils/gradientStyle';
 import { scrolledTo } from '../utils/hidingRows';
 
 /**
- * The pieces of Read's and Song's Liquid Glass header (LYR-566, useGlassHeader). Each takes the `glass` of its screen,
- * and without one draws what the screen drew before.
+ * The pieces of the Liquid Glass headers of Read, Song, the Library and Words (LYR-566, useGlassHeader). Each takes the
+ * `glass` of its screen, and without one draws what the screen drew before.
  */
 
 /** Plain rows of the header: over the text on a background of their own, and slid up behind the glass as it scrolls */
@@ -36,7 +36,7 @@ function SlidingRows({ glass, first, bleed, style, children }: { glass: GlassHea
 export const GlassGap = () => <View style={styles.gap} pointerEvents="none" />;
 
 /** The glass row, which stays while the text and the plain rows pass behind it, with a soft fade up to the screen's top */
-export function GlassBar({ glass, side, children }: { glass: GlassHeader; /** In from the edges of the header it's in */ side: number; children: React.ReactNode }) {
+export function GlassBar({ glass, side, children }: { glass: Pick<GlassHeader, 'hidden' | 'top'>; /** In from the edges of the header it's in */ side: number; children: React.ReactNode }) {
   const { hidden, top } = glass;
   const shown = useAnimatedStyle(() => ({ opacity: glassFadeOpacity(hidden.value) }));
   return (
@@ -68,22 +68,32 @@ export interface GlassAction {
   label: string;
   /** A plain fill, never glass on glass */
   on?: boolean;
+  /** A spinner in the icon's place, and it can't be pressed */
+  busy?: boolean;
   onPress: () => void;
   /** For a popover that points at the button */
   anchor?: React.RefObject<View | null>;
 }
 
-/** The header's round buttons in one shared piece of glass */
-export function GlassActions({ actions }: { actions: GlassAction[] }) {
+/** A round button on a piece of glass */
+export function GlassButton({ icon, label, on, busy, onPress, anchor }: Omit<GlassAction, 'key'>) {
+  return (
+    <View ref={anchor} collapsable={false} style={styles.actionRoom}>
+      <TouchableOpacity style={[styles.action, on && styles.actionOn]} hitSlop={ACTION_SLOP} onPress={onPress} disabled={busy} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected: !!on, busy: !!busy }}>
+        {busy ? <ActivityIndicator size="small" color={GLASS_ICON} /> : <Ionicons name={icon} size={18} color={on ? Colors.white : GLASS_ICON} />}
+      </TouchableOpacity>
+    </View>
+  );
+}
+
+/** The header's round buttons in one shared piece of glass, with a screen's own after them */
+export function GlassActions({ actions, children }: { actions: GlassAction[]; children?: React.ReactNode }) {
   return (
     <GlassPill style={styles.actions}>
-      {actions.map(({ key, icon, label, on, onPress, anchor }) => (
-        <View key={key} ref={anchor} collapsable={false} style={styles.actionRoom}>
-          <TouchableOpacity style={[styles.action, on && styles.actionOn]} hitSlop={ACTION_SLOP} onPress={onPress} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected: !!on }}>
-            <Ionicons name={icon} size={18} color={on ? Colors.white : GLASS_ICON} />
-          </TouchableOpacity>
-        </View>
+      {actions.map(({ key, ...action }) => (
+        <GlassButton key={key} {...action} />
       ))}
+      {children}
     </GlassPill>
   );
 }
@@ -101,8 +111,8 @@ export function GlassScroll({ glass, ref, ...props }: GlassScrollProps) {
   return glass ? <FollowedScroll glass={glass} scrollRef={ref} {...props} /> : <ScrollView ref={ref} {...props} />;
 }
 
-function FollowedScroll({ glass, scrollRef, style, children, onScroll, onScrollBeginDrag, ...props }: ScrollViewProps & { glass: GlassHeader; scrollRef?: React.Ref<ScrollView> }) {
-  const room = useGlassRoom(glass);
+/** The header follows a finger's scrolling, and the screen still hears of it */
+function useFollow(glass: GlassHeader, { onScroll, onScrollBeginDrag }: Pick<ScrollViewProps, 'onScroll' | 'onScrollBeginDrag'>) {
   const { hidden, pinned, height } = glass;
   const last = useSharedValue(0);
   const byHand = useSharedValue(false);
@@ -110,7 +120,7 @@ function FollowedScroll({ glass, scrollRef, style, children, onScroll, onScrollB
   latest.current = { onScroll, onScrollBeginDrag };
   const tellScroll = React.useCallback((nativeEvent: NativeScrollEvent) => latest.current.onScroll?.({ nativeEvent } as NativeSyntheticEvent<NativeScrollEvent>), []);
   const tellDrag = React.useCallback((nativeEvent: NativeScrollEvent) => latest.current.onScrollBeginDrag?.({ nativeEvent } as NativeSyntheticEvent<NativeScrollEvent>), []);
-  const follow = useAnimatedScrollHandler(
+  return useAnimatedScrollHandler(
     {
       onBeginDrag: (e) => {
         byHand.value = true;
@@ -132,12 +142,51 @@ function FollowedScroll({ glass, scrollRef, style, children, onScroll, onScrollB
     },
     [tellScroll, tellDrag],
   );
+}
+
+function FollowedScroll({ glass, scrollRef, style, children, onScroll, onScrollBeginDrag, ...props }: ScrollViewProps & { glass: GlassHeader; scrollRef?: React.Ref<ScrollView> }) {
+  const room = useGlassRoom(glass);
+  const follow = useFollow(glass, { onScroll, onScrollBeginDrag });
   return (
     <Animated.ScrollView ref={scrollRef as React.Ref<Animated.ScrollView>} {...props} style={[style, room > 0 && { marginTop: -room }]} onScroll={follow} scrollEventThrottle={16}>
       <View collapsable={false} style={{ height: room }} />
       {children as ViewProps['children']}
     </Animated.ScrollView>
   );
+}
+
+type GlassListProps<T> = FlatListProps<T> & { glass: GlassHeader | null | undefined; /** Which of the screen's views it's in, each with a header of its own height */ view: string; ref?: React.Ref<FlatList<T>> };
+
+/** A list inside a GlassPane: its rows start under the glass header, which follows its scrolling */
+export function GlassList<T>({ glass, view, ref, ...props }: GlassListProps<T>) {
+  return glass ? <FollowedList glass={glass} view={view} listRef={ref} {...props} /> : <FlatList ref={ref} {...props} />;
+}
+
+const AnimatedFlatList = Animated.createAnimatedComponent(FlatList) as unknown as typeof FlatList;
+
+function FollowedList<T>({ glass, view, listRef, onScroll, onScrollBeginDrag, contentContainerStyle, ...props }: FlatListProps<T> & { glass: GlassHeader; view: string; listRef?: React.Ref<FlatList<T>> }) {
+  const room = useGlassRoom(glass, view);
+  const follow = useFollow(glass, { onScroll, onScrollBeginDrag });
+  return <AnimatedFlatList<T> ref={listRef} {...props} contentContainerStyle={[contentContainerStyle, { paddingTop: room }]} onScroll={follow} scrollEventThrottle={16} />;
+}
+
+/** One view of a screen with a glass header. It reaches up behind the header, and what isn't a GlassList in it needs a GlassUnder */
+export function GlassPane({ glass, view, style, children }: { glass: GlassHeader | null; view: string; style?: StyleProp<ViewStyle>; children: React.ReactNode }) {
+  return glass ? <RaisedPane glass={glass} view={view} style={style}>{children}</RaisedPane> : <View style={style}>{children}</View>;
+}
+
+function RaisedPane({ glass, view, style, children }: { glass: GlassHeader; view: string; style?: StyleProp<ViewStyle>; children: React.ReactNode }) {
+  const room = useGlassRoom(glass, view);
+  return <View style={[style, { marginTop: -room }]}>{children}</View>;
+}
+
+/** What stays under a glass header, e.g. "No words found" */
+export function GlassUnder({ glass, view, children }: { glass: GlassHeader | null; view: string; children: React.ReactNode }) {
+  return glass ? <LoweredView glass={glass} view={view}>{children}</LoweredView> : <>{children}</>;
+}
+
+function LoweredView({ glass, view, children }: { glass: GlassHeader; view: string; children: React.ReactNode }) {
+  return <View style={{ flex: 1, paddingTop: useGlassRoom(glass, view) }}>{children}</View>;
 }
 
 const styles = StyleSheet.create({

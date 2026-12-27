@@ -150,7 +150,7 @@ describe("Words' Saved list", () => {
   it('starts anew when a song opened elsewhere sets its language, rather than drawing all it had drawn again', () => {
     const source = readFileSync('src/screens/WordsScreen.tsx', 'utf8');
     expect(source).toMatch(/selectedLanguages\.join\(\) && !navigation\.isFocused\(\)/);
-    expect(source).toMatch(/<FlatList\s+key=\{savedKey\}\s+data=\{stableSearchedWords\}/);
+    expect(source).toMatch(/<GlassList\s+glass=\{glass\}\s+view="saved"\s+key=\{savedKey\}\s+data=\{stableSearchedWords\}/);
     expect(source).toContain('), [savedKey, stableSearchedWords,');
   });
 });

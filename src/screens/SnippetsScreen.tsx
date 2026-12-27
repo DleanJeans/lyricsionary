@@ -26,7 +26,7 @@ export default function SnippetsScreen() {
   };
   return (
     <ScreenWrapper seeThrough={seeThrough}>
-      <LibraryHeader filter="snippets" search={{ open: showSearch, query, placeholder: 'Search text or who wrote it', onChange: setQuery, onToggle: toggleSearch }} />
+      <LibraryHeader filter="snippets" hiding={hiding} search={{ open: showSearch, query, placeholder: 'Search text or who wrote it', onChange: setQuery, onToggle: toggleSearch }} />
       <LibraryBody filter="snippets" hiding={hiding}>
         <View style={styles.body} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
           <SnippetsTab width={width} query={query} request={request} setRequest={setRequest} hiding={hiding} />

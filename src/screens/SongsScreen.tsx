@@ -752,7 +752,9 @@ export default function SongsScreen() {
     <ScreenWrapper seeThrough={seeThrough}>
       <LibraryHeader
         filter="songs"
+        hiding={hiding}
         actions={languageTabsToggle}
+        glassActions={[{ key: 'languages', icon: 'language-outline', label: showLanguageTabs ? 'Hide language filters' : 'Show language filters', on: selectedLanguages.length > 0, onPress: () => setShowLanguageTabs(!showLanguageTabs) }]}
         search={{ open: showSearch, query: searchQuery, placeholder: 'Search title, artist, lyrics or translation', onChange: setSearchQuery, onToggle: toggleSearch }}
       />
       <LibraryBody filter="songs" hiding={hiding}>

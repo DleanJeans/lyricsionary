@@ -510,6 +510,11 @@ export default function BooksScreen() {
     <ScreenWrapper seeThrough={seeThrough}>
       <LibraryHeader
         filter="books"
+        hiding={hiding}
+        glassActions={[
+          ...(canCheckFolder ? [{ key: 'folder', icon: 'file-tray-outline' as const, label: 'Check the Drive folder for new books', busy: checking, onPress: () => void checkFolder() }] : []),
+          { key: 'view', icon: grid ? 'list-outline' : 'grid-outline', label: grid ? 'Show books as a list' : 'Show books as a grid', onPress: () => setView(otherBooksView(view)) },
+        ]}
         search={{ open: showSearch, query, placeholder: 'Search title or author', onChange: setQuery, onToggle: toggleSearch }}
         actions={
           <>

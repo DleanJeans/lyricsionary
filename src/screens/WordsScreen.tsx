@@ -24,7 +24,7 @@ import { Colors, getMasteryLevelColor, ui } from '../constants/theme';
 import { getFlagForLanguage, languageKey, languageLabel } from '../constants/languages';
 import { TextSource, MASTERY_LEVELS, MasteryLevel, WordEntry } from '../types';
 import { LEVEL_RANGES } from '../utils/skills';
-import ScreenWrapper from '../components/ScreenWrapper';
+import ScreenWrapper, { SCREEN_PADDING } from '../components/ScreenWrapper';
 import { sidebarWidthOf, useIsWide, useSidebarWidth } from '../hooks/useLayout';
 import { useResizeDrag } from '../hooks/useResizeDrag';
 import { searchSavedWords } from '../utils/savedWordSearch';
@@ -41,6 +41,9 @@ import { CefrCard, CefrFlagRing, CefrPill, CefrSheet } from '../components/CefrL
 import { cefrByLanguage, cefrFor, type CefrProgress } from '../utils/cefr';
 import Dropdown, { MenuDivider, MenuHeader, MenuItem, MenuSwitch } from '../components/Dropdown';
 import EmptyState from '../components/EmptyState';
+import { GlassActions, GlassBar, GlassGap, GlassList, GlassPane, GlassPill, GlassPlace, GlassRows, GlassUnder } from '../components/GlassHeader';
+import { useGlassHeader, useGlassRoom, type GlassHeader } from '../hooks/useGlassHeader';
+import { GLASS_BAR_HEIGHT, GLASS_ICON } from '../utils/glassHeader';
 import IconButton from '../components/IconButton';
 import HoldableRow from '../components/HoldableRow';
 import WordActionSheet from '../components/WordActionSheet';
@@ -387,7 +390,9 @@ function SavedHeader({ dock }: { dock: Dock }) {
 }
 
 /** The copy of the filter row over the list. It keeps its own state, so docking doesn't redraw the screen */
-function DockedTools({ dock }: { dock: Dock }) {
+function DockedTools({ dock, glass }: { dock: Dock; glass: GlassHeader | null }) {
+  // Under a glass header it docks below the glass, and slides away past it to the screen's top
+  const room = useGlassRoom(glass, 'saved');
   const { tools } = React.useContext(SavedHeaderContext);
   const [docked, setDocked] = useState<Docked>('off');
   const [height, setHeight] = useState(0);
@@ -405,11 +410,12 @@ function DockedTools({ dock }: { dock: Dock }) {
   if (docked === 'off') return null;
   return (
     <Animated.View
-      style={[styles.dockedTools, { transform: [{ translateY: slide.interpolate({ inputRange: [0, 1], outputRange: [-(height || 400), 0] }) }] }]}
+      style={[styles.dockedTools, { top: room }, { transform: [{ translateY: slide.interpolate({ inputRange: [0, 1], outputRange: [-(height || 400) - room, 0] }) }] }]}
       pointerEvents={docked === 'shown' ? 'auto' : 'none'}
       aria-hidden={docked !== 'shown'}
       onLayout={(e) => setHeight(e.nativeEvent.layout.height)}
     >
+      {room > 0 && <View style={[styles.dockedGround, { top: -room, height: room }]} />}
       {tools}
     </Animated.View>
   );
@@ -759,6 +765,11 @@ export default function WordsScreen() {
   // count the songs' words first, a few songs at a time so the screen keeps answering taps
   const viewKey = view === 'top' ? `top:${topColumns ? 'columns' : topMode}` : view;
   const viewDrawn = drawnViews.has(viewKey);
+  // iPhone: the words run behind the title row's Liquid Glass, and the rows under it leave on scroll (LYR-566)
+  const topPane = topMode === 'missed' ? 'top-missed' : 'top';
+  const glass = useGlassHeader('words', { on: !isWide, pinned: showSearch, resetKey: `${viewKey}/${source}`, view: view === 'top' ? topPane : view });
+  const glassOn = !!glass?.on;
+  const underGlass = (pane: string, node: React.ReactNode) => <GlassUnder glass={glass} view={pane}>{node}</GlassUnder>;
   // The loading timer: from the view's spinner until its list shows, the book words' count included
   const countingThisView = counting && view !== 'saved';
   useLoadTimer(
@@ -1060,7 +1071,7 @@ export default function WordsScreen() {
 
   const searchInput = (
     <TextInput
-      style={styles.searchInput}
+      style={[styles.searchInput, glassOn && styles.searchInputGlass]}
       placeholder={'Search by word, meaning, note or language... ("e" for exactly e)'}
       placeholderTextColor={Colors.textMuted}
       value={searchQuery}
@@ -1082,14 +1093,15 @@ export default function WordsScreen() {
       plain
       icon={
         cefrSelected ? (
-          <CefrFlagRing progress={cefrSelected} />
+          <CefrFlagRing progress={cefrSelected} size={glassOn ? 32 : undefined} />
         ) : selectedLanguage ? (
           <Text style={styles.flagIcon}>{getFlagForLanguage(selectedLanguage)}</Text>
         ) : (
-          <Ionicons name="globe-outline" size={22} color={Colors.textSecondary} />
+          <Ionicons name="globe-outline" size={22} color={glassOn ? GLASS_ICON : Colors.textSecondary} />
         )
       }
       accessibilityLabel={selectedLanguage ? `Language: ${selectedLanguage}` : 'Language: all'}
+      buttonStyle={glassOn && (cefrSelected ? styles.flagOnGlass : styles.iconOnGlass)}
     >
       {(close) => (
         <>
@@ -1243,6 +1255,8 @@ export default function WordsScreen() {
 
   const viewSwitch = (
     <TabSwitch
+      glass={glassOn}
+      compact={glassOn}
       selected={showUnsaved ? 'unsaved' : showFrequency ? 'top' : 'saved'}
       onSelect={selectView}
       options={[
@@ -1259,11 +1273,11 @@ export default function WordsScreen() {
   // inColumn: Unsaved as Top's fourth column, stacked like Seen's rows
   const frequencyList = (data: WordFrequency[], unsaved: boolean, inColumn = false) =>
     counting ? (
-      <ActivityIndicator size="large" color={Colors.primary} accessibilityLabel="Counting book words" style={{ marginTop: 40 }} />
+      underGlass(unsaved ? 'unsaved' : 'top', <ActivityIndicator size="large" color={Colors.primary} accessibilityLabel="Counting book words" style={{ marginTop: 40 }} />)
     ) : source !== 'songs' && source !== 'all' && seenFrequencies.length === 0 ? (
-      <EmptyState icon="stats-chart-outline" title={`No ${source} yet`} message={source === 'books' ? 'Add a book to see its most frequent words.' : 'Paste a snippet to see its most frequent words.'} />
+      underGlass(unsaved ? 'unsaved' : 'top', <EmptyState icon="stats-chart-outline" title={`No ${source} yet`} message={source === 'books' ? 'Add a book to see its most frequent words.' : 'Paste a snippet to see its most frequent words.'} />)
     ) : data.length === 0 ? (
-      <EmptyState
+      underGlass(unsaved ? 'unsaved' : 'top', <EmptyState
         icon={unsaved ? 'bookmark-outline' : 'stats-chart-outline'}
         title={unsaved && ipaCacheLoaded && seenFrequencies.length > 0 ? 'No unsaved words yet' : seenFrequencies.length === 0 ? (source === 'songs' ? 'No lyrics yet' : 'No texts yet') : 'No words found'}
         message={unsaved && source === 'books'
@@ -1273,9 +1287,11 @@ export default function WordsScreen() {
           : seenFrequencies.length === 0
           ? (source === 'songs' ? 'Save a song with lyrics to see its most frequent words.' : 'Add a song, book or snippet to see its most frequent words.')
           : 'Try a different search or clear the active filters.'}
-      />
+      />)
     ) : (
-      <FlatList
+      <GlassList
+        glass={glass}
+        view={unsaved ? 'unsaved' : 'top'}
         ref={unsaved ? undefined : seenRef}
         onScrollToIndexFailed={unsaved ? undefined : scrollFailed(seenRef)}
         onScrollBeginDrag={unsaved ? undefined : stopJumps}
@@ -1290,7 +1306,7 @@ export default function WordsScreen() {
         initialNumToRender={unsaved && !inColumn && unsavedTable ? 24 : 14}
       />
     );
-  const frequencyDeps = [source, counting, seenFrequencies, heldKey, pendingKnown, isListedKnown, savedWordIndex, ipaCacheLoaded, bottomInset, showIpaBrackets, preloadedVersion, highlight];
+  const frequencyDeps = [source, counting, seenFrequencies, heldKey, pendingKnown, isListedKnown, savedWordIndex, ipaCacheLoaded, bottomInset, showIpaBrackets, preloadedVersion, highlight, glass];
   // Scrolls a Top list to the word the pill asked for, once the list has it
   // The highlight whose word was scrolled to and is done with: once you scroll the list yourself, the
   // jumps still on their way don't pull it back to the word (LYR-152)
@@ -1342,15 +1358,17 @@ export default function WordsScreen() {
     setCommonMoreAbove((n) => n + COMMON_ROWS_MORE);
   }, []);
   const commonList = React.useMemo(() => commonItems.length === 0 ? (
-    <EmptyState
+    underGlass('top', <EmptyState
       icon="stats-chart-outline"
       title={commonLang ? 'No words found' : 'Pick a language'}
       message={commonLang
         ? 'Try a different search or clear the active filters.'
         : 'Common lists one language\'s most frequent words: French, German, Italian, Spanish, Portuguese or Russian. Pick one in the language menu.'}
-    />
+    />)
   ) : (
-    <FlatList
+    <GlassList
+      glass={glass}
+      view="top"
       // Drawn anew for each word the pill opens, so its first draw holds that word
       key={commonAnchor?.key ?? 'top'}
       ref={commonRef}
@@ -1371,13 +1389,15 @@ export default function WordsScreen() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   ), [commonShown, commonStart, commonAnchor?.key, commonItems.length, commonLang, ...frequencyDeps]);
   const missedList = React.useMemo(() => missedItems.length === 0 ? (
-    <EmptyState
+    underGlass('top-missed', <EmptyState
       icon="close-circle-outline"
       title="No missed words"
       message="Words you answer wrong in Review show here, most missed first."
-    />
+    />)
   ) : (
-    <FlatList
+    <GlassList
+      glass={glass}
+      view="top-missed"
       ref={missedRef}
       onScrollToIndexFailed={scrollFailed(missedRef)}
       onScrollBeginDrag={stopJumps}
@@ -1430,24 +1450,26 @@ export default function WordsScreen() {
   );
   const savedList = React.useMemo(() => sourceWords.length === 0 && (source === 'books' || source === 'snippets' || words.length === 0) ? (
     source === 'books' || source === 'snippets' ? (
-      <EmptyState
+      underGlass('saved', <EmptyState
         icon="book-outline"
         title={`No words from ${source} yet`}
         message={source === 'books' ? 'Words you save while reading a book show here.' : 'Words you save while reading a snippet show here.'}
         actionLabel={source === 'books' ? 'Open Books' : 'Open Snippets'}
         onAction={() => navigation.navigate(source === 'books' ? 'Books' : 'Snippets')}
-      />
+      />)
     ) : (
-      <EmptyState
+      underGlass('saved', <EmptyState
         icon="book-outline"
         title="Build your word bank"
         message="Tap a word in Learn to save its pronunciation and meaning."
         actionLabel="Open Learn"
         onAction={() => navigation.navigate('Learn')}
-      />
+      />)
     )
-  ) : sourceWords.length === 0 ? noMatches : (
-    <FlatList
+  ) : sourceWords.length === 0 ? underGlass('saved', noMatches) : (
+    <GlassList
+      glass={glass}
+      view="saved"
       key={savedKey}
       data={stableSearchedWords}
       keyExtractor={(item) => item.id}
@@ -1528,7 +1550,7 @@ export default function WordsScreen() {
     />
     // The empty state's buttons only set state
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  ), [savedKey, stableSearchedWords, words.length === 0, source, sourceWords.length === 0, oneLanguage, isWide, savedAsTable, tableSkills, cardSkills, listQuery, selecting, selectedIds, showLyricLines, handleDelete, rowUndos, barSpace]);
+  ), [savedKey, stableSearchedWords, words.length === 0, source, sourceWords.length === 0, oneLanguage, isWide, savedAsTable, tableSkills, cardSkills, listQuery, selecting, selectedIds, showLyricLines, handleDelete, rowUndos, barSpace, glass]);
 
   const savedStats = sourceWords.length > 0 && (
     <>
@@ -1640,6 +1662,14 @@ export default function WordsScreen() {
       <View style={styles.splitRow}>
       <View style={styles.splitMain}>
       <CefrSheet progress={cefrSheet} onClose={() => setCefrSheet(null)} />
+      {glass && glassOn ? (
+        <GlassBar glass={glass} side={0}>
+          {/* The glass is behind the flag, which it would cut the level badge off */}
+          <View style={styles.glassFlag}><GlassPill style={StyleSheet.absoluteFill}>{null}</GlassPill>{languageMenu}</View>
+          {showSearch ? searchInput : <GlassPill>{viewSwitch}</GlassPill>}
+          <GlassActions actions={[{ key: 'search', icon: showSearch ? 'close' : 'search-outline', label: showSearch ? 'Close word search' : 'Open word search', onPress: toggleSearch }]} />
+        </GlassBar>
+      ) : (
       <View style={[styles.titleRow, isWide && styles.titleRowWrap]}>
         {/* Same-width slots on both sides, so the view switch sits at the screen's center, over the Top sub-tabs */}
         <View style={[styles.titleSide, isWide && styles.titleSideWithSource, isWide && showSearch && styles.titleSideBesideSearch]}>
@@ -1651,7 +1681,10 @@ export default function WordsScreen() {
         {/* Beside the switch, the close button travels with the search box, so the two never split over rows */}
         {!(isWide && showSearch) && <Animated.View style={[styles.titleSide, isWide && styles.titleSideEnd, { alignItems: 'flex-end' }, lookupSlide.pushedStyle(panelWidth)]}>{openSearchButton}</Animated.View>}
       </View>
+      )}
 
+      <GlassRows glass={glass} first bleed={SCREEN_PADDING}>
+      {glassOn && <GlassGap />}
       {/* On phones it sits in Saved's Filters row; where that isn't there, on its own row */}
       {!isWide && !sourceBesideModes && (view !== 'saved' || sourceWords.length === 0) && <View style={styles.sourceRow}>{sourceSwitch}</View>}
 
@@ -1710,8 +1743,10 @@ export default function WordsScreen() {
         </View>}
         </>
       ) : null}
-      {openedViews.has('saved') && <View style={[styles.viewPane, styles.savedPane, (view !== 'saved' || !viewDrawn) && styles.hiddenPane]}><SavedHeaderContext.Provider value={{ stats: savedStats, tools: savedTools }}>{savedList}{sourceWords.length > 0 && <DockedTools dock={dock} />}</SavedHeaderContext.Provider></View>}
-      {openedViews.has('top') && <View style={[styles.viewPane, (view !== 'top' || !viewDrawn) && styles.hiddenPane]}>{/* Keyed so each list keeps its own scroll, not the last one's */}
+      </GlassRows>
+      <GlassPlace glass={glass} />
+      {openedViews.has('saved') && <GlassPane glass={glass} view="saved" style={[styles.viewPane, styles.savedPane, (view !== 'saved' || !viewDrawn) && styles.hiddenPane]}><SavedHeaderContext.Provider value={{ stats: savedStats, tools: savedTools }}>{savedList}{sourceWords.length > 0 && <DockedTools dock={dock} glass={glass} />}</SavedHeaderContext.Provider></GlassPane>}
+      {openedViews.has('top') && <GlassPane glass={glass} view={topPane} style={[styles.viewPane, (view !== 'top' || !viewDrawn) && styles.hiddenPane]}>{/* Keyed so each list keeps its own scroll, not the last one's */}
         {topColumns ? (
           <View style={styles.topColumns}>
             {topColumnKeys.map((mode, i) => {
@@ -1747,8 +1782,8 @@ export default function WordsScreen() {
           </View>
         ) : (
           <React.Fragment key={topMode}>{topMode === 'common' ? commonList : topMode === 'missed' ? missedList : topList}</React.Fragment>
-        )}</View>}
-      {openedViews.has('unsaved') && <View style={[styles.viewPane, (view !== 'unsaved' || !viewDrawn) && styles.hiddenPane]}>{unsavedList}</View>}
+        )}</GlassPane>}
+      {openedViews.has('unsaved') && <GlassPane glass={glass} view="unsaved" style={[styles.viewPane, (view !== 'unsaved' || !viewDrawn) && styles.hiddenPane]}>{unsavedList}</GlassPane>}
       {!viewDrawn && (
         <View style={[styles.viewPane, styles.viewLoading]} accessibilityLabel="Loading">
           <ActivityIndicator size="large" color={Colors.primary} />
@@ -1857,6 +1892,7 @@ const styles = StyleSheet.create({
   savedPane: { overflow: 'hidden' },
   // Opaque, so the words pass under the docked copy
   savedTools: { backgroundColor: Colors.background },
+  dockedGround: { position: 'absolute', left: 0, right: 0, backgroundColor: Colors.background },
   dockedTools: { position: 'absolute', top: 0, left: 0, right: 0, zIndex: 1 },
   levelFilterDot: { width: 8, height: 8, borderRadius: 4 },
   filterRow: {
@@ -1909,6 +1945,11 @@ const styles = StyleSheet.create({
   // it takes a row of its own when less than this is left (LYR-422)
   titleSideBesideSearch: { flexGrow: 0, flexBasis: 'auto', minWidth: 0 },
   searchBesideSource: { flexGrow: 1, flexShrink: 1, flexBasis: 240, flexDirection: 'row', alignItems: 'center', gap: 6 },
+  glassFlag: { width: GLASS_BAR_HEIGHT, height: GLASS_BAR_HEIGHT },
+  // The ring in the middle of the round glass, its badge past the edge
+  flagOnGlass: { width: GLASS_BAR_HEIGHT + 4, height: GLASS_BAR_HEIGHT, paddingHorizontal: 0, paddingLeft: 4, paddingTop: 4, alignItems: 'flex-start' },
+  iconOnGlass: { width: GLASS_BAR_HEIGHT, height: GLASS_BAR_HEIGHT, paddingHorizontal: 0, justifyContent: 'center' },
+  searchInputGlass: { height: GLASS_BAR_HEIGHT, paddingVertical: 0, borderRadius: GLASS_BAR_HEIGHT / 2 },
   searchInput: {
     flex: 1,
     // Without it the input keeps its default width on web and pushes the buttons beside it off screen

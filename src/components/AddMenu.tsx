@@ -7,13 +7,14 @@ import { pickBookFile } from '../services/bookText';
 import { useLibrary } from '../store/useLibrary';
 import { shortcut } from '../utils/webShortcuts';
 import { HAS_WEB_TAB } from '../utils/webTab';
+import { GlassButton } from './GlassHeader';
 import Popover, { usePopover } from './Popover';
 import PopoverRow from './PopoverRow';
 import SnippetDialog, { type SnippetDialogRequest } from './SnippetDialog';
 import { Text } from './Text';
 
-/** The Library's Add button (LYR-494): a song, a book or a snippet */
-export default function AddMenu() {
+/** The Library's Add button (LYR-494): a song, a book or a snippet. `glass`: just a purple +, at the end of the header's glass (LYR-566) */
+export default function AddMenu({ glass = false }: { glass?: boolean }) {
   const navigation = useNavigation<any>();
   const { ref, anchor, open, close } = usePopover();
   const [snippet, setSnippet] = useState<SnippetDialogRequest | null>(null);
@@ -35,10 +36,12 @@ export default function AddMenu() {
 
   return (
     <>
+      {glass ? <GlassButton on icon="add" label="Add" onPress={open} anchor={ref} /> : (
       <TouchableOpacity {...shortcut('N')} ref={ref} style={styles.add} onPress={open} accessibilityRole="button" accessibilityLabel="Add">
         <Ionicons name="add" size={18} color={Colors.white} />
         <Text style={styles.addText}>Add</Text>
       </TouchableOpacity>
+      )}
       <Popover anchor={anchor} onClose={close}>
         {HAS_WEB_TAB && <PopoverRow icon="globe-outline" title="Find lyrics on the web" detail="Opens the Web screen" onPress={() => go('Web')} />}
         <PopoverRow icon="create-outline" title="Type or paste lyrics" detail="Opens the Editor" onPress={() => go('Editor', { blankKey: Date.now() })} />

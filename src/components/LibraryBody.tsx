@@ -6,6 +6,7 @@ import { Colors } from '../constants/theme';
 import { useIsWide } from '../hooks/useLayout';
 import type { HidingRows } from '../hooks/useHidingRows';
 import { LibrarySlideBody, useLibraryLeaving } from '../navigation/librarySlide';
+import { GLASS_BAR_HEIGHT } from '../utils/glassHeader';
 import { LIBRARY_FILTERS, libraryRouteOf, pillsFill, type LibraryFilter } from '../utils/navTabs';
 import { SCREEN_PADDING } from '../utils/sheetInset';
 import { TabSwitch } from './TabSwitch';
@@ -25,14 +26,19 @@ export default function LibraryBody({ filter, hiding, children }: Props) {
   const wide = useIsWide();
   const route = libraryRouteOf(filter);
   const leaving = useLibraryLeaving(route);
-  const { hidden } = hiding;
+  const { hidden, glassTop } = hiding;
   const slide = useAnimatedStyle(() => ({ transform: [{ translateY: -hidden.value }] }));
   return (
-    <View style={styles.body}>
+    // In glass, up behind the header to the screen's top
+    <View style={[styles.body, glassTop !== null && { marginTop: -(glassTop + GLASS_BAR_HEIGHT) }]}>
       <LibrarySlideBody route={route}>
         {/* Unpadded, for LibraryRows to line up with the list */}
         <View style={styles.list}>{children}</View>
       </LibrarySlideBody>
+      {glassTop !== null ? (
+        // The pills are in the glass: only their background comes and goes with the rows
+        <Animated.View style={[styles.ground, { height: hiding.tabsHeight }, leaving && styles.leaving, slide]} pointerEvents="none" />
+      ) : (
       <Animated.View style={[styles.tabs, leaving && styles.leaving, slide]} onLayout={hiding.onTabsLayout}>
         <View style={!pillsFill(Platform.OS, wide) && styles.narrowPills}>
           <TabSwitch
@@ -46,6 +52,7 @@ export default function LibraryBody({ filter, hiding, children }: Props) {
           />
         </View>
       </Animated.View>
+      )}
     </View>
   );
 }
@@ -66,6 +73,7 @@ const styles = StyleSheet.create({
   // As wide as the screen, so it doesn't cut the sideways rows off at the padding
   body: { flex: 1, overflow: 'hidden', marginHorizontal: -SCREEN_PADDING },
   tabs: { position: 'absolute', top: 0, left: SCREEN_PADDING, right: SCREEN_PADDING, paddingBottom: 12, backgroundColor: Colors.background },
+  ground: { position: 'absolute', top: 0, left: 0, right: 0, backgroundColor: Colors.background },
   leaving: { opacity: 0 },
   narrowPills: { alignItems: 'flex-start' },
   list: { flex: 1 },

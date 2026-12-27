@@ -195,7 +195,7 @@ export default function LibraryScreen() {
 
   return (
     <ScreenWrapper seeThrough={seeThrough}>
-      <LibraryHeader filter="all" search={{ open: showSearch, query, placeholder: 'Search title, artist, author or snippet', onChange: setQuery, onToggle: toggleSearch }} />
+      <LibraryHeader filter="all" hiding={hiding} search={{ open: showSearch, query, placeholder: 'Search title, artist, author or snippet', onChange: setQuery, onToggle: toggleSearch }} />
       <LibraryBody filter="all" hiding={hiding}>
         {shown.length > 0 ? (
           list

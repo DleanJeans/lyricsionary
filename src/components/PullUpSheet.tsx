@@ -9,7 +9,10 @@ interface PullUpSheetProps {
   // Height of the part that peeks above the bottom while the sheet is down: the handle and `top`
   peekHeight: number;
   // Always shown at the top of the sheet, e.g. tabs; dragging it moves the sheet
-  top: React.ReactNode;
+  top?: React.ReactNode;
+  // In place of `top`: stays at the bottom, over the sheet too, and dragging it moves the sheet, which is all out of
+  // sight while down (the Liquid Glass tabs, LYR-566)
+  bar?: React.ReactNode;
   // Fills the rest of the sheet once it's up; kept mounted while it's down
   sheet: React.ReactNode;
   // What the sheet covers when it's up
@@ -18,9 +21,9 @@ interface PullUpSheetProps {
 
 // A sheet that peeks at the bottom of its parent and slides up to fill it, by a drag on its top or by
 // `expanded` changing
-export default function PullUpSheet({ expanded, onExpandedChange, peekHeight, top, sheet, children }: PullUpSheetProps) {
+export default function PullUpSheet({ expanded, onExpandedChange, peekHeight, top, bar, sheet, children }: PullUpSheetProps) {
   const [height, setHeight] = useState(0);
-  const travel = Math.max(0, height - peekHeight);
+  const travel = Math.max(0, height - (bar ? 0 : peekHeight));
   // 0 is down, 1 is up
   const progress = useRef(new Animated.Value(expanded ? 1 : 0)).current;
   const progressValue = useRef(expanded ? 1 : 0);
@@ -77,18 +80,27 @@ export default function PullUpSheet({ expanded, onExpandedChange, peekHeight, to
       {children}
       {height > 0 && (
         <Animated.View style={[styles.sheet, { height, transform: [{ translateY }] }]}>
-          <View {...panResponder.panHandlers} style={{ height: peekHeight }}>
+          <View {...panResponder.panHandlers} style={{ height: bar ? HANDLE_ROOM : peekHeight }}>
             <View style={styles.handle} />
-            {top}
+            {!bar && top}
           </View>
           <View style={styles.body}>{sheet}</View>
         </Animated.View>
+      )}
+      {bar && (
+        <View {...panResponder.panHandlers} style={styles.bar} pointerEvents="box-none">
+          {bar}
+        </View>
       )}
     </View>
   );
 }
 
+/** The handle with its margins */
+const HANDLE_ROOM = 16;
+
 const styles = StyleSheet.create({
+  bar: { position: 'absolute', left: 0, right: 0, bottom: 0 },
   container: {
     flex: 1,
     overflow: 'hidden',

@@ -2,6 +2,10 @@
 
 /** The glass pills: the Book or Song switch, and the buttons at the right */
 export const GLASS_BAR_HEIGHT = 40;
+/** The Word Editor's Wiktionary | Google and Save, at the bottom, under the thumb */
+export const GLASS_SOURCE_HEIGHT = 48;
+/** From the screen's bottom to them: just over the home indicator */
+export const glassSourceBottom = (insetBottom: number) => Math.max(insetBottom - 6, 12);
 /** From the glass to the first plain row */
 export const GLASS_BAR_GAP = 10;
 /** The fade ends this far under the glass, so the text doesn't stop at an edge */

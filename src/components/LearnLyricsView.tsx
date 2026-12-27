@@ -29,6 +29,8 @@ export interface LearnLine {
 }
 
 interface LearnLyricsViewProps {
+  /** Drawn after the lyrics, scrolling with them */
+  footer?: ReactNode;
   lines: LearnLine[];
   fontSize: number;
   showTranslations: boolean;
@@ -631,6 +633,7 @@ export default function LearnLyricsView(props: LearnLyricsViewProps) {
       <View ref={contentRef} collapsable={false}>
         {content}
       </View>
+      {props.footer}
     </ScrollView>
   );
 }

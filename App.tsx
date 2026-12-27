@@ -31,6 +31,7 @@ import { startKnownWordLookups } from './src/services/knownWordLookups';
 import { useExtensionImport } from './src/hooks/useExtensionImport';
 import { navigationRef } from './src/navigation/navigationRef';
 import { useBooks } from './src/store/useBooks';
+import { useSnippets } from './src/store/useSnippets';
 import { keepBookCountsFresh } from './src/services/bookCounts';
 import { startsInBooksMode } from './src/utils/appMode';
 import CrashGuard from './src/components/CrashGuard';
@@ -335,6 +336,7 @@ function AppContent() {
         track('Learn settings', loadLearnSettings),
         track('activity', loadActivity),
         track('books', () => useBooks.getState().loadBooks()),
+        track('snippets', () => useSnippets.getState().loadSnippets()),
         track('Read view', () => useReadingFocus.getState().load()),
       ]);
       if (!mounted) return;

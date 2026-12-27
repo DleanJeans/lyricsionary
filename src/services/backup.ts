@@ -35,6 +35,7 @@ const DEVICE_ONLY_KEYS = [
 ];
 const LAST_BACKUP_KEY = '@lyricsionary_last_backup';
 const BOOKS_KEY = '@lyricsionary_books';
+const SNIPPETS_KEY = '@lyricsionary_snippets';
 const FORMAT = 'lyricsionary-backup';
 const VERSION = 1;
 
@@ -62,6 +63,7 @@ export interface BackupSummary {
   songs: number;
   words: number;
   books: number;
+  snippets: number;
 }
 
 // Known words' Wiktionary lookups can be read again, so they'd only make a backup bigger
@@ -185,6 +187,7 @@ export function summarizeBackup(backup: Backup): BackupSummary {
     songs: countItems(backup.data['@lyricsionary_songs']),
     words: countItems(backup.data['@lyricsionary_words']),
     books: backup.books?.length ?? 0,
+    snippets: countItems(backup.data[SNIPPETS_KEY]),
   };
 }
 
@@ -234,7 +237,8 @@ export async function restoreBackup(backup: Backup): Promise<void> {
   await flushWrites();
   // Books first: if their files can't be written, nothing else has been replaced yet
   await restoreBooks(backup.books ?? []);
-  const stale = (await getSyncedKeys()).filter((key) => !(key in backup.data));
+  // A backup from before snippets (LYR-488) doesn't mean to delete them
+  const stale = (await getSyncedKeys()).filter((key) => !(key in backup.data) && key !== SNIPPETS_KEY);
   if (stale.length > 0) await AsyncStorage.multiRemove(stale);
   await AsyncStorage.multiSet(Object.entries(backup.data));
 }

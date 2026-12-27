@@ -34,7 +34,15 @@ describe('Backup', () => {
       '@lyricsionary_songs_sort',
       '@lyricsionary_words',
     ]);
-    expect(summarizeBackup(backup)).toEqual({ songs: 2, words: 1, books: 0 });
+    expect(summarizeBackup(backup)).toEqual({ songs: 2, words: 1, books: 0, snippets: 0 });
+  });
+
+  it('keeps the snippets when the backup is from before them (LYR-488)', async () => {
+    await AsyncStorage.clear();
+    const backup = parseBackup(JSON.stringify(await createBackup('Lyricsionary')));
+    await AsyncStorage.multiSet([['@lyricsionary_snippets', '[{"id":"mine"}]']]);
+    await restoreBackup(backup);
+    expect(await AsyncStorage.getItem('@lyricsionary_snippets')).toBe('[{"id":"mine"}]');
   });
 
   it('replaces the data on import and keeps the device-only keys', async () => {

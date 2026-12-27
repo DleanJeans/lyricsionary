@@ -42,6 +42,28 @@ export interface ExtraOriginal {
   sourceUrlTitle?: string;
 }
 
+export type SnippetSourceKind = 'youtube' | 'reddit' | 'message' | 'other';
+
+/**
+ * A short pasted text (LYR-488): a comment, a message, a paragraph. The reader shows each as its own one-chapter
+ * book (utils/snippets) that is never listed with the books
+ */
+export interface Snippet {
+  id: string;
+  text: string;
+  /** A language's name, as in LANGUAGES */
+  language: string;
+  sourceKind?: SnippetSourceKind;
+  /** Who wrote it, e.g. "@sonnenfan" */
+  sourceName?: string;
+  /** The song it is about, and its title and artist as they were */
+  songId?: string;
+  songName?: string;
+  songArtist?: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
 export interface Translation {
   language: string;
   /** Tells apart several translations in one language, e.g. "Genius" and "DeepL" */

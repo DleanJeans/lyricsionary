@@ -216,12 +216,12 @@ export function SessionGoalNotice({ bottom }: { bottom: number }) {
 }
 
 /** After End session: the time read and the words saved, with a review of them */
-export function SessionSummary({ book, chapter, chapterCount }: { book: Book; chapter: number; chapterCount: number }) {
+export function SessionSummary({ book, chapter, chapterCount, snippetOf }: { book: Book; chapter: number; chapterCount: number; /** "1 of 3" when a snippet was being read (LYR-488) */ snippetOf?: string }) {
   const ended = useReadingSession((s) => s.ended);
-  return ended ? <Summary ended={ended} book={book} chapter={chapter} chapterCount={chapterCount} /> : null;
+  return ended ? <Summary ended={ended} book={book} chapter={chapter} chapterCount={chapterCount} snippetOf={snippetOf} /> : null;
 }
 
-function Summary({ ended, book, chapter, chapterCount }: { ended: { startedAt: number; ms: number }; book: Book; chapter: number; chapterCount: number }) {
+function Summary({ ended, book, chapter, chapterCount, snippetOf }: { ended: { startedAt: number; ms: number }; book: Book; chapter: number; chapterCount: number; snippetOf?: string }) {
   // The words as they were when it ended; one saved later isn't the session's
   const [words] = useState(() => sessionWords(useStore.getState().words, ended.startedAt));
   const [items] = useState(() => {
@@ -258,7 +258,7 @@ function Summary({ ended, book, chapter, chapterCount }: { ended: { startedAt: n
         <Text style={styles.bookTitle}>{book.title}</Text>
       </View>
       <View style={styles.group}>
-        <StatRow label="Chapter" value={`${chapter + 1} of ${chapterCount}`} />
+        <StatRow label={snippetOf ? 'Snippet' : 'Chapter'} value={snippetOf ?? `${chapter + 1} of ${chapterCount}`} />
         <BooksToday language={book.languages?.[0]} />
       </View>
       {words.length > 0 && (

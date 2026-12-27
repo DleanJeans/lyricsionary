@@ -11,7 +11,7 @@ describe('Books header on a phone', () => {
   });
 
   it('keeps Check folder as its own button on wide screens only', () => {
-    expect(screen).toContain('{wide && canCheckFolder && (');
+    expect(screen).toContain('{wide && canCheckFolder && tab === \'books\' && (');
     expect(screen).toContain('const importMenu = !wide && canCheckFolder;');
   });
 

@@ -1,4 +1,5 @@
-import type { Book, Song, WordEntry, WordEvent } from '../../types';
+import { mergeSnippets } from '../../utils/snippets/snippets';
+import type { Book, Song, WordEntry, WordEvent, Snippet } from '../../types';
 import type { ActivityLog, DayActivity } from '../../utils/activity';
 import { APP_BESIDE_FIELDS, WEB_BESIDE_FIELDS } from '../../utils/books/versions';
 import { hasNewerText, textFields } from '../../utils/books/remap';
@@ -12,13 +13,14 @@ import { isWeb } from '../../utils/platformKeys';
  * here since the last sync is the one whose text no longer has the hash the last sync saw.
  */
 
-export type RecordKind = 'song' | 'word' | 'key' | 'book' | 'lookup';
+export type RecordKind = 'song' | 'word' | 'key' | 'book' | 'lookup' | 'snippet';
 
 /**
  * The kinds this build reads from the cloud. Builds before LYR-219 skip 'book', so they never see synced books, and
- * those before LYR-467 skip 'lookup', what Wiktionary answered for a known word (utils/knownLookups.ts)
+ * those before LYR-467 skip 'lookup', what Wiktionary answered for a known word (utils/knownLookups.ts), and those
+ * before LYR-488 skip 'snippet'
  */
-export const RECORD_KINDS: readonly RecordKind[] = ['song', 'word', 'key', 'book', 'lookup'];
+export const RECORD_KINDS: readonly RecordKind[] = ['song', 'word', 'key', 'book', 'lookup', 'snippet'];
 
 export interface SyncRecord {
   kind: RecordKind;
@@ -173,7 +175,7 @@ export const recordHash = (r: SyncRecord): string => r.hash ?? hashText(r.data);
 // doing that for every song and word after each change (a word marked, an answer) held the app up for
 // a second or more on a phone with many words
 const recordTexts = new WeakMap<object, { data: string; hash: string }>();
-const recordText = (item: Song | WordEntry) => {
+const recordText = (item: Song | WordEntry | Snippet) => {
   let kept = recordTexts.get(item);
   if (!kept) {
     const data = JSON.stringify(item);
@@ -184,13 +186,14 @@ const recordText = (item: Song | WordEntry) => {
 };
 
 /** Every record this device has, from its songs, words and synced keys' stored text */
-export function localRecords(songs: Song[], words: WordEntry[], keys: Record<string, string | null>, books: Book[] = [], lookups: { id: string; data: string }[] = []): SyncRecord[] {
+export function localRecords(songs: Song[], words: WordEntry[], keys: Record<string, string | null>, books: Book[] = [], lookups: { id: string; data: string }[] = [], snippets: Snippet[] = []): SyncRecord[] {
   const records: SyncRecord[] = [];
   // Only books saved to Drive sync: another device can download those (LYR-219)
   for (const book of books) if (book.driveAt) records.push({ kind: 'book', id: book.id, data: bookRecordData(book) });
   for (const song of songs) records.push({ kind: 'song', id: song.id, ...recordText(song) });
   for (const word of words) records.push({ kind: 'word', id: word.id, ...recordText(word) });
   for (const lookup of lookups) records.push({ kind: 'lookup', ...lookup });
+  for (const snippet of snippets) records.push({ kind: 'snippet', id: snippet.id, ...recordText(snippet) });
   for (const [key, value] of Object.entries(keys)) {
     if (value !== null) records.push({ kind: 'key', id: key, data: value });
   }
@@ -296,6 +299,7 @@ export function mergeRecord(local: SyncRecord, remote: SyncRecord): SyncRecord {
     if (local.kind === 'word') return { kind: local.kind, id: local.id, data: JSON.stringify(mergeWords(JSON.parse(local.data), JSON.parse(remote.data))) };
     if (local.kind === 'song') return { kind: local.kind, id: local.id, data: JSON.stringify(mergeSongs(JSON.parse(local.data), JSON.parse(remote.data))) };
     if (local.kind === 'book') return { kind: local.kind, id: local.id, data: bookRecordData(mergeBooks(JSON.parse(local.data), JSON.parse(remote.data))) };
+    if (local.kind === 'snippet') return { kind: local.kind, id: local.id, data: JSON.stringify(mergeSnippets(JSON.parse(local.data), JSON.parse(remote.data))) };
     if (local.kind === 'lookup') {
       const [mine, theirs] = [unpackLookup(local.data), unpackLookup(remote.data)];
       return mine && theirs ? { kind: local.kind, id: local.id, data: packLookup(mergeLookups(mine, theirs)) } : mine ? local : remote;

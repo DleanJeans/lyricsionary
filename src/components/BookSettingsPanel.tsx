@@ -26,7 +26,7 @@ import type { Book } from '../types';
  * (useBookSettings). No preview: it sits beside or under the page, which changes as you tap. Phones show it in
  * a sheet over the page, wide layouts in the right panel.
  */
-export default function BookSettingsPanel({ book, onClose, onEditBook }: { book: Book; onClose: () => void; onEditBook: () => void }) {
+export default function BookSettingsPanel({ book, onClose, onEditBook, editLabel, onLanguage }: { book: Book; onClose: () => void; onEditBook: () => void; /** A snippet's (LYR-488), which isn't a listed book */ editLabel?: string; onLanguage?: (language: string) => void }) {
   const s = useBookSettings();
   const isWide = useIsWide();
   const updateBook = useBooks((b) => b.updateBook);
@@ -203,7 +203,7 @@ export default function BookSettingsPanel({ book, onClose, onEditBook }: { book:
             </View>
           </>
 
-        <Text style={styles.section}>Book</Text>
+        <Text style={styles.section}>{onLanguage ? 'Snippet' : 'Book'}</Text>
         <View style={styles.chips}>
           <Chip
             label={`Language: ${language || 'not set'}`}
@@ -214,7 +214,7 @@ export default function BookSettingsPanel({ book, onClose, onEditBook }: { book:
         </View>
         <TouchableOpacity style={styles.editButton} onPress={onEditBook} accessibilityRole="button">
           <Ionicons name="create-outline" size={18} color={Colors.primaryLight} />
-          <Text style={styles.editButtonText}>Edit book</Text>
+          <Text style={styles.editButtonText}>{editLabel ?? 'Edit book'}</Text>
         </TouchableOpacity>
       </View>
       <LanguageSelect
@@ -222,7 +222,10 @@ export default function BookSettingsPanel({ book, onClose, onEditBook }: { book:
         open={languageOpen}
         onClose={() => setLanguageOpen(false)}
         onValueChange={(next) => {
-          if (next && next !== language) updateBook(book.id, { languages: [next, ...book.languages.slice(1).filter((l) => l !== next)] });
+          if (next && next !== language) {
+                if (onLanguage) onLanguage(next);
+                else updateBook(book.id, { languages: [next, ...book.languages.slice(1).filter((l) => l !== next)] });
+              }
           setLanguageOpen(false);
         }}
       />

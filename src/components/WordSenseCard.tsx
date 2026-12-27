@@ -63,6 +63,8 @@ interface WordSenseCardProps {
   songArtist?: string;
   /** The line is from a book: its header shows a book icon */
   fromBook?: boolean;
+  /** From a snippet (LYR-488), which shows a speech bubble */
+  fromSnippet?: boolean;
   /** The book and place a book context is from: tapping its header opens the reader there */
   bookLink?: { bookId: string; at: BookPlace };
   /** The context's book was deleted */
@@ -129,6 +131,7 @@ export default function WordSenseCard({
   songTitle,
   songArtist,
   fromBook,
+  fromSnippet,
   bookLink,
   bookDeleted = false,
   chapterTitle,
@@ -256,7 +259,7 @@ export default function WordSenseCard({
       style={styles.header}
       {...(openSource ? { onPress: openSource, accessibilityRole: 'button', accessibilityLabel: openSong ? `Open ${songTitle} in Learn` : `Open ${songTitle} at this sentence` } : {})}
     >
-      <Ionicons name={fromBook ? 'book' : 'musical-notes'} size={14} color={songTitle ? Colors.primaryLight : Colors.textMuted} />
+      <Ionicons name={fromSnippet ? 'chatbubble-ellipses' : fromBook ? 'book' : 'musical-notes'} size={14} color={songTitle ? Colors.primaryLight : Colors.textMuted} />
       <MarqueeRow>
         {songTitle ? (
           <>

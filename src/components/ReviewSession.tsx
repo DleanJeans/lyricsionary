@@ -45,7 +45,9 @@ import { beginReviewLog, endReviewLog, saveReviewResult } from '../utils/reviewL
 import { liveDoneCards, reviewDoneLines, reviewPoints } from '../utils/reviewDone';
 import { useReviewLog } from '../hooks/useReviewLog';
 import ReviewDoneView from './ReviewDoneView';
-import { currentScreenName, openReviewHistory, openSongAtLine, returnToScreen } from '../navigation/navigationRef';
+import { currentScreenName, openReviewHistory, openSnippetAt, openSongAtLine, returnToScreen } from '../navigation/navigationRef';
+import { useSnippets } from '../store/useSnippets';
+import { snippetIdOf, snippetPlace, snippetSavedTitle } from '../utils/snippets/snippets';
 import { openWordDetails, useEmbeddedLookup, type LookupParams } from '../navigation/embeddedLookup';
 import { withSavedPlace } from '../utils/savedLine';
 import { lineWordsOf } from '../utils/lineWords';
@@ -1686,6 +1688,29 @@ function ReviewQuestion({
   const song = useStore((s) => (songId ? s.songs.find((x) => x.id === songId) : undefined));
   const songName = unsaved ? unsaved.songName : context?.songName || song?.songName;
   const artistName = unsaved ? unsaved.artistName : song?.artistName;
+  // A line saved from a snippet (LYR-488) says who wrote it, and opens it
+  const snippetId = snippetIdOf(context?.bookId);
+  const snippet = useSnippets((s) => (snippetId ? s.snippets.find((x) => x.id === snippetId) : undefined));
+  const snippetLine = snippetId ? (snippet ? snippetSavedTitle(snippet) : context?.bookTitle) : undefined;
+  const snippetRow = snippetLine ? (
+    <View style={styles.songRow}>
+      <Ionicons name="chatbubble-ellipses-outline" size={15} color={Colors.textSecondary} />
+      <Text style={[styles.songName, { flexShrink: 1 }]}>{snippetLine}</Text>
+      {snippet && context ? (
+        <BusyTouchable spinnerColor={Colors.primaryLight}
+          hitSlop={10}
+          onPress={() => {
+            onCloseReview('song');
+            openSnippetAt(context.bookId!, snippetPlace(snippet, context));
+          }}
+          accessibilityRole="button"
+          accessibilityLabel="Open the snippet at this line"
+        >
+          <Ionicons name="open-outline" size={18} color={Colors.primaryLight} />
+        </BusyTouchable>
+      ) : null}
+    </View>
+  ) : null;
   // The translation saved with the word, or else the song's translation of the line
   const translation = line
     ? unsaved ? unsaved.translation || contextTranslation(song, line) : contextTranslation(song, line, context?.translation)
@@ -1994,6 +2019,7 @@ function ReviewQuestion({
           ) : null}
         </View>
       ) : null}
+      {showLine && !answered && !inline ? snippetRow : null}
       {!answered && !practice && songId && song && line ? (
         <View>
           <LanguageSelect
@@ -2229,6 +2255,7 @@ function ReviewQuestion({
                   )}
                 </Text>
                 {translation ? <Text style={styles.cardTranslation}>{answeredTranslation(translation)}</Text> : null}
+                {snippetRow}
                 {inline && !(!practice && unsaved) ? null : (
                 <View style={styles.songRow}>
                   <Text style={[styles.songName, { flex: 1 }]} numberOfLines={2}>

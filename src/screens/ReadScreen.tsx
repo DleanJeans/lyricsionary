@@ -93,6 +93,13 @@ import { canJustifyStyled, paragraphFrame, spanFont, splitBySpans, styledFontSiz
 import { placeAt } from '../utils/books/listen';
 import { bookLineIndex, sentencePlace } from '../utils/books/place';
 import BookCover from '../components/BookCover';
+import { SnippetEndLink, SnippetPicker } from '../components/SnippetReading';
+import SnippetDialog from '../components/SnippetDialog';
+import { useSnippets } from '../store/useSnippets';
+import { useBooksTab } from '../utils/books/booksTab';
+import { isSnippetBookId, snippetAsBook, snippetBookId, snippetDate, snippetIdOf, snippetNeighbors, snippetSavedTitle, snippetSource, snippetText } from '../utils/snippets/snippets';
+import { followOpenedLanguage } from '../utils/openedLanguage';
+import { openSong } from '../navigation/navigationRef';
 import ChapterListDialog from '../components/ChapterListDialog';
 import ChapterSelectButton from '../components/ChapterSelectButton';
 import ChapterEndLink from '../components/ChapterEndLink';
@@ -165,7 +172,19 @@ export default function ReadScreen() {
   const openBook = useBooks((s) => s.openBook);
   const setPosition = useBooks((s) => s.setPosition);
   const bookId = route.params?.bookId ?? currentBookId ?? undefined;
-  const book = books.find((b) => b.id === bookId);
+  // A snippet reads as a book of its own that isn't listed (LYR-488)
+  const snippetId = snippetIdOf(bookId);
+  const snippets = useSnippets((s) => s.snippets);
+  const snippetsLoaded = useSnippets((s) => s.loaded);
+  const snippet = snippetId ? snippets.find((s) => s.id === snippetId) : undefined;
+  const snippetNav = useMemo(() => snippetNeighbors(snippets, snippetId ?? ''), [snippets, snippetId]);
+  const snippetSong = useStore((s) => (snippet?.songId ? s.songs.find((x) => x.id === snippet.songId) : undefined));
+  const snippetSongName = snippetSong?.songName ?? snippet?.songName;
+  const showSnippet = useBooks((s) => s.showSnippet);
+  const [snippetPickerOpen, setSnippetPickerOpen] = useState(false);
+  const book = snippet ? snippetAsBook(snippet) : books.find((b) => b.id === bookId);
+  // What a word saved here keeps as its source
+  const savedTitle = snippet ? snippetSavedTitle(snippet, snippetSongName) : book?.title;
   // A book being reimported doesn't open, from wherever it was asked for (LYR-468)
   const reimportPart = useReimports((s) => (bookId ? s.parts[bookId] : undefined));
   const reimporting = reimportPart !== undefined;
@@ -212,6 +231,10 @@ export default function ReadScreen() {
   const [headerTop, setHeaderTop] = useState(0);
   const [controlsEnd, setControlsEnd] = useState(0);
   const [editOpen, setEditOpen] = useState(false);
+  // The same request while the dialog is open: a new one would start its fields again
+  const snippetEdit = useMemo(() => (editOpen && snippet ? { edit: snippet } : null), [editOpen, snippetId]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Book settings' language and Edit button act on the snippet
+  const snippetSettings = snippet ? { editLabel: 'Edit snippet', onLanguage: (language: string) => useSnippets.getState().updateSnippet(snippet.id, { language }) } : {};
   const uiHidden = useReadingFocus((s) => s.hidden);
   // With the tab bar hidden nothing keeps the sheet's buttons off the system navbar (3-button nav can report 0)
   const safeBottom = useSafeAreaInsets().bottom;
@@ -284,6 +307,12 @@ export default function ReadScreen() {
       openBook(route.params.bookId);
     }
   }, [route.params?.peek, route.params?.bookId, currentBookId, books, openBook, reimporting]);
+  // A snippet named in the address becomes what the Read tab shows
+  useEffect(() => {
+    if (!snippet || !bookId || route.params?.peek || route.params?.bookId !== bookId || bookId === currentBookId) return;
+    showSnippet(bookId);
+    void followOpenedLanguage('books', bookId, snippet.language);
+  }, [snippet, bookId, route.params?.peek, route.params?.bookId, currentBookId, showSnippet]);
   // Whether the page shown is such a look: nothing about where it's scrolled to is saved
   const peeking = useRef(false);
   // Whose text is loaded: right after another book is asked for, the last one's is still here
@@ -301,6 +330,12 @@ export default function ReadScreen() {
     setVisible(null);
     setText(null);
     setLoadError(null);
+    // A snippet's text is what was pasted (LYR-488): there's no file to read
+    if (snippetId) {
+      textOf.current = bookId;
+      setText(snippet ? snippetText(snippet) : null);
+      return;
+    }
     // Read once the reimport is done, and opened at the place it moved to
     if (reimporting) return;
     loadBookText(bookId)
@@ -344,6 +379,15 @@ export default function ReadScreen() {
   useEffect(() => () => {
     if (peekScroll.current) clearTimeout(peekScroll.current);
   }, []);
+  // Another snippet, or this one's text changed: a tapped word, picks and search were of the text before (LYR-488)
+  const snippetShown = snippet ? `${snippet.id}:${snippetAsBook(snippet).textAt}` : null;
+  useEffect(() => {
+    if (!snippetShown) return;
+    setSelected(null);
+    picks.clear();
+    setSearchOpen(false);
+    setSearchText('');
+  }, [snippetShown, picks]);
   const openingFor = book ? `${book.id}:${route.params?.openKey ?? ''}` : null;
   // The place asked for is used once: a text rebuilt under the open reader reopens at the saved place (LYR-362)
   const askedFor = useRef<string | null>(null);
@@ -615,7 +659,7 @@ export default function ReadScreen() {
   const selectedEntry = selected ? findSavedWord(words, selected.word, languages[0] ?? '') : undefined;
   const selectedSentence = selected ? lineText(selected.line) : undefined;
   const noteSelected = !!selected && isNoteParagraph(Math.floor(selected.line / 1000));
-  const cardBook = book && selected ? { bookId: book.id, bookTitle: book.title, bookAt: placeOf(Math.floor(selected.line / 1000), selected.line % 1000) } : undefined;
+  const cardBook = book && selected ? { bookId: book.id, bookTitle: savedTitle, bookAt: placeOf(Math.floor(selected.line / 1000), selected.line % 1000) } : undefined;
 
   const [loadingWords, setLoadingWords] = useState<ReadonlySet<string>>(() => new Set());
   // A new word's card asks for its meaning before showing it (LYR-335)
@@ -862,7 +906,7 @@ export default function ReadScreen() {
           source: 'Learn',
           occurrence,
           bookId: book.id,
-          bookTitle: book.title,
+          bookTitle: savedTitle,
           bookAt: placeOf(paragraph, sentence),
         },
         { navigation },
@@ -1222,6 +1266,8 @@ export default function ReadScreen() {
   const placeSaver = useMemo(() => createPlaceSaver((id, place) => useBooks.getState().setPosition(id, place)), []);
   useEffect(() => {
     if (!visible || !currentBook.current || scrollTarget.current !== null || peeking.current) return;
+    // A snippet is short and opens at its start (LYR-488)
+    if (isSnippetBookId(currentBook.current.id)) return;
     placeSaver.note(currentBook.current.id, { chapter, paragraph: visible.from });
     // Each chapter's own place too, for switching back to it (LYR-355)
     noteChapterPlace(currentBook.current.id, currentBook.current.textAt, chapter, visible.from);
@@ -1432,7 +1478,7 @@ export default function ReadScreen() {
   // A chapter just opened offers its due words first (LYR-370), while only its page shows
   const warmUp = useWarmUp(
     book && `book:${book.id}:${chapter}`,
-    focused && !!text && !!openedFor && !uiHidden && !selected && !lookupParams && !searchOpen && !vSearchOpen && !settingsOpen && !timerSheet && !listening.on && !listenSheet && !markMode && !chapterListOpen && !versionsOpen,
+    focused && !snippetId && !!text && !!openedFor && !uiHidden && !selected && !lookupParams && !searchOpen && !vSearchOpen && !settingsOpen && !timerSheet && !listening.on && !listenSheet && !markMode && !chapterListOpen && !versionsOpen,
     () => {
       const { words: all, excludedLanguages } = useStore.getState();
       if (!book) return [];
@@ -1477,7 +1523,7 @@ export default function ReadScreen() {
           fromSong: true,
           occurrence: item.occurrence,
           bookId: book.id,
-          bookTitle: book.title,
+          bookTitle: savedTitle,
           bookAt: placeOf(Math.floor(item.line / 1000), item.line % 1000),
         },
       };
@@ -1640,6 +1686,16 @@ export default function ReadScreen() {
             if (from.name === 'WordLookup') releaseReviewFromLook();
             navigation.navigate(from.name, from.params);
           } else navigation.navigate('Read');
+        } else if (isSnippetBookId(currentBook.current?.id)) {
+          // Back to where the snippet was opened from: its song, or the Snippets tab
+          const from = peekRoute.current?.from;
+          if (from) {
+            if (from.name === 'WordLookup') releaseReviewFromLook();
+            navigation.navigate(from.name, from.params);
+          } else {
+            useBooksTab.getState().setTab('snippets');
+            navigation.navigate('Books');
+          }
         } else navigation.navigate('Books');
         return true;
       });
@@ -1668,7 +1724,15 @@ export default function ReadScreen() {
   // The end of the chapter is drawn with its last paragraph, never as the list's footer: that sits under the rows drawn
   // so far, so a chapter still being drawn showed "Next chapter" in its middle (LYR-338)
   const chapterCount = text?.chapters.length ?? book?.chapters.length ?? 0;
-  const endLink = <ChapterEndLink chapter={chapter} chapterCount={chapterCount} nextTitle={text?.chapters[chapter + 1]?.title} onNext={() => pickChapter(chapter + 1, 0)} />;
+  // Another snippet of the language, keeping where Back goes. No openKey: closing Word Details would then jump to the top
+  const goToSnippet = (next: { id: string }) => {
+    setSnippetPickerOpen(false);
+    setSelected(null);
+    picks.clear();
+    closeSearch();
+    navigation.navigate('Read', { bookId: snippetBookId(next.id), from: route.params?.from });
+  };
+  const endLink = snippet ? <SnippetEndLink next={snippetNav.next} onNext={goToSnippet} /> : <ChapterEndLink chapter={chapter} chapterCount={chapterCount} nextTitle={text?.chapters[chapter + 1]?.title} onNext={() => pickChapter(chapter + 1, 0)} />;
   const endLinkRef = useRef(endLink);
   endLinkRef.current = endLink;
   const renderRowItem = useCallback(
@@ -1680,6 +1744,30 @@ export default function ReadScreen() {
     ),
     [],
   );
+
+  const showSnippets = () => {
+    useBooksTab.getState().setTab('snippets');
+    navigation.navigate('Books');
+  };
+  if (!book && snippetId) {
+    return (
+      <ScreenWrapper>
+        <View style={styles.center}>
+          {snippetsLoaded ? (
+            <>
+              <Ionicons name="chatbubble-ellipses-outline" size={40} color={Colors.textMuted} />
+              <Text style={styles.emptyText}>This snippet was deleted.</Text>
+              <TouchableOpacity style={styles.primaryButton} onPress={showSnippets}>
+                <Text style={styles.primaryText}>Go to Snippets</Text>
+              </TouchableOpacity>
+            </>
+          ) : (
+            <ActivityIndicator color={Colors.primary} />
+          )}
+        </View>
+      </ScreenWrapper>
+    );
+  }
 
   if (!book) {
     return (
@@ -1734,6 +1822,21 @@ export default function ReadScreen() {
       {headerParts.timer === 'chapter' && <SlideAnimated.View style={rightSlide.pushedStyle(pushed)}>{timerButton}</SlideAnimated.View>}
     </Animated.View>
   );
+  const snippetRow = !!snippet && (
+    <Animated.View style={styles.chapterRow} layout={rightSlide.sliding ? undefined : LinearTransition.duration(220)}>
+      <View style={styles.chapterNav}>
+        <TouchableOpacity {...shortcut('J')} style={styles.chapterArrow} hitSlop={CHAPTER_ARROW_SLOP} onPress={() => snippetNav.prev && goToSnippet(snippetNav.prev)} disabled={!snippetNav.prev} accessibilityRole="button" accessibilityLabel="Previous snippet">
+          <Ionicons name="chevron-back" size={18} color={snippetNav.prev ? Colors.text : Colors.textMuted} />
+        </TouchableOpacity>
+        <TouchableOpacity {...shortcut('K')} style={styles.chapterArrow} hitSlop={CHAPTER_ARROW_SLOP} onPress={() => snippetNav.next && goToSnippet(snippetNav.next)} disabled={!snippetNav.next} accessibilityRole="button" accessibilityLabel="Next snippet">
+          <Ionicons name="chevron-forward" size={18} color={snippetNav.next ? Colors.text : Colors.textMuted} />
+        </TouchableOpacity>
+        <ChapterSelectButton hug shortcutKey="C" label={`${snippetNav.index + 1} of ${snippetNav.list.length} ${getFlagForLanguage(snippet.language)}`} accessibilityLabel="Snippets" onPress={() => setSnippetPickerOpen(true)} />
+      </View>
+      {headerParts.timer === 'chapter' && <SlideAnimated.View style={rightSlide.pushedStyle(pushed)}>{timerButton}</SlideAnimated.View>}
+    </Animated.View>
+  );
+  const navRow = snippet ? snippetRow : chapterRow;
   const pills = (
     <SlideAnimated.View style={[styles.pills, !headerParts.beside && styles.pillsRow, rightSlide.pushedStyle(pushed)]}>
       <View ref={noVoicePopover.ref} collapsable={false} style={styles.headerPill}>
@@ -1849,7 +1952,7 @@ export default function ReadScreen() {
   const rightContent = settingsOpen ? (
     <View style={styles.settingsColumn}>
       <ScrollView contentContainerStyle={styles.settingsPanelContent}>
-        <BookSettingsPanel book={book} onClose={closeSettings} onEditBook={() => setEditOpen(true)} />
+        <BookSettingsPanel book={book} onClose={closeSettings} onEditBook={() => setEditOpen(true)} {...snippetSettings} />
       </ScrollView>
       <FontTryBar />
     </View>
@@ -1902,15 +2005,21 @@ export default function ReadScreen() {
                     <TouchableOpacity style={styles.titleText} activeOpacity={0.7} onPress={() => setCoverMini(true)} accessibilityRole="button" accessibilityLabel="Shrink the cover and title">
                       <Text style={styles.title}>{book.title}</Text>
                       {!!book.author && <Text style={styles.author}>{book.author}</Text>}
+                      {!!snippet && <Text style={styles.author}>{[snippet.sourceName ? snippetSource({ ...snippet, sourceName: undefined }) : '', snippetDate(snippet.createdAt)].filter((part) => part && part !== 'Snippet').join(' · ')}</Text>}
                     </TouchableOpacity>
                     {headerParts.beside && headerParts.timer === 'chapter' && pills}
                   </Animated.View>
                 )}
-                {(headerParts.beside || coverMini) && chapterRow}
+                {!coverMini && !!snippetSongName && (
+                  <TouchableOpacity onPress={() => snippetSong && openSong(snippetSong.id)} disabled={!snippetSong} accessibilityRole="link">
+                    <Text style={styles.snippetSong}>{`♫ ${snippetSongName}`}</Text>
+                  </TouchableOpacity>
+                )}
+                {(headerParts.beside || coverMini) && navRow}
               </View>
               {headerParts.beside && headerParts.timer === 'pills' && pills}
             </View>
-            {!headerParts.beside && !coverMini && chapterRow}
+            {!headerParts.beside && !coverMini && navRow}
             {!headerParts.beside && pills}
           </View>
           {!!beside && !besideLoading && !split && (
@@ -1947,14 +2056,14 @@ export default function ReadScreen() {
                 inputRef={searchInputRef}
                 value={searchText}
                 onChangeText={setSearchText}
-                placeholder="Search the book"
+                placeholder={snippet ? 'Search the snippet' : 'Search the book'}
                 position={searchPos}
                 total={chapterMatches.length}
                 countText={searchScope === 'book' ? `${bookMatches?.total ?? 0} in ${bookMatches?.chapters ?? 0} ${bookMatches?.chapters === 1 ? 'chapter' : 'chapters'}` : undefined}
                 onStep={searchScope === 'chapter' ? stepSearch : undefined}
                 onClose={closeSearch}
               />
-              <View style={styles.scopeRow}>
+              <View style={[styles.scopeRow, !!snippet && styles.hidden]}>
                 {(['chapter', 'book'] as const).map((scope) => (
                   <TouchableOpacity
                     key={scope}
@@ -2185,7 +2294,7 @@ export default function ReadScreen() {
       )}
 
       <SessionGoalNotice bottom={uiHidden ? sheetBottomInset + 56 : listening.on ? 112 : 16} />
-      <SessionSummary book={book} chapter={chapter} chapterCount={chapterCount} />
+      <SessionSummary book={book} chapter={chapter} chapterCount={chapterCount} snippetOf={snippet ? `${snippetNav.index + 1} of ${snippetNav.list.length}` : undefined} />
       <Popover anchor={timerPopover.anchor} onClose={timerPopover.close} width={340}>
         <SessionPanel language={languages[0]} onClose={timerPopover.close} />
       </Popover>
@@ -2237,7 +2346,7 @@ export default function ReadScreen() {
             setSettingsClosing(false);
           }}
         >
-          <BookSettingsPanel book={book} onClose={() => setSettingsClosing(true)} onEditBook={() => setEditOpen(true)} />
+          <BookSettingsPanel book={book} onClose={() => setSettingsClosing(true)} onEditBook={() => setEditOpen(true)} {...snippetSettings} />
         </WordSheet>
       )}
       {!isWide && settingsOpen && !settingsClosing && (
@@ -2293,7 +2402,12 @@ export default function ReadScreen() {
         </SidePanelView>
       )}
 
-      <BookEditDialog book={book} visible={editOpen} onClose={() => setEditOpen(false)} />
+      {snippet ? (
+        <SnippetDialog request={snippetEdit} onClose={() => setEditOpen(false)} />
+      ) : (
+        <BookEditDialog book={book} visible={editOpen} onClose={() => setEditOpen(false)} />
+      )}
+      <SnippetPicker visible={snippetPickerOpen} list={snippetNav.list} currentId={snippetId} onPick={goToSnippet} onClose={() => setSnippetPickerOpen(false)} />
       <FootnoteDialog note={versionFootnote} onClose={() => setVersionFootnote(null)} />
 
       <Dialog visible={versionsOpen} title="Versions" onClose={() => setVersionsOpen(false)} closeButton>
@@ -2398,6 +2512,8 @@ const styles = StyleSheet.create({
   title: { fontSize: 20, fontWeight: '700', color: Colors.text },
   author: { fontSize: 13, color: Colors.textSecondary },
   chapterRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  snippetSong: { fontSize: 13, color: Colors.primaryLight },
+  hidden: { display: 'none' },
   // Out by the arrow's own margin, so the arrow and not its box lines up with the title
   chapterNav: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 2, marginLeft: -8 },
   chapterArrow: { width: 32, minHeight: 32, alignItems: 'center', justifyContent: 'center' },

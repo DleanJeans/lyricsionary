@@ -28,9 +28,9 @@ const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`;
 
 function describeBackup(backup: Backup) {
-  const { songs, words, books } = summarizeBackup(backup);
+  const { songs, words, books, snippets } = summarizeBackup(backup);
   const date = backup.exportedAt ? ` on ${new Date(backup.exportedAt).toLocaleString()}` : '';
-  return `${plural(songs, 'song')}, ${plural(words, 'word')} and ${plural(books, 'book')} from ${backup.appName}${date}.`;
+  return `${plural(songs, 'song')}, ${plural(words, 'word')}, ${plural(books, 'book')} and ${plural(snippets, 'snippet')} from ${backup.appName}${date}.`;
 }
 
 /** What the export says about books that went in without their text */

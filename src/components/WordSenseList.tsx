@@ -1,4 +1,6 @@
 import { bookLabels, useBooks, type BookLabel } from '../store/useBooks';
+import { useSnippets } from '../store/useSnippets';
+import { snippetIdOf, snippetPlace, snippetSource } from '../utils/snippets/snippets';
 import { isHiddenBare, isHiddenBlank } from '../utils/hiddenBlankSense';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -132,7 +134,25 @@ export default function WordSenseList({
   const songsById = useMemo(() => new Map(songs.map((song) => [song.id, song])), [songs]);
   const books = useBooks((s) => bookLabels(s.books));
   const booksLoaded = useBooks((s) => s.loaded);
+  const snippets = useSnippets((s) => s.snippets);
+  const snippetsLoaded = useSnippets((s) => s.loaded);
   const songOf = (block: WordSenseData) => {
+    // A context from a snippet (LYR-488) names who wrote it, and its song as it is now
+    const snippetId = snippetIdOf(block.bookId);
+    if (snippetId) {
+      const snippet = snippets.find((s) => s.id === snippetId);
+      const songName = snippet?.songId ? songsById.get(snippet.songId)?.songName ?? snippet.songName : undefined;
+      return {
+        song: undefined,
+        songTitle: snippet ? snippetSource(snippet) : block.bookTitle,
+        songArtist: songName ? `♫ ${songName}` : undefined,
+        fromBook: true,
+        fromSnippet: true,
+        chapterTitle: undefined,
+        bookDeleted: snippetsLoaded && !snippet,
+        bookLink: snippet ? { bookId: block.bookId!, at: snippetPlace(snippet, block) } : undefined,
+      };
+    }
     // A context from a book shows the book and its author where a song's name and artist would be
     if (block.bookId && !block.songId) {
       const book = books.find((b) => b.id === block.bookId);

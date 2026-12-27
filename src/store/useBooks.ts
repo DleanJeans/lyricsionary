@@ -10,6 +10,7 @@ import { forgetBookCover, rememberBookCover } from '../hooks/useBookCover';
 import type { AppMode, Book, BookPlace } from '../types';
 import { chapterList, hasNewerText, placeRemapper, sharedText, textFields } from '../utils/books/remap';
 import { PARSER_VERSION } from '../utils/books/epub';
+import { isSnippetBookId } from '../utils/snippets/ids';
 import { countBookWords, type ParsedBook } from '../utils/books/epub';
 import { linkBooks, unlinkBook } from '../utils/books/versions';
 
@@ -49,6 +50,8 @@ interface BooksState {
   setCover: (id: string, cover: string) => Promise<void>;
   deleteBook: (id: string) => Promise<void>;
   openBook: (id: string) => void;
+  /** The Read tab shows this snippet (LYR-488), kept only while the app runs */
+  showSnippet: (bookId: string) => void;
   setPosition: (id: string, position: BookPlace) => void;
   /** Links two books as versions of each other (LYR-217); a book already linked brings its other versions */
   linkVersions: (aId: string, bId: string) => void;
@@ -182,7 +185,8 @@ export const useBooks = create<BooksState>((set, get) => ({
     }
     const books = [...byId.values()];
     const currentBookId = get().currentBookId;
-    set({ books, currentBookId: currentBookId && byId.has(currentBookId) ? currentBookId : books[0]?.id ?? null });
+    const keep = !!currentBookId && (byId.has(currentBookId) || isSnippetBookId(currentBookId));
+    set({ books, currentBookId: keep ? currentBookId : books[0]?.id ?? null });
     await saveBooks(books);
     for (const id of gone) {
       await deleteBookFileRef(id).catch(() => {});
@@ -222,6 +226,8 @@ export const useBooks = create<BooksState>((set, get) => ({
     const book = books.find((b) => b.id === id);
     if (book) void followOpenedLanguage('books', id, book.languages[0]);
   },
+
+  showSnippet: (bookId) => set({ currentBookId: bookId }),
 
   setPosition: (id, position) => {
     const book = get().books.find((b) => b.id === id);

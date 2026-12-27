@@ -22,8 +22,10 @@ export function forgetHashes(hashes: Record<string, string>, kind: RecordKind, i
 export async function forgetSynced(kind: RecordKind): Promise<void> {
   try {
     const json = await AsyncStorage.getItem(SYNC_STATE_KEY);
-    const state = json ? (JSON.parse(json) as { cursor: number; hashes: Record<string, string> }) : null;
-    if (!state || !forgetHashes(state.hashes, kind)) return;
+    const state = json ? (JSON.parse(json) as { cursor: number; hashes: Record<string, string>; snippetHashes?: Record<string, string> }) : null;
+    // Snippets' hashes are kept apart (LYR-488)
+    const hashes = kind === 'snippet' ? state?.snippetHashes : state?.hashes;
+    if (!state || !hashes || !forgetHashes(hashes, kind)) return;
     state.cursor = 0;
     await AsyncStorage.setItem(SYNC_STATE_KEY, JSON.stringify(state));
   } catch (e) {

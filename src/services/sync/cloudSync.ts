@@ -9,8 +9,9 @@ import {
 import { create } from 'zustand';
 import { useStore } from '../../store/useStore';
 import { useBooks } from '../../store/useBooks';
+import { SNIPPETS_KEY, useSnippets } from '../../store/useSnippets';
 import { adoptOrphanedContexts } from '../adoptContexts';
-import type { Book } from '../../types';
+import type { Book, Snippet } from '../../types';
 import { flushWrites, hasLoaded, onPersist, persist } from '../storageWrites';
 import { forgetHashes, SYNC_STATE_KEY } from './wiped';
 import { firestore } from '../firebase';
@@ -53,6 +54,13 @@ interface SyncState {
   booksRead?: boolean;
   /** The same for known words' lookups (LYR-467) */
   lookupsRead?: boolean;
+  /** And for snippets (LYR-488) */
+  snippetsRead?: boolean;
+  /**
+   * Snippets' hashes, apart from `hashes`: a build before LYR-488 on the same storage (an old web tab, a rolled
+   * back update) would take each one for a record deleted here, and delete it in the cloud
+   */
+  snippetHashes?: Record<string, string>;
 }
 
 export interface SyncResult {
@@ -95,12 +103,19 @@ export const useSyncStatus = create<SyncStatus>(() => ({
   error: null,
 }));
 
+function splitSnippetHashes(all: Record<string, string>) {
+  const hashes: Record<string, string> = {};
+  const snippetHashes: Record<string, string> = {};
+  for (const [doc, hash] of Object.entries(all)) (doc.startsWith('snippet~') ? snippetHashes : hashes)[doc] = hash;
+  return { hashes, snippetHashes };
+}
+
 async function readState(uid: string): Promise<SyncState> {
   try {
     const json = await AsyncStorage.getItem(SYNC_STATE_KEY);
     const state = json ? (JSON.parse(json) as SyncState) : null;
     // Another account's hashes say nothing about this one's cloud
-    if (state?.uid === uid) return state;
+    if (state?.uid === uid) return { ...state, hashes: { ...state.hashes, ...state.snippetHashes } };
   } catch {
     // Start over
   }
@@ -245,6 +260,7 @@ async function applyRecordsNow(records: SyncRecord[]): Promise<void> {
   const keys = records.filter((r) => r.kind === 'key');
   applySyncedLookups(records.flatMap((r) => (r.kind === 'lookup' && r.data !== null ? [r.data] : [])));
   const books = records.filter((r) => r.kind === 'book');
+  const snippets = records.filter((r) => r.kind === 'snippet');
 
   const replace = <T extends { id: string }>(items: T[], changes: SyncRecord[]): T[] => {
     const byId = new Map(items.map((item) => [item.id, item]));
@@ -267,6 +283,10 @@ async function applyRecordsNow(records: SyncRecord[]): Promise<void> {
   if (books.length > 0) {
     await useBooks.getState().loadBooks();
     await useBooks.getState().applyRemoteBooks(books.map((r) => ({ id: r.id, book: r.data === null ? null : (JSON.parse(r.data) as Book) })));
+  }
+  if (snippets.length > 0) {
+    await useSnippets.getState().loadSnippets();
+    await useSnippets.getState().applyRemote(snippets.map((r) => ({ id: r.id, snippet: r.data === null ? null : (JSON.parse(r.data) as Snippet) })));
   }
   if (keys.length > 0) {
     // This device keeps its own display settings before the synced ones change
@@ -303,7 +323,7 @@ async function readLocalRecords(): Promise<SyncRecord[]> {
   const { songs, words } = useStore.getState();
   // A lookup missing here is never a delete, so a failed read of them does no harm
   await loadKnownLookups();
-  return localRecords(songs, words, keys, useBooks.getState().books, knownLookupTexts());
+  return localRecords(songs, words, keys, useBooks.getState().books, knownLookupTexts(), useSnippets.getState().snippets);
 }
 
 /**
@@ -314,7 +334,8 @@ async function loadForSync(): Promise<void> {
   if (!hasLoaded(SONGS_KEY)) await useStore.getState().loadSongs();
   if (!hasLoaded(WORDS_KEY)) await useStore.getState().loadWords();
   await useBooks.getState().loadBooks().catch(() => {});
-  const failed = [[SONGS_KEY, 'songs'], [WORDS_KEY, 'words'], [BOOKS_KEY, 'books']].filter(([key]) => !hasLoaded(key)).map(([, name]) => name);
+  await useSnippets.getState().loadSnippets().catch(() => {});
+  const failed = [[SONGS_KEY, 'songs'], [WORDS_KEY, 'words'], [BOOKS_KEY, 'books'], [SNIPPETS_KEY, 'snippets']].filter(([key]) => !hasLoaded(key)).map(([, name]) => name);
   if (failed.length > 0) {
     throw new Error(`The ${failed.join(' and ')} saved on this device couldn't be read, so nothing was synced. Restart the app to try again.`);
   }
@@ -325,7 +346,7 @@ async function loadForSync(): Promise<void> {
  * comes back from the cloud (LYR-476). The review left half way is removed when it ends, so that one is a delete.
  */
 async function forgetWiped(state: SyncState): Promise<void> {
-  const stored = await AsyncStorage.multiGet([SONGS_KEY, WORDS_KEY, BOOKS_KEY, ...SYNCED_KEYS.map((k) => KEY_PREFIX + k)]);
+  const stored = await AsyncStorage.multiGet([SONGS_KEY, WORDS_KEY, BOOKS_KEY, SNIPPETS_KEY, ...SYNCED_KEYS.map((k) => KEY_PREFIX + k)]);
   let forgot = false;
   for (const [key, value] of stored) {
     if (value !== null) continue;
@@ -333,6 +354,7 @@ async function forgetWiped(state: SyncState): Promise<void> {
     if (key === SONGS_KEY) forgot = forgetHashes(state.hashes, 'song') || forgot;
     else if (key === WORDS_KEY) forgot = forgetHashes(state.hashes, 'word') || forgot;
     else if (key === BOOKS_KEY) forgot = forgetHashes(state.hashes, 'book') || forgot;
+    else if (key === SNIPPETS_KEY) forgot = forgetHashes(state.hashes, 'snippet') || forgot;
     else if (id !== REVIEW_PROGRESS_SYNC_ID) forgot = forgetHashes(state.hashes, 'key', id) || forgot;
   }
   // Everything is pulled again, to bring back what's missing
@@ -381,7 +403,7 @@ async function syncOnce(): Promise<SyncResult | null> {
     }
     const pulled = await pull(user.uid, state.cursor);
     // A first sync (no cursor) has just read every kind
-    const unread: RecordKind[] = state.cursor === 0 ? [] : [...(state.booksRead ? [] : ['book' as const]), ...(state.lookupsRead ? [] : ['lookup' as const])];
+    const unread: RecordKind[] = state.cursor === 0 ? [] : [...(state.booksRead ? [] : ['book' as const]), ...(state.lookupsRead ? [] : ['lookup' as const]), ...(state.snippetsRead ? [] : ['snippet' as const])];
     for (const kind of unread) {
       const pulledIds = new Set(pulled.records.filter((r) => r.kind === kind).map((r) => r.id));
       pulled.records.push(...(await pullAll(user.uid, kind)).filter((r) => !pulledIds.has(r.id)));
@@ -390,7 +412,7 @@ async function syncOnce(): Promise<SyncResult | null> {
     if (plan.apply.length > 0) await applyRecords(plan.apply);
     const sent = await push(user.uid, plan.push);
     const now = Date.now();
-    const next: SyncState = { uid: user.uid, cursor: pulled.cursor, hashes: plan.hashes, lastSyncAt: now, booksRead: true, lookupsRead: true };
+    const next: SyncState = { uid: user.uid, cursor: pulled.cursor, ...splitSnippetHashes(plan.hashes), lastSyncAt: now, booksRead: true, lookupsRead: true, snippetsRead: true };
     await AsyncStorage.setItem(SYNC_STATE_KEY, JSON.stringify(next));
     const result = { received: plan.apply.length, sent };
     // Words or books from another device may leave words on a book that isn't listed here (LYR-405)
@@ -476,6 +498,9 @@ export function startCloudSync(): void {
   });
   useBooks.subscribe((state, prev) => {
     if (!applying && state.loaded && state.books !== prev.books) syncSoon();
+  });
+  useSnippets.subscribe((state, prev) => {
+    if (!applying && state.loaded && state.snippets !== prev.snippets) syncSoon();
   });
   const synced = new Set(SYNCED_KEYS.map((k) => KEY_PREFIX + k));
   onPersist((key) => {

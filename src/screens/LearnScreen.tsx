@@ -22,6 +22,7 @@ import LineActionSheet from '../components/LineActionSheet';
 import LearnActionBar from '../components/LearnActionBar';
 import { useStoreWhileShown } from '../hooks/useStoreWhileShown';
 import { useNextLineToLearn, useWordProgress } from '../hooks/useWordProgress';
+import SongSnippets from '../components/SongSnippets';
 import LearnLyricsView, { isShownLine, type LearnLine, type VisibleLines } from '../components/LearnLyricsView';
 import LearnSettingsPanel from '../components/LearnSettingsPanel';
 import HeaderMenu from '../components/HeaderMenu';
@@ -2643,6 +2644,7 @@ export default function LearnScreen() {
         foundLineIndex={foundLine}
         onlyLines={lineByLine !== null ? new Set([lineByLine]) : trickyLinesOnly ? trickyLines : null}
         scrollKey={song.id}
+        footer={lineByLine === null && !trickyLinesOnly ? <SongSnippets song={song} /> : undefined}
         lineNotes={song.lineNotes}
         bottomInset={isWide ? 0 : sheetHeight}
       />

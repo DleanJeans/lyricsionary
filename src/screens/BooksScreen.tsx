@@ -10,6 +10,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useIsWide } from '../hooks/useLayout';
 import { bookColumns, BOOK_COLUMN_GAP, GRID_GAP, gridColumns, gridTileWidth } from '../utils/books/columns';
 import { otherBooksView, useBooksView } from '../utils/books/booksView';
+import { useBooksTab } from '../utils/books/booksTab';
+import SnippetsTab from '../components/SnippetsTab';
+import type { SnippetDialogRequest } from '../components/SnippetDialog';
 import { useBackToQuit } from '../hooks/useBackToQuit';
 import ActionSheet, { SheetAction } from '../components/ActionSheet';
 import ConfirmDialog from '../components/ConfirmDialog';
@@ -81,6 +84,10 @@ export default function BooksScreen() {
   const view = useBooksView((s) => s.view);
   const setView = useBooksView((s) => s.setView);
   const grid = view === 'grid';
+  // Books or Snippets (LYR-488)
+  const tab = useBooksTab((s) => s.tab);
+  const setTab = useBooksTab((s) => s.setTab);
+  const [snippetRequest, setSnippetRequest] = useState<SnippetDialogRequest | null>(null);
   const columns = grid ? gridColumns(listWidth) : bookColumns(listWidth, wide);
   const tileWidth = gridTileWidth(listWidth, columns);
   const books = useBooks((s) => s.books);
@@ -339,9 +346,21 @@ export default function BooksScreen() {
   return (
     <ScreenWrapper>
       <ModeSwitch current="books" />
-      <View style={styles.titleRow}>
-        <Text style={styles.title}>Books</Text>
-        {wide && canCheckFolder && (
+      <View style={[styles.titleRow, !wide && styles.titleRowPhone]}>
+        <View style={styles.tabs}>
+          {(['books', 'snippets'] as const).map((key) => (
+            <Pressable key={key} style={[styles.tab, tab === key && styles.tabOn]} onPress={() => setTab(key)} accessibilityRole="tab" accessibilityState={{ selected: tab === key }}>
+              <Text style={[styles.title, !wide && styles.titlePhone, tab !== key && styles.titleOff]}>{key === 'books' ? 'Books' : 'Snippets'}</Text>
+            </Pressable>
+          ))}
+        </View>
+        {tab === 'snippets' && (
+          <TouchableOpacity {...shortcut('P')} style={styles.addButton} onPress={() => setSnippetRequest({})} accessibilityRole="button">
+            <Ionicons name="clipboard-outline" size={18} color={Colors.white} />
+            <Text style={styles.addText}>Paste</Text>
+          </TouchableOpacity>
+        )}
+        {wide && canCheckFolder && tab === 'books' && (
           <TouchableOpacity
             {...shortcut('C')}
             style={styles.checkButton}
@@ -354,25 +373,27 @@ export default function BooksScreen() {
             <Text style={styles.checkText}>Check folder</Text>
           </TouchableOpacity>
         )}
-        {wide && (
+        {tab === 'books' && wide && (
           <TouchableOpacity {...shortcut('I')} style={styles.importButton} onPress={startImport} disabled={busy} accessibilityRole="button">
             {importing ? <ActivityIndicator size="small" color={Colors.primaryLight} /> : <Ionicons name="push-outline" size={18} color={Colors.primaryLight} />}
             <Text style={styles.importText}>Import EPUB</Text>
           </TouchableOpacity>
         )}
-        <TouchableOpacity
-          {...shortcut('V')}
-          style={styles.viewToggle}
-          onPress={() => setView(otherBooksView(view))}
-          accessibilityRole="button"
-          accessibilityLabel={grid ? 'Show books as a list' : 'Show books as a grid'}
-        >
-          <Ionicons name={grid ? 'list-outline' : 'grid-outline'} size={18} color={Colors.text} />
-        </TouchableOpacity>
-        {!wide && (
+        {tab === 'books' && (
+          <TouchableOpacity
+            {...shortcut('V')}
+            style={styles.viewToggle}
+            onPress={() => setView(otherBooksView(view))}
+            accessibilityRole="button"
+            accessibilityLabel={grid ? 'Show books as a list' : 'Show books as a grid'}
+          >
+            <Ionicons name={grid ? 'list-outline' : 'grid-outline'} size={18} color={Colors.text} />
+          </TouchableOpacity>
+        )}
+        {tab === 'books' && !wide && (
           <TouchableOpacity
             {...shortcut('I')}
-            style={styles.addButton}
+            style={[styles.addButton, styles.importPhone]}
             onPress={importMenu ? () => setAdding(true) : startImport}
             disabled={busy}
             accessibilityRole="button"
@@ -383,6 +404,10 @@ export default function BooksScreen() {
           </TouchableOpacity>
         )}
       </View>
+      {tab === 'snippets' ? (
+        <SnippetsTab request={snippetRequest} setRequest={setSnippetRequest} />
+      ) : (
+        <>
       {error ? (
         <NoticeCard failed {...error} onDismiss={() => setError(null)} />
       ) : driveError ? (
@@ -522,6 +547,8 @@ export default function BooksScreen() {
           );
         }}
       />
+        </>
+      )}
 
       <Dialog
         visible={!!pending}
@@ -884,8 +911,15 @@ function BookProgress({ book, part, progress, away, onOpen, thin }: { book: Book
 
 const styles = StyleSheet.create({
   titleRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 12 },
-  // Grows, so the buttons sit at the right edge (LYR-251); never shrinks, so the word can't break (LYR-477)
-  title: { fontSize: 24, fontWeight: '700', color: Colors.text, flexGrow: 1, flexShrink: 0 },
+  titleRowPhone: { gap: 8 },
+  // Grows, so the buttons sit at the right edge (LYR-251); never shrinks, so a word can't break (LYR-477)
+  tabs: { flexDirection: 'row', gap: 12, flexGrow: 1, flexShrink: 0 },
+  tab: { borderBottomWidth: 3, borderBottomColor: 'transparent', minHeight: 40, justifyContent: 'center' },
+  tabOn: { borderBottomColor: Colors.primary },
+  title: { fontSize: 24, fontWeight: '700', color: Colors.text, flexShrink: 0 },
+  titlePhone: { fontSize: 20 },
+  titleOff: { color: Colors.textMuted },
+  importPhone: { gap: 4, paddingHorizontal: 10 },
   addButton: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: Colors.primary, borderRadius: 10, paddingHorizontal: 12, minHeight: 40 },
   addText: { color: Colors.white, fontWeight: '700', fontSize: 14 },
   // An upload icon and text with no fill or outline (LYR-241)

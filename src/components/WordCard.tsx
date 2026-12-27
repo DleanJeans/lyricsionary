@@ -12,6 +12,8 @@ import { Colors, getMasteryLevelColor, ui, Radius } from '../constants/theme';
 import { useWiktionaryPronunciation } from '../hooks/useWiktionaryPronunciation';
 import { useBooks } from '../store/useBooks';
 import { useBookSettings } from '../store/useBookSettings';
+import { useSnippets } from '../store/useSnippets';
+import { isSnippetBookId, snippetIdOf, snippetSavedTitle } from '../utils/snippets/snippets';
 import { useStore } from '../store/useStore';
 import { WordEntry } from '../types';
 import { prepareEmojiSuggestions } from '../utils/emojiSuggestion';
@@ -214,7 +216,10 @@ function WordCard({
   const contextArtist = useStore((s) => (showClose || !context?.songId ? undefined : s.songs.find((song) => song.id === context.songId)?.artistName));
   // A book's line names its book, by its current title, where a song's line names the song (LYR-466)
   const lineBook = useBooks((s) => (showClose || !context?.bookId ? undefined : s.books.find((b) => b.id === context.bookId)));
-  const sourceName = context?.bookId ? lineBook?.title ?? context.bookTitle : context?.songName;
+  // A snippet's line (LYR-488) names who wrote it
+  const snippetId = snippetIdOf(context?.bookId);
+  const snippet = useSnippets((s) => (showClose || !snippetId ? undefined : s.snippets.find((x) => x.id === snippetId)));
+  const sourceName = snippet ? snippetSavedTitle(snippet) : context?.bookId ? lineBook?.title ?? context.bookTitle : context?.songName;
   const flag = context?.emoji || item.emoji || getFlagForLanguage(item.language);
 
   const handleCardPress = () => {
@@ -534,7 +539,7 @@ function wordsDetails(item: WordEntry, context: WordEntry['contexts'][number] | 
   const line = context?.context?.trim();
   // The word in its line: as saved, else one of its merged forms, e.g. jag for jagen
   const lineWord = line ? [item.word, ...(item.forms ?? [])].find((w) => findSearchMatches(line, w).length > 0) : undefined;
-  const sourceIcon: 'book' | 'musical-note' = context?.bookId ? 'book' : 'musical-note';
+  const sourceIcon: 'book' | 'musical-note' | 'chatbubble-ellipses' = isSnippetBookId(context?.bookId) ? 'chatbubble-ellipses' : context?.bookId ? 'book' : 'musical-note';
   return { ipas, ipa, meaning, partOfSpeech, line, lineWord, sourceIcon, due: shortDue(item, Date.now()) };
 }
 

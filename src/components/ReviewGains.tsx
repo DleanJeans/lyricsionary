@@ -3,7 +3,8 @@ import React, { useState } from 'react';
 import { StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Colors } from '../constants/theme';
 import { openBookInReader, openSong } from '../navigation/navigationRef';
-import { useBooks } from '../store/useBooks';
+import { useBookOrSnippet } from '../store/useSnippets';
+import { isSnippetBookId } from '../utils/snippets/ids';
 import { useStore } from '../store/useStore';
 import { gainDetail, type SourceGain } from '../utils/reviewGains';
 import BookCover from './BookCover';
@@ -14,7 +15,7 @@ import { Text } from './Text';
 const SHOWN = 3;
 
 function GainRow({ gain }: { gain: SourceGain }) {
-  const book = useBooks((s) => (gain.kind === 'book' ? s.books.find((b) => b.id === gain.id) : undefined));
+  const book = useBookOrSnippet(gain.kind === 'book' ? gain.id : undefined);
   const hasSong = useStore((s) => gain.kind === 'song' && s.songs.some((x) => x.id === gain.id));
   // A song or book deleted since (a past review) can't be opened
   const open = gain.kind === 'book' ? (book ? () => openBookInReader(gain.id) : undefined) : hasSong ? () => openSong(gain.id) : undefined;
@@ -52,11 +53,14 @@ export default function ReviewGains({ gains }: { gains: SourceGain[] }) {
   const [all, setAll] = useState(false);
   if (!gains.length) return null;
   const songs = gains.some((g) => g.kind === 'song');
-  const books = gains.some((g) => g.kind === 'book');
+  const books = gains.some((g) => g.kind === 'book' && !isSnippetBookId(g.id));
+  const snippets = gains.some((g) => isSnippetBookId(g.id));
+  const kinds = [songs && 'songs', books && 'books', snippets && 'snippets'].filter((k): k is string => !!k);
+  const named = kinds.length > 1 ? `${kinds.slice(0, -1).join(', ')} and ${kinds[kinds.length - 1]}` : kinds[0] ?? '';
   const rest = gains.length - SHOWN;
   return (
     <View style={styles.box}>
-      <Text style={styles.title}>{`${songs && books ? 'Songs and books' : songs ? 'Songs' : 'Books'} moved up`}</Text>
+      <Text style={styles.title}>{`${named.charAt(0).toUpperCase()}${named.slice(1)} moved up`}</Text>
       {(all ? gains : gains.slice(0, SHOWN)).map((g) => (
         <GainRow key={`${g.kind}:${g.id}`} gain={g} />
       ))}

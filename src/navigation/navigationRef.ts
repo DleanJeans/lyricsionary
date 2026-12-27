@@ -1,5 +1,5 @@
 import { createNavigationContainerRef } from '@react-navigation/native';
-import type { RootTabParamList } from '../types';
+import type { BookPlace, RootTabParamList } from '../types';
 import { useSettingsTabAsk } from '../store/useSettingsTabAsk';
 import type { SettingsTab } from '../utils/panelTabs';
 import { setWordLookupScreen } from './embeddedLookup';
@@ -28,6 +28,12 @@ export function openSongAtLine(songId: string, focus: { word?: string; line: str
 /** Opens a song in Learn as Songs does: in Song mode, a review left there ended */
 export function openSong(songId: string) {
   openTab('Learn', { songId, focus: undefined, fillIn: false, openKey: Date.now() });
+}
+
+/** Opens a snippet at a saved word's sentence (LYR-488); Back comes back to this screen */
+export function openSnippetAt(bookId: string, at: BookPlace) {
+  const current = navigationRef.isReady() ? navigationRef.getCurrentRoute() : undefined;
+  openTab('Read', { bookId, at, openKey: Date.now(), peek: true, from: current && { name: current.name, params: current.params } });
 }
 
 /** Opens a book in the reader, where it was left */

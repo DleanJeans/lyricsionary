@@ -1,4 +1,5 @@
 import type { Book, BookChapter, BookPlace, WordContext, WordEntry } from '../../types';
+import { isSnippetBookId } from '../snippets/ids';
 import { paragraphKey } from './remap';
 
 /*
@@ -24,7 +25,8 @@ export function orphanedBooks(words: WordEntry[], books: Pick<Book, 'id'>[]): Ma
   for (const word of words) {
     for (const context of word.contexts ?? []) {
       const { bookId, bookTitle } = context;
-      if (!bookId || listed.has(bookId)) continue;
+      // A snippet (LYR-488) isn't a listed book, and its words never move to one
+      if (!bookId || listed.has(bookId) || isSnippetBookId(bookId)) continue;
       const orphan = orphans.get(bookId) ?? { titles: new Set<string>(), contexts: [], wordIds: new Set<string>() };
       if (titleKey(bookTitle)) orphan.titles.add(titleKey(bookTitle));
       orphan.contexts.push(context);

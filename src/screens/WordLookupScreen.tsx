@@ -1,4 +1,5 @@
 import { setStudyLanguage } from '../services/usageTime';
+import { isSnippetBookId } from '../utils/snippets/ids';
 import { shortcut, shortcutMenu } from '../utils/webShortcuts';
 import { TabSwitch } from '../components/TabSwitch';
 import { resumeReview } from '../navigation/reviewResume';
@@ -1060,6 +1061,9 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
       navigation.navigate('Words');
     } else if (opened.source === 'Learn' && opened.bookId && closesIntoPeek(navigation.getState?.(), opened.bookId, route.params)) {
       // Opened during a look from a saved context: back to that page, not the reading place
+      navigation.navigate({ name: 'Read', params: { bookId: opened.bookId }, merge: true });
+    } else if (opened.source === 'Learn' && opened.bookId && isSnippetBookId(opened.bookId)) {
+      // Merged, so a snippet opened from its song still goes back there (LYR-488)
       navigation.navigate({ name: 'Read', params: { bookId: opened.bookId }, merge: true });
     } else if (opened.source === 'Learn' && opened.bookId) {
       navigation.navigate('Read', { bookId: opened.bookId });

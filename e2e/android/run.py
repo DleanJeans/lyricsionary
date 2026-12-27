@@ -90,8 +90,14 @@ def seconds_until_drawn(url):
 
 
 def test_screens():
+    # The app opens on Learn with its launch review (LYR-494), whatever address opened it; the Library opens after
+    device.launch()
+    wait(r'Library', 120)
+    time.sleep(3)
+    device.screenshot('00-start')
+    alive('the start')
     device.launch('lyricsionary://books')
-    wait(r'No books yet.*', 120)
+    wait(r'No books yet.*', 60)
     device.screenshot('01-books-empty')
     alive('the start')
     # The Library's lists are kept built, the others hidden (LYR-493, LYR-494): each switch must show only its own

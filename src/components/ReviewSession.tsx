@@ -17,6 +17,7 @@ import { lineLanguagesOf } from '../utils/lineLanguage';
 import { REVIEW_CARD_GAP, SKILLS_DOCK_GAP } from '../utils/reviewSkillRows';
 import { lineIgnoreKey } from '../utils/ignoredLines';
 import { Colors, getMasteryLevelColor, Radius, ui } from '../constants/theme';
+import { useBooks } from '../store/useBooks';
 import { useStoreWhileShown } from '../hooks/useStoreWhileShown';
 import { isLanguageExcluded, useStore } from '../store/useStore';
 import { afterPaint } from '../utils/afterPaint';
@@ -1200,7 +1201,7 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
   const gains = useMemo(() => {
     if (!showsWins) return [];
     const { songs } = useStore.getState();
-    return sourceGains(roundStartWords.current, words, askedIds(), songs, songSavedWords(songs, words, knownLists));
+    return sourceGains(roundStartWords.current, words, askedIds(), songs, songSavedWords(songs, words, knownLists), useBooks.getState().books);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [showsWins, words, knownLists]);
   // Every word due in any language, as the review reminder counts them

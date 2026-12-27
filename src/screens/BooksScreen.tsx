@@ -38,6 +38,7 @@ import type { Book } from '../types';
 import { checkImportFolder, deleteBookFromDrive, driveAvailable, prepareDrive, saveBooksToDrive, setUploadImports, useDriveBooks } from '../services/driveBooks';
 import { allowUpload, cancelUpload, queueUpload, trashUploadedFile, useDriveUploads } from '../services/driveUpload';
 import { inFolder } from '../utils/books/driveBooks';
+import BookEditDialog from '../components/BookEditDialog';
 import CheckRow from '../components/CheckRow';
 import UploadStatus from '../components/UploadStatus';
 import { pickFileOf } from '../components/UploadBooksDialog';
@@ -114,6 +115,9 @@ export default function BooksScreen() {
   const [toDelete, setToDelete] = useState<Book | null>(null);
   // The book whose long-press menu is open
   const [menuBook, setMenuBook] = useState<Book | null>(null);
+  // The book in Edit details (LYR-552); it stays set while the dialog fades out
+  const [editing, setEditing] = useState<{ id: string; open: boolean } | null>(null);
+  const edited = books.find((b) => b.id === editing?.id);
   // The id of that book when a file is remembered for it, so Reimport won't ask for one (LYR-359)
   const [hasFileRef, setHasFileRef] = useState<string | null>(null);
   useEffect(() => {
@@ -612,6 +616,14 @@ export default function BooksScreen() {
 
 
       <ActionSheet visible={!!menuBook} onClose={() => setMenuBook(null)} head={<Text style={styles.menuTitle}>{menuBook?.title}</Text>}>
+        <SheetAction
+          icon="create-outline"
+          label="Edit details"
+          onPress={() => {
+            if (menuBook) setEditing({ id: menuBook.id, open: true });
+            setMenuBook(null);
+          }}
+        />
         <SheetAction icon="image-outline" label="Change cover from an EPUB" onPress={() => menuBook && changeCover(menuBook)} />
         {!!menuBook && reimporting[menuBook.id] === undefined && (
           <SheetAction icon="refresh-outline" label="Reimport from its EPUB" onPress={() => reimport(menuBook)} />
@@ -655,6 +667,8 @@ export default function BooksScreen() {
           }}
         />
       </ActionSheet>
+
+      {edited && <BookEditDialog book={edited} visible={!!editing?.open} onClose={() => setEditing({ id: edited.id, open: false })} />}
 
       <Dialog visible={!!linking} title="Link as a version of…" onClose={() => setLinking(null)} footer={<DialogButtons onCancel={() => setLinking(null)} />}>
         <Text style={styles.foundText}>

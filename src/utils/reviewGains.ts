@@ -1,4 +1,4 @@
-import { MASTERY_LEVELS, type MasteryLevel, type Song, type WordEntry } from '../types';
+import { MASTERY_LEVELS, type Book, type MasteryLevel, type Song, type WordEntry } from '../types';
 
 type LevelCounts = Partial<Record<MasteryLevel, number>>;
 
@@ -47,7 +47,9 @@ export function sourceGains(
   after: WordEntry[],
   asked: ReadonlySet<string>,
   songs: Pick<Song, 'id' | 'songName'>[],
-  songWords: (songId: string) => { ids: ReadonlySet<string>; listed: number }
+  songWords: (songId: string) => { ids: ReadonlySet<string>; listed: number },
+  /** The listed books, for a renamed one's title (LYR-552) */
+  books: Pick<Book, 'id' | 'title'>[] = []
 ): SourceGain[] {
   const was = new Map<string, WordEntry>();
   for (const w of before) if (asked.has(w.id)) was.set(w.id, w);
@@ -63,7 +65,7 @@ export function sourceGains(
     for (const c of w.contexts ?? []) {
       const kind = c.bookId ? 'book' : 'song';
       const id = c.bookId ?? c.songId;
-      const title = c.bookId ? c.bookTitle : id && songById.get(id)?.songName;
+      const title = c.bookId ? books.find((b) => b.id === c.bookId)?.title ?? c.bookTitle : id && songById.get(id)?.songName;
       if (!id || !title || seen.has(`${kind}:${id}`)) continue;
       seen.add(`${kind}:${id}`);
       const source = found.get(`${kind}:${id}`) ?? { kind, id, title, up: 0 };

@@ -180,6 +180,8 @@ export interface BookText {
 export interface Book {
   id: string;
   title: string;
+  /** The title it was imported with, kept once it's renamed (LYR-552) */
+  fileTitle?: string;
   author?: string;
   languages: string[];
   format: 'epub' | 'pdf';

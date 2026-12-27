@@ -2,7 +2,7 @@ import { useBooks } from '../store/useBooks';
 import { useStore, WORDS_KEY } from '../store/useStore';
 import { loadBookText } from './bookText';
 import { persist } from './storageWrites';
-import { moveToBook, orphanedBooks, sentenceFinder, titleKey } from '../utils/books/adopt';
+import { moveToBook, hasTitle, orphanedBooks, sentenceFinder } from '../utils/books/adopt';
 import { foldBookLineCopies } from '../utils/savedLine';
 import type { Book, BookPlace, WordContext } from '../types';
 
@@ -33,7 +33,7 @@ async function adopt({ imported, booksShared }: Options): Promise<void> {
     const words = useStore.getState().words;
     let best: { book: Book; find: (context: WordContext) => BookPlace | null; found: number } | null = null;
     for (const book of books) {
-      if (book.notHere || (imported && book.id !== imported) || !orphan.titles.has(titleKey(book.title))) continue;
+      if (book.notHere || (imported && book.id !== imported) || !hasTitle(book, (key) => orphan.titles.has(key))) continue;
       // Without that certainty the missing book may be another device's own copy (LYR-405): a book in Drive is
       // listed everywhere, and otherwise only the smaller set of words joins the bigger one
       const sure = (imported && booksShared) || !!book.driveAt;

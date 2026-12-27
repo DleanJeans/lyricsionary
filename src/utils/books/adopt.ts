@@ -18,6 +18,10 @@ export interface OrphanedBook {
   wordIds: Set<string>;
 }
 
+/** Whether a book has this title key, as it's named now or was when imported */
+export const hasTitle = (book: Pick<Book, 'title' | 'fileTitle'>, has: (key: string) => boolean) =>
+  [book.title, book.fileTitle].some((title) => !!titleKey(title) && has(titleKey(title)));
+
 /** The contexts that point at a book that isn't listed, by that book's id */
 export function orphanedBooks(words: WordEntry[], books: Pick<Book, 'id'>[]): Map<string, OrphanedBook> {
   const listed = new Set(books.map((b) => b.id));

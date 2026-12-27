@@ -3,7 +3,7 @@ import { useStore } from '../store/useStore';
 import { loadBookText } from './bookText';
 import { moveChapterPlaces } from './chapterPlaces';
 import type { ParsedBook } from '../utils/books/epub';
-import { titleKey } from '../utils/books/adopt';
+import { hasTitle, titleKey } from '../utils/books/adopt';
 import { sharedText } from '../utils/books/remap';
 import type { Book, WordEntry } from '../types';
 
@@ -45,7 +45,7 @@ export async function alreadyImported(books: Book[], parsed: ParsedBook, fileHas
   const same = books.find((b) => b.fileHash === fileHash);
   if (same) return same;
   for (const book of books) {
-    if (book.notHere || !titleKey(parsed.title) || titleKey(book.title) !== titleKey(parsed.title)) continue;
+    if (book.notHere || !hasTitle(book, (key) => key === titleKey(parsed.title))) continue;
     const text = await loadBookText(book.id).catch(() => null);
     if (text && sharedText(text.chapters, parsed.chapters) >= 0.5) return book;
   }

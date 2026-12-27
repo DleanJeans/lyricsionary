@@ -414,6 +414,7 @@ export default function WordSenseCard({
                 onSelect={pickWords}
                 onMove={moveWords}
                 value={definition}
+                language={language}
                 valueAt={definitionAt}
                 highlight={highlight}
                 style={styles.translationText}

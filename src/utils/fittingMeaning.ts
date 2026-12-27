@@ -1,6 +1,7 @@
 import type { WordEntry } from '../types';
 import { findDefinitionHighlight, pickDefinition, withWordForms } from './definitionHighlight';
 import type { WiktionaryDefinition } from './wiktionary';
+import { peekSynonyms } from './meaningSynonyms';
 
 /** Whether a line's translation doesn't have the word's saved meaning, so another may fit it better: only then are Wiktionary's any use */
 export function wantsFittingMeaning(entry: WordEntry, ctx: { definition?: string } | null | undefined, translation: string | undefined): boolean {
@@ -29,8 +30,10 @@ export function fittingMeaning(
     ...wiktionary,
   ] as Parameters<typeof pickDefinition>[0];
   const unique = new Set(candidates.map((d) => d.text));
-  if (unique.size < 2) return null;
-  const picked = pickDefinition(candidates, translation);
+  // The kept synonyms of the meanings, for a translation that has none of them (LYR-561)
+  const synonyms = peekSynonyms(candidates, entry.language);
+  if (unique.size + synonyms.length < 2) return null;
+  const picked = pickDefinition(candidates, translation, synonyms);
   return picked && picked !== saved ? picked : null;
 }
 

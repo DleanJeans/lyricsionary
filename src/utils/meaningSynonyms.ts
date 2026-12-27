@@ -1,8 +1,12 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useEffect, useMemo, useState } from 'react';
+import type { WordEntry } from '../types';
+import { findMeaningHighlight } from './definitionHighlight';
 import { readsVietnamese } from './meaningsWiktionary';
 import { fetchWiktionaryHtml } from './nativeWiktionary';
 import { normalizePartOfSpeech, type PartOfSpeech } from './partOfSpeech';
 import { PARTS as VIETNAMESE_PARTS } from './vietnameseWiktionaryPage';
+import { wiktionaryRequestsWaiting } from './wiktionaryFetch';
 import { fetchPageHtml, getFormOfLemmas, getLanguageSection, stripDefinitionHtml } from './wiktionary';
 
 /**
@@ -93,10 +97,23 @@ export function synonymHeadwords(answer: string, vietnamese: boolean): string[] 
 }
 
 let kept: Promise<Map<string, string[]>> | undefined;
+// The same map once read, for peekSynonyms
+let loaded: Map<string, string[]> | undefined;
 const loadKept = () =>
   (kept ??= AsyncStorage.getItem(MEANING_SYNONYMS_KEY)
     .then((stored) => new Map<string, string[]>(stored ? JSON.parse(stored) : []))
-    .catch(() => new Map<string, string[]>()));
+    .catch(() => new Map<string, string[]>())
+    .then((map) => (loaded = map)));
+
+const listeners = new Set<() => void>();
+let changes = 0;
+const notify = () => {
+  changes++;
+  listeners.forEach((listener) => listener());
+};
+/** Goes up when the kept synonyms do, for what's worked out from them and kept */
+export const synonymsVersion = () => changes;
+const keyOf = (word: string, partOfSpeech: PartOfSpeech | undefined, vietnamese: boolean) => [vietnamese ? 'vi' : 'en', partOfSpeech ?? '', word].join('|');
 
 async function lookUp(word: string, partOfSpeech: PartOfSpeech | undefined, vietnamese: boolean): Promise<string[]> {
   if (vietnamese) {
@@ -124,7 +141,7 @@ export async function getMeaningSynonyms(answer: string, partOfSpeech: PartOfSpe
   const found: string[] = [];
   // One at a time, since Wikimedia turns away bursts of requests
   for (const word of synonymHeadwords(answer, vietnamese)) {
-    const key = [vietnamese ? 'vi' : 'en', partOfSpeech ?? '', word].join('|');
+    const key = keyOf(word, partOfSpeech, vietnamese);
     let synonyms = map.get(key);
     if (!synonyms) {
       try {
@@ -136,13 +153,102 @@ export async function getMeaningSynonyms(answer: string, partOfSpeech: PartOfSpe
       map.set(key, synonyms);
       for (const oldest of [...map.keys()].slice(0, Math.max(0, map.size - MAX_KEPT))) map.delete(oldest);
       void AsyncStorage.setItem(MEANING_SYNONYMS_KEY, JSON.stringify([...map])).catch(() => {});
+      notify();
     }
     found.push(...synonyms.filter((s) => s.toLowerCase() !== word.toLowerCase()));
   }
   return unique(found);
 }
 
+/** A meaning to find in a translation, as saved or as Wiktionary lists it */
+export interface Meaning {
+  text: string;
+  partOfSpeech?: string;
+}
+
+/** A word's meanings looked up for synonyms at most, its first ones */
+const MAX_MEANINGS = 5;
+// The synonyms of "to", "it" or "so" would be found in almost any translation, mostly meaning something else
+const FUNCTION_TYPES = new Set<PartOfSpeech>(['pronoun', 'preposition', 'conjunction', 'determiner', 'particle', 'numeral', 'interjection']);
+const FUNCTION_WORDS = new Set('a an the to of in on at up out off for with by from as is be am are was do so no not or and but if it he she we you they i me my this that there here just too very'.split(' '));
+
+function lookedUp(meanings: Meaning[]): { text: string; type: PartOfSpeech | undefined }[] {
+  return meanings
+    .map(({ text, partOfSpeech }) => ({ text: text.trim(), type: normalizePartOfSpeech(partOfSpeech) }))
+    .filter(({ text, type }) => !(type && FUNCTION_TYPES.has(type)) && !FUNCTION_WORDS.has(text.toLowerCase().replace(/^to\s+/, '')))
+    .slice(0, MAX_MEANINGS);
+}
+
+/**
+ * The synonyms already looked up for a word's meanings, as meanings of the same types (a verb's with "to", so its
+ * forms are found too). It asks Wiktionary nothing, for lists and lines that show many words at once
+ */
+export function peekSynonyms(meanings: Meaning[], language: string | undefined): { text: string; partOfSpeech: string }[] {
+  if (!loaded) {
+    // Read once, however many words ask meanwhile
+    if (!kept) void loadKept().then(notify);
+    return [];
+  }
+  const vietnamese = readsVietnamese(language);
+  return lookedUp(meanings).flatMap(({ text, type }) =>
+    synonymHeadwords(text, vietnamese).flatMap((word) =>
+      (loaded!.get(keyOf(word, type, vietnamese)) ?? [])
+        .filter((s) => s.length > 2 && !FUNCTION_WORDS.has(s.toLowerCase()) && s.toLowerCase() !== word.toLowerCase())
+        .map((s) => ({ text: type === 'verb' && !vietnamese ? `to ${s}` : s, partOfSpeech: type ?? '' }))
+    )
+  );
+}
+
+/** Looks up the synonyms of an opened word's meanings, one at a time and after anything already waiting for Wiktionary */
+export async function fetchSynonyms(meanings: Meaning[], language: string | undefined, cancelled: () => boolean = () => false): Promise<void> {
+  for (const { text, type } of lookedUp(meanings)) {
+    while (wiktionaryRequestsWaiting() > 0 && !cancelled()) await new Promise((resolve) => setTimeout(resolve, 500));
+    if (cancelled()) return;
+    await getMeaningSynonyms(text, type, language);
+  }
+}
+
+/**
+ * The synonyms of a word on screen or opened, for when its translation has none of its meanings (LYR-561).
+ * `wanted` asks Wiktionary for the ones not looked up yet; without it only the kept ones come back
+ */
+export function useSynonyms(meanings: Meaning[], language: string | undefined, wanted: boolean): { text: string; partOfSpeech: string }[] {
+  const [version, setVersion] = useState(0);
+  useEffect(() => {
+    const listener = () => setVersion((v) => v + 1);
+    listeners.add(listener);
+    return () => void listeners.delete(listener);
+  }, []);
+  const signature = [language ?? '', ...meanings.map((m) => `${m.partOfSpeech ?? ''}:${m.text}`)].join('\u0001');
+  useEffect(() => {
+    if (!wanted) return;
+    let cancelled = false;
+    void fetchSynonyms(meanings, language, () => cancelled);
+    return () => {
+      cancelled = true;
+    };
+    // Asked again only for other meanings
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [signature, wanted]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  return useMemo(() => peekSynonyms(meanings, language), [signature, version]);
+}
+
+/** A tapped word's saved meanings and their kept synonyms, to highlight it in a translation */
+export function withSynonymsOf(definitions: string[], language: string | undefined): string[] {
+  return [...definitions, ...peekSynonyms(definitions.map((text) => ({ text })), language).map((s) => s.text)];
+}
+
+/** Looks up a tapped saved word's synonyms when its translation has none of its meanings, and draws again once read */
+export function useTappedSynonyms(entry: WordEntry | undefined | null, translation: string | undefined): void {
+  const meanings = [...(entry?.contexts ?? []).map((c) => ({ text: c.definition ?? '', partOfSpeech: c.partOfSpeech })), ...(entry?.definitions ?? [])].filter(
+    (m) => !!m.text?.trim()
+  );
+  useSynonyms(meanings, entry?.language, !!translation && meanings.length > 0 && !findMeaningHighlight(translation, meanings.map((m) => m.text)));
+}
+
 /** Forgets what was read from storage, between tests */
 export function resetMeaningSynonymsForTests(): void {
   kept = undefined;
+  loaded = undefined;
 }

@@ -152,6 +152,7 @@ export default function SongContextBlock({
                       onMove={onTranslationMove && ((part) => onTranslationMove(shift(part)))}
                       highlight={rowHighlight?.length ? rowHighlight : undefined}
                       value={inRow ? selectedTranslation : undefined}
+                      language={languages?.[0]}
                       valueAt={selectedTranslationAt !== undefined ? selectedTranslationAt - start : undefined}
                       style={styles.translationText}
                     />

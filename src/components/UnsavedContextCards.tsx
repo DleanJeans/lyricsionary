@@ -6,7 +6,8 @@ import { openSongAtLine } from '../navigation/navigationRef';
 import { useStore } from '../store/useStore';
 import type { Song, WordContext, WordEntry } from '../types';
 import { otherSongLines } from '../utils/reviewQuiz';
-import { matchSavedMeaning, pickDefinition } from '../utils/definitionHighlight';
+import { findMeaningHighlight, matchSavedMeaning, pickDefinition } from '../utils/definitionHighlight';
+import { useSynonyms } from '../utils/meaningSynonyms';
 import type { WiktionaryDefinition } from '../utils/wiktionary';
 import { lineWordsOf } from '../utils/lineWords';
 import { lineTranslation } from '../utils/wordOfTheDay';
@@ -68,6 +69,21 @@ export function useUnsavedContexts(
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [asked.word, asked.language, asked.contextsKey, songs, words],
   );
+  // A sentence whose translation has none of the meanings is looked for with their synonyms too (LYR-561)
+  const meanings = useMemo(
+    () => [...asked.savedContexts.flatMap((c) => (c.definition ? [{ text: c.definition, partOfSpeech: c.partOfSpeech }] : [])), ...asked.suggestions],
+    [asked],
+  );
+  const unmatched = useMemo(
+    () =>
+      !hidden && lines.some(({ song, line }) => {
+        const full = song as Song;
+        const translation = full.originalLyrics && full.translations ? lineTranslation(full, line) : null;
+        return !!translation && meanings.length > 0 && !findMeaningHighlight(translation, meanings.map((m) => m.text));
+      }),
+    [lines, meanings, hidden],
+  );
+  const synonyms = useSynonyms(meanings, asked.language, unmatched);
   return useMemo(() => {
     if (!lines.length) return [];
     const known = [
@@ -75,16 +91,16 @@ export function useUnsavedContexts(
       ...asked.suggestions,
     ] as WiktionaryDefinition[];
     // A meaning many sentences were saved with is looked for once per line, not once per sentence
-    const meanings = [...new Map(asked.savedContexts.map((c) => [c.definition, c])).values()];
+    const saved = [...new Map(asked.savedContexts.map((c) => [c.definition, c])).values()];
     return lines.map(({ song, line }) => {
       const full = song as Song;
       const translation = (full.originalLyrics && full.translations ? lineTranslation(full, line) : null) ?? undefined;
       const guess = translation
-        ? matchSavedMeaning(meanings, translation)?.definition ?? pickDefinition(known, translation) ?? undefined
+        ? matchSavedMeaning(saved, translation)?.definition ?? pickDefinition(known, translation, synonyms) ?? undefined
         : undefined;
       return { key: `${song.id}:${line}`, song: full, line, translation, guess };
     });
-  }, [lines, asked]);
+  }, [lines, asked, synonyms]);
 }
 
 /**
@@ -192,7 +208,7 @@ const UnsavedCard = memo(function UnsavedCard({
         {translation ? (
           // Highlights the meaning that fits, even when it's only a guess; not tappable until saved
           <View pointerEvents="none">
-            <SelectableTranslation translation={translation} onSelect={() => {}} value={guess} style={styles.translation} />
+            <SelectableTranslation translation={translation} onSelect={() => {}} value={guess} language={full.originalLanguages?.[0]} style={styles.translation} />
           </View>
         ) : null}
       </View>

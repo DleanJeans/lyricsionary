@@ -5,7 +5,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { Text } from './Text';
 import type { HighlightPart } from '../types';
 import { Colors } from '../constants/theme';
-import { findDefinitionHighlight, findDefinitionOccurrences, findPickedHighlight, withWordForms } from '../utils/definitionHighlight';
+import { findDefinitionOccurrences, findMeaningHighlight, findPickedHighlight } from '../utils/definitionHighlight';
+import { useSynonyms } from '../utils/meaningSynonyms';
 import { splitDashedWords } from '../utils/cleanLyrics';
 import { partWordRect, solidRunBoxes } from '../utils/solidRunBoxes';
 import { liveRects, measuredRect, type MeasuredRect } from '../utils/liveRects';
@@ -23,6 +24,8 @@ interface SelectableTranslationProps {
   value?: string;
   // Where the definition was picked, so a word that's there twice highlights the one tapped
   valueAt?: number;
+  /** The language of the word, whose meaning's synonyms are looked up in (LYR-561) */
+  language?: string;
   style?: StyleProp<TextStyle>;
 }
 
@@ -61,7 +64,10 @@ export function findWordIndex(rects: (WordRect | undefined)[], x: number, y: num
 
 // Tap a word, or drag across several, to pick it as the definition. Holding a word (or Ctrl/⌘-clicking
 // it) adds or drops just that one, so words apart can be picked together.
-export default function SelectableTranslation({ translation, onSelect, value, valueAt, highlight, onMove, style }: SelectableTranslationProps) {
+export default function SelectableTranslation({ translation, onSelect, value, valueAt, highlight, onMove, language, style }: SelectableTranslationProps) {
+  // A meaning the translation doesn't have is marked at a synonym of it (LYR-561)
+  const meanings = value ? [{ text: value }] : [];
+  const synonyms = useSynonyms(meanings, language, !!value && !highlight?.length && !findMeaningHighlight(translation, [value]));
   // Each word with its start offset in the translation, to map a highlight onto words.
   // Words split at spaces and dashes, so "desk chair" can be picked from "desk chair—even"
   const tokens = useMemo(() => splitDashedWords(translation), [translation]);
@@ -166,7 +172,7 @@ export default function SelectableTranslation({ translation, onSelect, value, va
         tokens[Math.max(selection[0], selection[1])].start + tokens[Math.max(selection[0], selection[1])].text.length,
       ]]
     : findPickedHighlight(translation, { definition: value, definitionAt: valueAt, highlight }) ??
-      (value ? findDefinitionHighlight(translation, withWordForms([value])) : null);
+      findMeaningHighlight(translation, value ? [value] : [], synonyms);
   // Every word gets the same fixed line height, so the boxes of neighboring highlighted words are as
   // tall as each other. Without it Android sizes each word's text by its own glyphs (LYR-86).
   const baseStyle: TextStyle = StyleSheet.flatten([styles.text, style]) as TextStyle;

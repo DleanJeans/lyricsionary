@@ -15,6 +15,7 @@ import { getFreshPreloadedWord } from '../utils/preloadedIpa';
 import { isSplitPhrase, phraseLookupWords } from '../utils/splitPhrases';
 import { getWiktionaryDefinitions, getWiktionaryPronunciation, isLowercaseOnlyOnWiktionary } from '../utils/wiktionary';
 import { fullFormsFor } from '../utils/phraseEntry';
+import { peekSynonyms } from '../utils/meaningSynonyms';
 
 /** Where a tapped word was tapped, kept on the context it's saved with: a song, or a book's place */
 export type TapSource = Pick<WordContext, 'songId' | 'songName' | 'bookId' | 'bookTitle' | 'bookAt'>;
@@ -231,7 +232,7 @@ export function useTapAutoSave({
       }
       // A saved word's own meaning that's in the translation comes first, e.g. "truck" for "trucks"
       const known = matchSavedMeaning(findSavedWord(useStore.getState().words, savedWord, wordLanguage)?.contexts ?? [], selectedTranslationLine);
-      const answer = known?.definition ?? (definitions?.length ? pickDefinition(definitions, selectedTranslationLine) ?? definitions[0].text : undefined);
+      const answer = known?.definition ?? (definitions?.length ? pickDefinition(definitions, selectedTranslationLine, peekSynonyms(definitions, wordLanguage)) ?? definitions[0].text : undefined);
       const context: WordContext = {
         context: selectedLine ?? '',
         definition: answer,

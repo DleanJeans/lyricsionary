@@ -142,6 +142,7 @@ import { chapterPlace, loadChapterPlaces, noteChapterPlace } from '../services/c
 import { mapKey, noteRowLookups, readRowSig, rowLookupsVersion, rowPreloadsVersion, setKey, type RowLookups, type RowPreloads } from '../utils/books/readRows';
 import { chapterSections, sectionAt } from '../utils/books/chapterSections';
 import { bookChapterFor, bookParagraphFor, panelReplacesVersion, draggedSplitRatio, pairedBeside, quickToggle, pageCentred, pageFillsWidth, panelKept, readerLayout, rowOfBeside, splitBarParts, versionPickChanges } from '../utils/books/splitView';
+import { useTappedSynonyms, withSynonymsOf } from '../utils/meaningSynonyms';
 
 const NO_PARAGRAPHS: string[][] = [];
 /** The side panels' width; with its margins the right one takes this much off the page */
@@ -757,6 +758,8 @@ export default function ReadScreen() {
     },
     [sentenceMatches, pairedSentence, besideParagraphs, matchRows],
   );
+  // The version's sentence beside the tapped one, marked at a synonym when it has none of the meanings (LYR-561)
+  useTappedSynonyms(selectedEntry, selected && paired ? besideSentenceText(besideRefsOf(selected.line), besideParagraphs) || undefined : undefined);
   // The selected word's meaning, marked where the version says the selected sentence, as Learn marks it in a
   // line's translation (LYR-237)
   const besideMeaning = useMemo(() => {
@@ -765,13 +768,14 @@ export default function ReadScreen() {
     const text = besideSentenceText(refs, besideParagraphs);
     if (!text) return null;
     const wordCtx = pickWordContext(selectedEntry.contexts, undefined, selectedSentence, selected.occurrence);
-    const definitions = withWordForms(
+    const definitions = withWordForms(withSynonymsOf(
       [
         fittingMeaning(selectedEntry, wordCtx, text, peekWiktionaryDefinitions(selectedEntry.word, selectedEntry.language) ?? []),
         wordCtx?.definition,
         ...(selectedEntry.definitions ?? []).map((d) => d.text),
       ].filter((d): d is string => !!d?.trim()),
-    );
+      selectedEntry.language,
+    ));
     const ranges = findPickedHighlight(text, wordCtx) ?? (definitions.length ? findDefinitionHighlights(text, [definitions]) : null);
     return ranges?.length ? spreadRanges(refs, besideParagraphs, ranges) : null;
   }, [selected, selectedEntry, selectedSentence, paired, besideRefsOf, besideParagraphs, guess.pending]);

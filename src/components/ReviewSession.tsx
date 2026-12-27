@@ -35,7 +35,8 @@ import { askableTypes, countsSkill, hintedTypePoints, isRefreshDue, isTicked, QU
 import ContextLyricLine from './ContextLyricLine';
 import { findWordOccurrences } from '../utils/wordOccurrences';
 import { shownDefinition } from '../utils/partOfSpeech';
-import { findDefinitionHighlight, findPickedHighlight, withWordForms } from '../utils/definitionHighlight';
+import { findMeaningHighlight, findPickedHighlight } from '../utils/definitionHighlight';
+import { useSynonyms } from '../utils/meaningSynonyms';
 import { formatIpa } from '../utils/ipaDisplay';
 import { slipDiff } from '../utils/letterDiff';
 import TypedDiff from './TypedDiff';
@@ -1883,19 +1884,24 @@ function ReviewQuestion({
   const [pickingLineLanguage, setPickingLineLanguage] = useState(false);
   const translationHidden = kind === 'meaning' || !!item.noTranslation;
   const hintable = !!translation && !!line && !listen && !ipa && (!speak || sayGap) && (kind === 'meaning' || !!lineWord);
+  // The meanings asked about, and their synonyms for a translation that has none of them (LYR-561)
+  const askedMeanings = [context?.definition, item.target?.answer, unsaved?.definition, meaning].filter((d): d is string => !!d?.trim());
+  const askedSynonyms = useSynonyms(
+    askedMeanings.map((text) => ({ text, partOfSpeech: text === meaning ? meaningType : undefined })),
+    entry.language,
+    !!translation && askedMeanings.length > 0 && !findPickedHighlight(translation, context) && !findMeaningHighlight(translation, askedMeanings),
+  );
   const hintRanges = useMemo(() => {
     if (!hintable || !translation) return null;
-    const definitions = [context?.definition, item.target?.answer, unsaved?.definition, meaning].filter((d): d is string => !!d?.trim());
-    if (!definitions.length) return null;
-    return findPickedHighlight(translation, context) ?? findDefinitionHighlight(translation, withWordForms(definitions));
-  }, [hintable, translation, context, item.target?.answer, unsaved?.definition, meaning]);
+    if (!askedMeanings.length) return null;
+    return findPickedHighlight(translation, context) ?? findMeaningHighlight(translation, askedMeanings, askedSynonyms);
+  }, [hintable, translation, context, item.target?.answer, unsaved?.definition, meaning, askedSynonyms]);
   // Once answered, the card's translation highlights the meaning whatever the quiz type
   const answeredRanges = useMemo(() => {
     if (!translation) return null;
-    const definitions = [context?.definition, item.target?.answer, unsaved?.definition, meaning].filter((d): d is string => !!d?.trim());
-    if (!definitions.length) return null;
-    return findPickedHighlight(translation, context) ?? findDefinitionHighlight(translation, withWordForms(definitions));
-  }, [translation, context, item.target?.answer, unsaved?.definition, meaning]);
+    if (!askedMeanings.length) return null;
+    return findPickedHighlight(translation, context) ?? findMeaningHighlight(translation, askedMeanings, askedSynonyms);
+  }, [translation, context, item.target?.answer, unsaved?.definition, meaning, askedSynonyms]);
   const answeredTranslation = (text: string) => {
     if (!answeredRanges) return text;
     const font = { fontSize: styles.cardTranslation.fontSize };

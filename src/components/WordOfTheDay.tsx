@@ -52,7 +52,7 @@ function CardWord({ pick }: { pick: DayWordCard }) {
           {translation ? (
             // Highlights the meaning shown above; taps pass through to the card
             <View pointerEvents="none">
-              <SelectableTranslation translation={translation} onSelect={() => {}} value={definition} valueAt={context.definitionAt} highlight={context.highlight} style={styles.translation} />
+              <SelectableTranslation translation={translation} onSelect={() => {}} value={definition} language={pick.language} valueAt={context.definitionAt} highlight={context.highlight} style={styles.translation} />
             </View>
           ) : null}
           <Text style={styles.song}>{song!.name}</Text>

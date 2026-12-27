@@ -9,7 +9,8 @@ import { pauseQuizSong, playQuizSong } from '../services/music';
 import { playingOn } from '../utils/musicSources';
 import { useStore } from '../store/useStore';
 import type { Song, WordEntry } from '../types';
-import { findDefinitionHighlight, findPickedHighlight, withWordForms } from '../utils/definitionHighlight';
+import { findMeaningHighlight, findPickedHighlight } from '../utils/definitionHighlight';
+import { peekSynonyms } from '../utils/meaningSynonyms';
 import { removeSpecialChars } from '../utils/cleanLyrics';
 import { formatIpa } from '../utils/ipaDisplay';
 import { pickLineQuiz, stepQuizLine, type LineQuizItem } from '../utils/lineQuiz';
@@ -335,9 +336,10 @@ function LineQuestion({
   const hintRanges =
     hint && hint === translation && meaning
       ? findPickedHighlight(hint, picked) ??
-        findDefinitionHighlight(
+        findMeaningHighlight(
           hint,
-          withWordForms([meaning, ...meaning.split(/[,;/]+/).map((m) => m.replace(/\([^)]*\)/g, '').trim()).filter(Boolean)])
+          [meaning, ...meaning.split(/[,;/]+/).map((m) => m.replace(/\([^)]*\)/g, '').trim()).filter(Boolean)],
+          peekSynonyms([{ text: meaning }], entry.language)
         )
       : null;
 

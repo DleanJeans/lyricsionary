@@ -3,7 +3,8 @@ import { isIgnoredForLines } from './lineTyping';
 import { askedAlone, canReview, reviewItems, type ReviewItem, type ReviewSong } from './reviewQuiz';
 import { dueTypes } from './wordQuiz';
 import { contextTranslation } from './wordOfTheDay';
-import { findDefinitionHighlight, findPickedHighlight, withWordForms } from './definitionHighlight';
+import { findMeaningHighlight, findPickedHighlight } from './definitionHighlight';
+import { peekSynonyms } from './meaningSynonyms';
 
 /** The sidebar's Quick quiz (LYR-480) asks only Review's pick-from-options types about a word and its line */
 export const QUICK_READ_TYPES = ['meaning', 'lyric', 'lyric-blind'];
@@ -130,7 +131,8 @@ export function quickQuizHighlight(item: ReviewItem, translation: string): Array
   const option = item.kind === 'meaning' ? item.quiz.options[item.quiz.answerIndex] : undefined;
   const definitions = [context?.definition, item.target?.answer, item.unsaved?.definition, option].filter((d): d is string => !!d?.trim());
   if (!definitions.length) return null;
-  return findPickedHighlight(translation, context) ?? findDefinitionHighlight(translation, withWordForms(definitions));
+  const synonyms = peekSynonyms(definitions.map((text) => ({ text })), item.entry.language);
+  return findPickedHighlight(translation, context) ?? findMeaningHighlight(translation, definitions, synonyms);
 }
 
 /** The line with every whole-word copy of the word blanked out */

@@ -433,54 +433,67 @@ export function matchSavedMeaning<T extends { definition?: string }>(saved: T[],
   return best;
 }
 
-// The definition to fill in by itself: the first that appears in the translation, or else the only one.
+// Where the translation says a word: any of its meanings, in any form, else a synonym of one (LYR-561)
+export function findMeaningHighlight(text: string, meanings: string[], synonyms: { text: string }[] = []): Array<[number, number]> | null {
+  return (
+    (meanings.length ? findDefinitionHighlight(text, withWordForms(meanings)) : null) ??
+    (synonyms.length ? findDefinitionHighlight(text, withWordForms(synonyms.map((s) => s.text))) : null)
+  );
+}
+
+// The definition to fill in by itself: the first that appears in the translation, else a synonym of one that
+// does (`synonyms`, LYR-561), or else the only one.
 // A verb that only matches without its "to" is filled in without it, e.g. "free" for "Free me",
 // or as its -ing form, e.g. "talking" for "He's talking", or a past form, e.g. "loved" for
 // "I loved you" or "gave up" for "She gave up". A noun can match as its plural, e.g.
 // Sorgen's "worry" fills in "worries".
-export function pickDefinition(definitions: WiktionaryDefinition[], translation?: string): string | null {
+export function pickDefinition(definitions: WiktionaryDefinition[], translation?: string, synonyms: { text: string; partOfSpeech: string }[] = []): string | null {
   const unique = [...new Map(definitions.filter((d) => d.text).map((d) => [d.text, d])).values()];
-  if (translation) {
-    // Of the meanings found as they are, the one covering the most text: "not" (don't) over "n't"
-    let longest: { text: string; length: number } | null = null;
-    for (const { text } of unique) {
-      const ranges = findDefinitionHighlight(translation, [text]);
-      const length = ranges ? Math.max(...ranges.map(([start, end]) => end - start)) : 0;
-      if (ranges && (!longest || length > longest.length)) longest = { text, length };
-    }
-    if (longest) {
-      // A verb after will is filled in with it: "will turn"
-      const verb = unique.find((d) => d.text === longest!.text && d.partOfSpeech.toLowerCase() === 'verb');
-      const future = verb && futuresOf(verb.text).find((f) => findDefinitionHighlight(translation, [f]));
-      if (future) return future;
-      // A contraction piece like "n't" is filled in as its whole word in the translation: "won't"
-      const piece = normalize(longest.text.trim());
-      const range = piece.startsWith("n't") || piece.startsWith("'") ? findDefinitionHighlight(translation, [longest.text]) : null;
-      return range?.length === 1 ? translation.slice(range[0][0], range[0][1]) : longest.text;
-    }
-    for (const { text, partOfSpeech } of unique) {
-      if (findDefinitionHighlight(translation, [text])) return text;
-      if (partOfSpeech.toLowerCase() === 'noun') {
-        const plural = pluralsOf(text).find((p) => findDefinitionHighlight(translation, [p]));
-        if (plural) return plural;
-      }
-      if (partOfSpeech.toLowerCase() !== 'verb') continue;
-      const withoutTo = withoutInfinitiveTo(text);
-      if (findDefinitionHighlight(translation, [withoutTo])) return withoutTo;
-      const gerund = gerundsOf(text).find((g) => findDefinitionHighlight(translation, [g]));
-      if (gerund) return gerund;
-      const past = pastFormsOf(text).find((p) => findDefinitionHighlight(translation, [p]));
-      if (past) return past;
-      const third = thirdPersonsOf(text).find((t) => findDefinitionHighlight(translation, [t]));
-      if (third) return third;
-      const future = futuresOf(text).find((f) => findDefinitionHighlight(translation, [f]));
-      if (future) return future;
-    }
-    // A Vietnamese noun made of a verb or adjective, e.g. "sự chạy" (running) in "Trẻ em thích chạy"
-    for (const { text } of unique) {
-      const bare = text.replace(/^(?:sự|việc|cuộc|lòng|tính|niềm|nỗi)\s+/i, '');
-      if (bare !== text && findWhole(normalize(translation), normalize(bare))) return bare;
-    }
+  const found = translation ? definitionIn(unique, translation) ?? (synonyms.length ? definitionIn(synonyms, translation) : null) : null;
+  return found ?? (unique.length === 1 ? unique[0].text : null);
+}
+
+// The first of the definitions the translation has, in the form it has it
+function definitionIn(unique: { text: string; partOfSpeech: string }[], translation: string): string | null {
+  // Of the meanings found as they are, the one covering the most text: "not" (don't) over "n't"
+  let longest: { text: string; length: number } | null = null;
+  for (const { text } of unique) {
+    const ranges = findDefinitionHighlight(translation, [text]);
+    const length = ranges ? Math.max(...ranges.map(([start, end]) => end - start)) : 0;
+    if (ranges && (!longest || length > longest.length)) longest = { text, length };
   }
-  return unique.length === 1 ? unique[0].text : null;
+  if (longest) {
+    // A verb after will is filled in with it: "will turn"
+    const verb = unique.find((d) => d.text === longest!.text && d.partOfSpeech.toLowerCase() === 'verb');
+    const future = verb && futuresOf(verb.text).find((f) => findDefinitionHighlight(translation, [f]));
+    if (future) return future;
+    // A contraction piece like "n't" is filled in as its whole word in the translation: "won't"
+    const piece = normalize(longest.text.trim());
+    const range = piece.startsWith("n't") || piece.startsWith("'") ? findDefinitionHighlight(translation, [longest.text]) : null;
+    return range?.length === 1 ? translation.slice(range[0][0], range[0][1]) : longest.text;
+  }
+  for (const { text, partOfSpeech } of unique) {
+    if (findDefinitionHighlight(translation, [text])) return text;
+    if (partOfSpeech.toLowerCase() === 'noun') {
+      const plural = pluralsOf(text).find((p) => findDefinitionHighlight(translation, [p]));
+      if (plural) return plural;
+    }
+    if (partOfSpeech.toLowerCase() !== 'verb') continue;
+    const withoutTo = withoutInfinitiveTo(text);
+    if (findDefinitionHighlight(translation, [withoutTo])) return withoutTo;
+    const gerund = gerundsOf(text).find((g) => findDefinitionHighlight(translation, [g]));
+    if (gerund) return gerund;
+    const past = pastFormsOf(text).find((p) => findDefinitionHighlight(translation, [p]));
+    if (past) return past;
+    const third = thirdPersonsOf(text).find((t) => findDefinitionHighlight(translation, [t]));
+    if (third) return third;
+    const future = futuresOf(text).find((f) => findDefinitionHighlight(translation, [f]));
+    if (future) return future;
+  }
+  // A Vietnamese noun made of a verb or adjective, e.g. "sự chạy" (running) in "Trẻ em thích chạy"
+  for (const { text } of unique) {
+    const bare = text.replace(/^(?:sự|việc|cuộc|lòng|tính|niềm|nỗi)\s+/i, '');
+    if (bare !== text && findWhole(normalize(translation), normalize(bare))) return bare;
+  }
+  return null;
 }

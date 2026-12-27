@@ -751,7 +751,7 @@ export function renderLyricLine(input: LyricLineInput): ReactNode {
         // A word not saved yet shows the meaning read with its IPA that its line's translation has, e.g. ancora -> still; known-list words too, unless known words go quiet
         const fullMeaning = savedMeaning || (
           showMeaning && !wordEntry && !isIgnored && !knownListQuiet(listed, quietKnownWords, isActiveOccurrence) && !split && !isPhrase && !compoundParts && cleanedWord
-            ? unsavedMeaningAbove(getPreloadedWord((wordLanguagesOf(text, cleanedWord) ?? lineLanguages)?.[0], cleanedWord)?.definitions, lineTranslation)
+            ? unsavedMeaningAbove(getPreloadedWord((wordLanguagesOf(text, cleanedWord) ?? lineLanguages)?.[0], cleanedWord)?.definitions, lineTranslation, (wordLanguagesOf(text, cleanedWord) ?? lineLanguages)?.[0])
             : ''
         );
         const meaningText = guessing(cleanedWord)

@@ -73,6 +73,7 @@ import { buildKnownGermanWords, getCompoundParts } from '../languages/german/com
 import { renderLyricLine } from '../components/LyricLineWords';
 import { createWordPicks } from '../utils/wordPicks';
 import { usePickedChange } from '../hooks/usePickedChange';
+import { useTappedSynonyms, withSynonymsOf } from '../utils/meaningSynonyms';
 import { wantsFittingMeaning, fittingMeaning as fittingMeaningFor } from '../utils/fittingMeaning';
 import { isGermanLanguage } from '../languages/german';
 import { textHasWord } from '../utils/textHasWord';
@@ -1422,6 +1423,8 @@ export default function LearnScreen() {
     return entry && isGermanSong && isCapitalizedWord(word) && !selectedOpensLine && !hasExactSpelling(entry, word) ? undefined : entry;
   };
   const selectedWordSaved = !!selectedWord && !!findSelectedEntry(selectedWord);
+  // A tapped word whose translation has none of its meanings is marked at a synonym of one (LYR-561)
+  useTappedSynonyms(selectedWord ? findSelectedEntry(selectedWord) : null, selectedTranslationLine);
   const selectedWordIgnored = !!selectedWord && !!songLanguage && isIgnoredWord(selectedWord, songLanguage);
   // A tapped word is looked up and saved at Seen with its line, once per tap, as in the reader (useTapAutoSave),
   // unless Auto save is off
@@ -2126,14 +2129,15 @@ export default function LearnScreen() {
 
   // Definitions of the selected word to look for in its line's translation
   const definitionsOf = (entry: WordEntry, line: string, occurrence?: number): string[] =>
-    withWordForms(
+    withWordForms(withSynonymsOf(
       [
         // The meaning shown above the word, e.g. "too" when auch is saved as "even"
         selectedLineIndex !== null ? fittingMeaning(entry, findWordContext(entry, line, occurrence) ?? null, selectedLineIndex) : null,
         findWordContext(entry, line, occurrence)?.definition,
         ...(entry.definitions ?? []).map((d) => d.text),
-      ].filter((d): d is string => !!d?.trim())
-    );
+      ].filter((d): d is string => !!d?.trim()),
+      entry.language,
+    ));
 
   // A split compound highlights its parts' definitions together, e.g. Liebesbrief -> "love letter"
   const selectedCompoundEntries = !selectedWordEntry && selectedWord && isGermanSong &&

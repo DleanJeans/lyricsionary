@@ -1,8 +1,9 @@
 import { readFileSync } from 'fs';
 import type { WordEntry } from '../src/types';
-import { getMeaningSynonyms, parseEnglishMeaningSynonyms, parseVietnameseMeaningSynonyms, resetMeaningSynonymsForTests, synonymHeadwords } from '../src/utils/meaningSynonyms';
+import { fetchSynonyms, peekSynonyms, getMeaningSynonyms, parseEnglishMeaningSynonyms, parseVietnameseMeaningSynonyms, resetMeaningSynonymsForTests, synonymHeadwords } from '../src/utils/meaningSynonyms';
 import { guessMatches } from '../src/utils/meaningGuess';
 import { buildMeaningQuiz } from '../src/utils/wordQuiz';
+import { findMeaningHighlight, pickDefinition } from '../src/utils/definitionHighlight';
 import { fetchPageHtml } from '../src/utils/wiktionary';
 
 vi.mock('@react-native-async-storage/async-storage', async () => ({
@@ -52,5 +53,39 @@ describe('synonyms of the meaning are right too (LYR-557)', () => {
     const words = [entry, word('a', 'endless'), word('b', 'dog'), word('c', 'house'), word('d', 'river')];
     const quiz = buildMeaningQuiz({ entry, answer: 'eternal', synonyms: ['endless'] }, words)!;
     expect(quiz.options).not.toContain('endless');
+  });
+});
+
+describe('a translation is matched by synonyms when it has none of the meanings (LYR-561)', () => {
+  const suggestions = [{ text: 'eternal', partOfSpeech: 'Adjective' }, { text: 'timeless', partOfSpeech: 'Adjective' }];
+  const synonyms = [{ text: 'endless', partOfSpeech: 'adjective' }];
+
+  it('fills in the synonym the translation has', () => {
+    expect(pickDefinition(suggestions, 'Under endless skies', synonyms)).toBe('endless');
+    expect(pickDefinition([suggestions[0]], 'Under endless skies', synonyms)).toBe('endless');
+  });
+
+  it('lets an exact meaning win, and keeps the only meaning when nothing is there', () => {
+    expect(pickDefinition(suggestions, 'Endless, eternal skies', synonyms)).toBe('eternal');
+    expect(pickDefinition([suggestions[0]], 'Under the skies', synonyms)).toBe('eternal');
+    expect(pickDefinition(suggestions, 'Under the skies', synonyms)).toBeNull();
+  });
+
+  it("highlights a synonym, a verb's in its other forms too, only without the meaning itself", () => {
+    expect(findMeaningHighlight('Under endless skies', ['eternal'], synonyms)).toEqual([[6, 13]]);
+    expect(findMeaningHighlight('Endless and eternal', ['eternal'], synonyms)).toEqual([[12, 19]]);
+    expect(findMeaningHighlight('She abandoned me', ['to leave'], [{ text: 'to abandon' }])).toEqual([[4, 13]]);
+  });
+
+  it('gives the kept synonyms without asking Wiktionary, none for function words', async () => {
+    resetMeaningSynonymsForTests();
+    const fetched = vi.mocked(fetchPageHtml);
+    fetched.mockClear();
+    peekSynonyms([{ text: 'eternal', partOfSpeech: 'Adjective' }], 'French');
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(peekSynonyms([{ text: 'eternal', partOfSpeech: 'Adjective' }], 'French').map((s) => s.text)).toContain('endless');
+    expect(peekSynonyms([{ text: 'to', partOfSpeech: 'Preposition' }], 'French')).toEqual([]);
+    await fetchSynonyms([{ text: 'it', partOfSpeech: 'Pronoun' }], 'French');
+    expect(fetched).not.toHaveBeenCalled();
   });
 });

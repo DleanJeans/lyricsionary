@@ -80,7 +80,8 @@ import { isSaveEnter } from '../utils/enterSaves';
 import { saveButtonLabel, saveSnapshotKey, snapshotChanges } from '../utils/saveSnapshot';
 import { contextTranslationLines } from '../utils/wordOfTheDay';
 import { MasteryLevel, RootTabParamList, WordContext, WordEntry } from '../types';
-import { matchSavedMeaning, pickDefinition } from '../utils/definitionHighlight';
+import { findMeaningHighlight, matchSavedMeaning, pickDefinition } from '../utils/definitionHighlight';
+import { useSynonyms } from '../utils/meaningSynonyms';
 import { placeAfterChange, placeToSave } from '../utils/translationPick';
 import { fullFormsFor } from '../utils/phraseEntry';
 import { getGermanExpandedForm } from '../languages/german/clipped';
@@ -699,6 +700,17 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
     [definitionSuggestions, suggestionSynonyms, wiktionaryWord]
   );
 
+  // A translation with none of the meanings is matched by their synonyms too (LYR-561), looked up only then
+  const knownMeanings = useMemo(
+    () => [...wordSenses.flatMap((s) => (s.definition ? [{ text: s.definition, partOfSpeech: s.partOfSpeech }] : [])), ...definitionSuggestions],
+    [wordSenses, definitionSuggestions]
+  );
+  const unmatchedTranslation = useMemo(
+    () => knownMeanings.length > 0 && wordSenses.some((s) => !!s.translation && !findMeaningHighlight(s.translation, knownMeanings.map((m) => m.text))),
+    [wordSenses, knownMeanings]
+  );
+  const meaningSynonyms = useSynonyms(knownMeanings, language, unmatchedTranslation);
+
   // Fill in empty definitions with the word's saved meaning that's in the line's translation (e.g. "truck" for
   // "trucks"), else the only suggestion, or the one that matches the translation. Each context is filled once per
   // set of suggestions, so a meaning cleared by hand stays empty when a context is added
@@ -711,7 +723,7 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
     for (const sense of wordSenses) {
       if (!sense.definition && !uids.has(sense.uid)) {
         const saved = matchSavedMeaning(wordSenses, sense.translation);
-        const definition = saved?.definition ?? pickDefinition(definitionSuggestions, sense.translation);
+        const definition = saved?.definition ?? pickDefinition(definitionSuggestions, sense.translation, meaningSynonyms);
         if (definition) picks.set(sense.uid, { definition, partOfSpeech: saved?.partOfSpeech });
       }
       if (sense.definition || picks.has(sense.uid)) uids.add(sense.uid);
@@ -725,7 +737,7 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
         return { ...sense, definition: pick.definition, partOfSpeech: pick.partOfSpeech ?? sense.partOfSpeech };
       })
     );
-  }, [definitionSuggestions, senseIds]);
+  }, [definitionSuggestions, senseIds, meaningSynonyms]);
 
   const savedWord = findExistingWord();
   // Looking up a saved word sets its base form when Wiktionary is sure of it; with nothing unsaved, the form is

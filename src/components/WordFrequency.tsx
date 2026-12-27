@@ -8,7 +8,8 @@ import { openSongAtLine } from '../navigation/navigationRef';
 import { useStore } from '../store/useStore';
 import { useStoreWhileShown } from '../hooks/useStoreWhileShown';
 import type { WordEntry } from '../types';
-import { findDefinitionHighlight, findPickedHighlight, withWordForms } from '../utils/definitionHighlight';
+import { findMeaningHighlight, findPickedHighlight } from '../utils/definitionHighlight';
+import { peekSynonyms } from '../utils/meaningSynonyms';
 import { findSavedWord } from '../utils/wordForms';
 import { wordSentences } from '../utils/reviewQuiz';
 import ContextLyricLine from './ContextLyricLine';
@@ -66,7 +67,7 @@ export default function WordFrequency({ entry, onLookUpWord, pill = false, segme
                 // The meaning in the translation: the one picked for this line, else any saved meaning of the word
                 const ownContext = entry.contexts.find((c) => c.context === sentence.line);
                 const meanings = [ownContext?.definition, ...entry.contexts.map((c) => c.definition), ...(entry.definitions ?? []).map((d) => d.text)].filter((d): d is string => !!d?.trim());
-                const ranges = translation && meanings.length ? findPickedHighlight(translation, ownContext) ?? findDefinitionHighlight(translation, withWordForms(meanings)) : null;
+                const ranges = translation && meanings.length ? findPickedHighlight(translation, ownContext) ?? findMeaningHighlight(translation, meanings, peekSynonyms(meanings.map((text) => ({ text })), entry.language)) : null;
                 const translationParts = (text: string) => {
                   if (!ranges) return text;
                   const font = { fontSize: styles.translation.fontSize };

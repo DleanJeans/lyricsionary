@@ -10,6 +10,7 @@ import AutoUpdateRow from '../components/AutoUpdateRow';
 import AnkiExport from '../components/AnkiExport';
 import DataTransfer from '../components/DataTransfer';
 import DriveBooksSettings from '../components/DriveBooksSettings';
+import KeyboardTestPanel from '../components/KeyboardTestPanel';
 import LoadTimerPanel from '../components/LoadTimerPanel';
 import LearnFromSettings from '../components/LearnFromSettings';
 import NativeLanguages from '../components/NativeLanguages';
@@ -167,6 +168,11 @@ export default function SettingsScreen() {
           </Section>
         </Pane>
         <Pane shown={tab === 'dev'}>
+          {Platform.OS === 'android' && (
+            <Section title="Keyboard test">
+              <KeyboardTestPanel />
+            </Section>
+          )}
           <Section>
             <LoadTimerPanel />
             <PerfLogPanel />

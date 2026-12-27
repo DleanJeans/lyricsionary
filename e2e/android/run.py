@@ -208,6 +208,38 @@ def test_frame():
     device.back()
 
 
+def test_drag():
+    """LYR-498: the frame of words dragged across justified text, up to the line's end and past it, to look at."""
+    device.stop()
+    rows = device.read_storage()
+    keys = [key for key in rows if key.startswith('@lyricsionary_book_settings')] or ['@lyricsionary_book_settings']
+    device.write_storage({key: json.dumps({**json.loads(rows.get(key, '{}')), 'justifyText': True}) for key in keys})
+    device.launch('lyricsionary://books')
+    open_book()
+    start, end, below = locate('alte'), locate('durch'), locate('meinen')
+
+    def finger(action, at):
+        shell(f'input motionevent {action} {at[0]} {at[1]}')
+
+    def move(a, b):
+        for step in range(1, 9):
+            finger('MOVE', (a[0] + (b[0] - a[0]) * step // 8, a[1] + (b[1] - a[1]) * step // 8))
+        time.sleep(3)
+
+    finger('DOWN', start)
+    move(start, end)
+    device.screenshot('20-drag-to-line-end')
+    move(end, below)
+    device.screenshot('21-drag-next-line')
+    move(below, end)
+    device.screenshot('22-drag-back-to-line-end')
+    finger('UP', end)
+    time.sleep(5)
+    device.screenshot('23-drag-released')
+    alive('dragging across justified words')
+    device.back()
+
+
 def test_tabs():
     """LYR-493: films switching between Books and Snippets, to time it from the video. Only runs when named."""
     device.stop()
@@ -388,7 +420,7 @@ def main():
     device.adb('logcat', '-G', '16M', check=False)
     device.adb('logcat', '-c', check=False)
     only = os.environ.get('E2E_TESTS', '').split()
-    tests = [('screens', test_screens), ('tabs', test_tabs), ('import', test_import), ('read header', test_read_header), ('phrase', test_phrase), ('frame', test_frame), ('reimport', test_reimport), ('load', test_load)]
+    tests = [('screens', test_screens), ('tabs', test_tabs), ('import', test_import), ('read header', test_read_header), ('phrase', test_phrase), ('frame', test_frame), ('drag', test_drag), ('reimport', test_reimport), ('load', test_load)]
     results, failed = [], False
     seed()
     for name, test in tests:

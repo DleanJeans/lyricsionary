@@ -19,6 +19,7 @@ It can't check real touch feel, a phone maker's own quirks, or anything that nee
 | header | The Read header's chapter button is neither a sliver nor stretched (LYR-479) |
 | phrase | A phrase dragged across loses a word when it's held, and gets it back (LYR-471) |
 | frame | A word at the page margin is tapped, to look at its frame (LYR-463) |
+| drag | A drag across justified words to a line's end and past it, to look at their frames (LYR-498) |
 | tabs | Only when named: films switching between Books and Snippets (`tabs-1.mp4`, `tabs-2.mp4`), to time it (LYR-493) |
 | load | Only when named: loading times with 2,300 saved words, 116 songs and a 110,000-word book (made up): opening the book and Settings' Books tab, from the app's loading timer |
 | reimport | The book is reimported with 2.5 MB of saved words, the app is closed half way, then it's reimported again (LYR-468, LYR-475) |
@@ -34,7 +35,7 @@ gh api -X POST repos/DleanJeans/lyricsionary/actions/workflows/emulator.yml/disp
 gh api 'repos/DleanJeans/lyricsionary/actions/workflows/emulator.yml/runs?per_page=3' --jq '.workflow_runs[]|[.id,.status,.conclusion]|@tsv'
 ```
 `inputs[ref]` is the app to test; the test itself comes from `ref`. `inputs[tests]` picks some of
-`screens header phrase frame reimport load` (empty: all).
+`screens header phrase frame drag reimport load` (empty: all).
 
 ## Reading the results
 Screenshots, `summary.md` and `logcat.txt` are on the `emulator-results` prerelease as `run-<run id>.zip` (Actions

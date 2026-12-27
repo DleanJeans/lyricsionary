@@ -10,7 +10,7 @@ on:
         description: Commit, branch or tag whose app to test (the test itself comes from the branch run on)
         default: main
       tests:
-        description: Which tests (screens header phrase frame reimport, plus tabs), empty for all but tabs
+        description: Which tests (screens header phrase frame drag reimport, plus tabs), empty for all but tabs
         default: ''
 
 permissions:

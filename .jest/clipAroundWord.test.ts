@@ -11,14 +11,14 @@ describe('book sentences on Words (LYR-532)', () => {
 
   it('cuts a long one around the word, between words', () => {
     const cut = clipAroundWord(long, 'normalité', 90);
-    expect(cut).toMatch(/^… (avant )+normalité (après ?)+ …$/);
+    expect(cut).toMatch(/^…\s(avant )+normalité (après ?)+\s…$/);
     expect(cut.length).toBeLessThanOrEqual(94);
     expect(Math.abs(cut.indexOf('normalité') - cut.length / 2)).toBeLessThan(20);
   });
 
   it('gives the room to one side when the word is at an end', () => {
-    expect(clipAroundWord(`normalité ${'après '.repeat(40)}`, 'normalité', 90)).toMatch(/^normalité (après ?){12,} …$/);
-    expect(clipAroundWord(`${'avant '.repeat(40)}normalité`, 'normalité', 90)).toMatch(/^… (avant ){12,}normalité$/);
+    expect(clipAroundWord(`normalité ${'après '.repeat(40)}`, 'normalité', 90)).toMatch(/^normalité (après ?){12,}\s…$/);
+    expect(clipAroundWord(`${'avant '.repeat(40)}normalité`, 'normalité', 90)).toMatch(/^…\s(avant ){12,}normalité$/);
   });
 
   it('fits three lines of the width', () => {

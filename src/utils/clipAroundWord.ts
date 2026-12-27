@@ -30,5 +30,5 @@ export function clipAroundWord(text: string, word: string, maxChars: number): st
     const space = text.lastIndexOf(' ', end);
     if (space >= to) stop = space;
   }
-  return `${start > 0 ? '… ' : ''}${text.slice(start, stop).trim()}${stop < text.length ? ' …' : ''}`;
+  return `${start > 0 ? '…\u00a0' : ''}${text.slice(start, stop).trim()}${stop < text.length ? '\u00a0…' : ''}`;
 }

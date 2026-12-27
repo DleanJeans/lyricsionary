@@ -23,10 +23,16 @@ describe('Read header layout (LYR-443)', () => {
     expect(6 * HEADER_PILL.minWidth + 6 * 6 + 66).toBeLessThanOrEqual(328);
   });
 
-  it('keeps the arrows before the name, so they stay still when it changes', () => {
+  it('has an arrow on each side of the name, which fills the room so neither moves (LYR-517)', () => {
     const src = readFileSync('src/screens/ReadScreen.tsx', 'utf8');
-    const row = src.slice(src.indexOf('const chapterRow ='), src.indexOf('const pills ='));
-    expect(row.indexOf('"Next chapter"')).toBeLessThan(row.indexOf('<ChapterSelectButton hug'));
+    for (const [from, to, what] of [['const chapterRow =', 'const snippetRow =', 'chapter'], ['const snippetRow =', 'const navRow =', 'snippet']]) {
+      const row = src.slice(src.indexOf(from), src.indexOf(to));
+      const name = row.indexOf('<ChapterSelectButton header');
+      expect(row.indexOf(`"Previous ${what}"`)).toBeLessThan(name);
+      expect(row.indexOf(`"Next ${what}"`)).toBeGreaterThan(name);
+    }
+    // As wide as its text would push the next arrow around
+    expect(readFileSync('src/components/ChapterSelectButton.tsx', 'utf8')).toContain('[styles.button, styles.fill,');
   });
 });
 

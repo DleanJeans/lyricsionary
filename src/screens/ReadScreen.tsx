@@ -1851,17 +1851,17 @@ export default function ReadScreen() {
   const timerInChapter = isWide && headerParts.timer === 'chapter';
   const phonePills = phoneReaderPills({ width: headerWidth, versions: versions.length > 0, quick: !!quick, fontScale: PixelRatio.getFontScale() });
   const narrowPill = !isWide && { width: phonePills.pill };
-  // Both arrows come before the name, so they stay where they are when it changes
+  // An arrow on each side of the name, which fills the room between them, so neither moves when it changes (LYR-517)
   const chapterRow = (
     <Animated.View style={styles.chapterRow} layout={rightSlide.sliding ? undefined : LinearTransition.duration(220)}>
       <View style={styles.chapterNav}>
         <TouchableOpacity {...shortcut('J')} style={styles.chapterArrow} hitSlop={CHAPTER_ARROW_SLOP} onPress={() => pickChapter(chapter - 1)} disabled={chapter === 0} accessibilityRole="button" accessibilityLabel="Previous chapter">
           <Ionicons name="chevron-back" size={18} color={chapter === 0 ? Colors.textMuted : Colors.text} />
         </TouchableOpacity>
+        <ChapterSelectButton header shortcutKey="C" label={shownChapter.text} accessibilityLabel="Chapters" onPress={() => setChapterListOpen(true)} />
         <TouchableOpacity {...shortcut('K')} style={styles.chapterArrow} hitSlop={CHAPTER_ARROW_SLOP} onPress={() => pickChapter(chapter + 1)} disabled={chapter >= chapterCount - 1} accessibilityRole="button" accessibilityLabel="Next chapter">
           <Ionicons name="chevron-forward" size={18} color={chapter >= chapterCount - 1 ? Colors.textMuted : Colors.text} />
         </TouchableOpacity>
-        <ChapterSelectButton hug shortcutKey="C" label={shownChapter.text} accessibilityLabel="Chapters" onPress={() => setChapterListOpen(true)} />
       </View>
       {timerInChapter && <SlideAnimated.View style={rightSlide.pushedStyle(pushed)}>{timerButton}</SlideAnimated.View>}
     </Animated.View>
@@ -1872,10 +1872,10 @@ export default function ReadScreen() {
         <TouchableOpacity {...shortcut('J')} style={styles.chapterArrow} hitSlop={CHAPTER_ARROW_SLOP} onPress={() => snippetNav.prev && goToSnippet(snippetNav.prev)} disabled={!snippetNav.prev} accessibilityRole="button" accessibilityLabel="Previous snippet">
           <Ionicons name="chevron-back" size={18} color={snippetNav.prev ? Colors.text : Colors.textMuted} />
         </TouchableOpacity>
+        <ChapterSelectButton header shortcutKey="C" label={`${snippetNav.index + 1} of ${snippetNav.list.length} ${getFlagForLanguage(snippet.language)}`} accessibilityLabel="Snippets" onPress={() => setSnippetPickerOpen(true)} />
         <TouchableOpacity {...shortcut('K')} style={styles.chapterArrow} hitSlop={CHAPTER_ARROW_SLOP} onPress={() => snippetNav.next && goToSnippet(snippetNav.next)} disabled={!snippetNav.next} accessibilityRole="button" accessibilityLabel="Next snippet">
           <Ionicons name="chevron-forward" size={18} color={snippetNav.next ? Colors.text : Colors.textMuted} />
         </TouchableOpacity>
-        <ChapterSelectButton hug shortcutKey="C" label={`${snippetNav.index + 1} of ${snippetNav.list.length} ${getFlagForLanguage(snippet.language)}`} accessibilityLabel="Snippets" onPress={() => setSnippetPickerOpen(true)} />
       </View>
       {timerInChapter && <SlideAnimated.View style={rightSlide.pushedStyle(pushed)}>{timerButton}</SlideAnimated.View>}
     </Animated.View>

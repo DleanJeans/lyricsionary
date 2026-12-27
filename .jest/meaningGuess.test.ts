@@ -80,9 +80,12 @@ describe('guessing a new word meaning (LYR-335)', () => {
   });
 });
 
-it('says a right pick gives 50% (LYR-335)', () => {
+it('shows on Pick from 4 that a right pick gives 50% (LYR-335)', () => {
   const card = readFileSync(join(__dirname, '..', 'src/components/MeaningGuess.tsx'), 'utf8');
-  expect(card).toContain('a right pick gives 50% instead of 100%');
+  expect(card).toContain('<Text style={styles.pickWas}>100%</Text> +50%');
+  expect(card).toMatch(/pickWas: \{.*textDecorationLine: 'line-through'/);
+  expect(card).not.toContain('Hint:');
+  expect(card).not.toContain("I don't remember");
   expect(card).toContain('? 50 : 0');
 });
 

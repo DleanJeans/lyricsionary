@@ -222,20 +222,26 @@ export default function MeaningGuess({ entry, sense, songId, excludeWords, resul
             </TouchableOpacity>
           </View>
           {canPick && (
-            <>
-              <Text style={styles.hintLabel}>Hint: a right pick gives 50% instead of 100%</Text>
-              <TouchableOpacity style={styles.pick} onPress={() => setPicking(true)} accessibilityRole="button">
-                <Text style={styles.pickText}>Pick from 4</Text>
-              </TouchableOpacity>
-            </>
+            <TouchableOpacity style={styles.pick} onPress={() => setPicking(true)} accessibilityRole="button" accessibilityLabel="Pick from 4, a right pick gives 50% instead of 100%">
+              <PickLabel />
+            </TouchableOpacity>
           )}
         </>
       )}
-      <TouchableOpacity style={styles.link} onPress={() => onAnswer(0, '')} hitSlop={8} accessibilityRole="button" accessibilityLabel="Show the meaning">
-        <Text style={styles.linkText}>I don't remember</Text>
-      </TouchableOpacity>
       {onOpenEditor && <SkipButton onPress={onOpenEditor} />}
     </View>
+  );
+}
+
+/** What Pick from 4 fills, in place of what typing would (LYR-335) */
+function PickLabel() {
+  return (
+    <>
+      <Text style={styles.pickText}>Pick from 4</Text>
+      <Text style={styles.pickWorth}>
+        <Text style={styles.pickWas}>100%</Text> +50%
+      </Text>
+    </>
   );
 }
 
@@ -261,24 +267,11 @@ export function MeaningGuessSkeleton({ word, onSkip }: { word: string; onSkip: (
           </View>
         </Bone>
       </View>
-      {/* The hint and "I don't remember" are thin bars in the middle of their line */}
-      <View>
-        <Text style={[styles.hintLabel, styles.unseen]}>Hint: a right pick gives 50% instead of 100%</Text>
-        <View style={[styles.lineBone, styles.hintBone]}>
-          <Bone style={styles.hintBar} />
-        </View>
-      </View>
       <Bone style={styles.pickBone}>
         <View style={styles.pick}>
-          <Text style={styles.pickText}>Pick from 4</Text>
+          <PickLabel />
         </View>
       </Bone>
-      <View style={styles.link}>
-        <Text style={[styles.linkText, styles.unseen]}>I don't remember</Text>
-        <View style={styles.lineBone}>
-          <Bone style={styles.linkBar} />
-        </View>
-      </View>
       <SkipButton onPress={onSkip} />
     </View>
   );
@@ -303,12 +296,6 @@ const styles = StyleSheet.create({
   inputSizer: { fontSize: 16 },
   checkBone: { borderRadius: Radius.tile, alignSelf: 'stretch' },
   pickBone: { borderRadius: Radius.tile },
-  unseen: { opacity: 0 },
-  lineBone: { ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center' },
-  // Under the hint's own top margin
-  hintBone: { top: 4 },
-  hintBar: { width: 230, maxWidth: '100%', height: 10, borderRadius: 5 },
-  linkBar: { width: 110, height: 11, borderRadius: 6 },
   prompt: { fontSize: 14, color: Colors.textSecondary, textAlign: 'center' },
   word: { color: Colors.text, fontWeight: '700' },
   row: { flexDirection: 'row', gap: 8 },
@@ -328,9 +315,10 @@ const styles = StyleSheet.create({
   checkFull: { paddingVertical: 11 },
   checkText: { color: Colors.white, fontWeight: '700', fontSize: 14 },
   disabled: { opacity: 0.5 },
-  hintLabel: { marginTop: 4, fontSize: 12, color: Colors.textMuted, textAlign: 'center' },
-  pick: { borderWidth: 1, borderColor: Colors.primary, borderRadius: Radius.tile, paddingVertical: 9, alignItems: 'center' },
+  pick: { borderWidth: 1, borderColor: Colors.primary, borderRadius: Radius.tile, paddingVertical: 9, paddingHorizontal: 12, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', columnGap: 10 },
   pickText: { color: Colors.primaryLight, fontWeight: '700', fontSize: 14 },
+  pickWorth: { color: Colors.primaryLight, fontWeight: '700', fontSize: 13 },
+  pickWas: { color: Colors.textMuted, fontWeight: '400', fontSize: 13, textDecorationLine: 'line-through' },
   // Two to a row (2x2); a long meaning wraps inside its cell, whose row grows with it
   options: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   option: { flexBasis: '45%', flexGrow: 1, justifyContent: 'center', borderWidth: 1, borderColor: Colors.border, borderRadius: Radius.tile, backgroundColor: Colors.surfaceLight, paddingVertical: 10, paddingHorizontal: 12 },
@@ -340,7 +328,6 @@ const styles = StyleSheet.create({
   optionKey: { minWidth: 20, paddingVertical: 2, borderRadius: 6, overflow: 'hidden', backgroundColor: Colors.background, color: Colors.textSecondary, fontSize: 12, textAlign: 'center' },
   optionTextKeyed: { flexShrink: 1, minWidth: 0, textAlign: 'left' },
   link: { alignSelf: 'center', paddingVertical: 4 },
-  linkText: { color: Colors.textSecondary, fontSize: 13, textDecorationLine: 'underline' },
   overrideText: { color: Colors.primaryLight, fontSize: 13, textDecorationLine: 'underline' },
   verdict: { borderWidth: 1, borderRadius: Radius.tile, padding: 11 },
   right: { borderColor: Colors.success, backgroundColor: 'rgba(0, 184, 148, 0.12)' },

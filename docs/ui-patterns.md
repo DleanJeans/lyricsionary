@@ -69,7 +69,7 @@ The patterns the app uses again and again, with the names designers and develope
 
 What React draws (a view showing or hiding, its style) and what the phone's animation thread moves (`Animated` with the native driver, `setValue`, `start`) reach the screen on their own, in no fixed order. A view shown by one and put in place by the other is seen in the wrong place for a frame or two (LYR-584). So:
 
-- **Start:** make a new value for each slide with `slideFrom(place)` (`components/SlidingView.tsx`), in the same render that shows the view. Never show it and then `setValue` its start. Things that move together share one value, or one can start a frame before the other.
+- **Start:** make a new value for each slide with `slideFrom(place)` (`components/SlidingView.tsx`), in the same render that shows the view. Never show it and then `setValue` its start. Things that move together share one value, or one can start a frame before the other. Start it with `slideTo`, which waits a frame: started at once, the old view can move before the new one has been drawn.
 - **Middle:** put the content in a `SlidingView` with a kept `style`, not in an `Animated.View`. React knows only the place the slide started from, so drawing an `Animated.View` again puts it back there.
 - **End:** hide the view first and leave it where it slid to. Move it back only once it's hidden, or give it a new value the next time it's shown.
 

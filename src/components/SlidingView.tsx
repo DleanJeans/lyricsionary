@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useMemo } from 'react';
-import { Animated, type StyleProp, type ViewStyle } from 'react-native';
+import { Animated, Easing, type StyleProp, type ViewStyle } from 'react-native';
 import { USE_NATIVE_DRIVER } from '../utils/nativeDriver';
 
 /**
@@ -8,6 +8,24 @@ import { USE_NATIVE_DRIVER } from '../utils/nativeDriver';
  * by the same render that shows the view, never set afterwards: `setValue` can come a frame late, or a frame early.
  */
 export const slideFrom = (place: number) => new Animated.Value(place, { useNativeDriver: USE_NATIVE_DRIVER });
+
+/**
+ * Starts the slide and returns what stops it. A frame after the render that shows the views, to be called from its
+ * layout effect: started at once, the phone could move the one leaving before it had drawn the one coming in.
+ */
+export function slideTo(value: Animated.Value, place: number, duration: number, onEnd: () => void) {
+  let run: Animated.CompositeAnimation | undefined;
+  const frame = requestAnimationFrame(() => {
+    run = Animated.timing(value, { toValue: place, duration, easing: Easing.out(Easing.cubic), useNativeDriver: USE_NATIVE_DRIVER });
+    run.start(({ finished }) => {
+      if (finished) onEnd();
+    });
+  });
+  return () => {
+    cancelAnimationFrame(frame);
+    run?.stop();
+  };
+}
 
 const Content = createContext<React.ReactNode>(null);
 const Inside = () => <>{useContext(Content)}</>;

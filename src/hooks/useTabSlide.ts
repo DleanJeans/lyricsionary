@@ -1,7 +1,6 @@
 import { useLayoutEffect, useMemo, useState } from 'react';
-import { Animated, Easing, type LayoutChangeEvent } from 'react-native';
-import { slideFrom } from '../components/SlidingView';
-import { USE_NATIVE_DRIVER } from '../utils/nativeDriver';
+import type { LayoutChangeEvent } from 'react-native';
+import { slideFrom, slideTo } from '../components/SlidingView';
 import { tabSlideRange } from '../utils/tabSlide';
 
 export const TAB_SLIDE_MS = 220;
@@ -23,11 +22,7 @@ export function useTabSlide(open: number, page: string) {
 
   useLayoutEffect(() => {
     if (!moving) return;
-    const run = Animated.timing(progress, { toValue: 1, duration: TAB_SLIDE_MS, easing: Easing.out(Easing.cubic), useNativeDriver: USE_NATIVE_DRIVER });
-    run.start(({ finished }) => {
-      if (finished) setState((s) => (s.progress === progress ? { ...s, moving: false } : s));
-    });
-    return () => run.stop();
+    return slideTo(progress, 1, TAB_SLIDE_MS, () => setState((s) => (s.progress === progress ? { ...s, moving: false } : s)));
     // Not `moving`: it only ends with the slide
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [progress]);

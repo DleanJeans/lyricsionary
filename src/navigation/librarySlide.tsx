@@ -1,11 +1,10 @@
 import React, { createContext, useContext, useLayoutEffect, useState } from 'react';
-import { Animated, Easing, Platform, StyleSheet, View } from 'react-native';
-import SlidingView, { slideFrom } from '../components/SlidingView';
+import { Platform, StyleSheet, View, type Animated } from 'react-native';
+import SlidingView, { slideFrom, slideTo } from '../components/SlidingView';
 import { SCREEN_PADDING } from '../utils/sheetInset';
 import { TAB_SLIDE_MS } from '../hooks/useTabSlide';
 import { librarySeeThrough, librarySlideBetween, libraryPlace, type LibrarySlide } from '../utils/librarySlide';
 import { isLibraryRoute, LIBRARY_ROUTES, type LibraryRoute } from '../utils/navTabs';
-import { USE_NATIVE_DRIVER } from '../utils/nativeDriver';
 import { tabSlideRange } from '../utils/tabSlide';
 
 interface Running extends LibrarySlide {
@@ -45,20 +44,17 @@ export function LibrarySlides({ state, children }: { state: TabsState; children:
   useLayoutEffect(() => {
     if (!slide) return;
     const end = () => setShown((s) => (s.slide === slide ? { route: s.route, slide: null } : s));
-    // After both lists' own effects, as this is around them: started before they had the value, Android's native
-    // driver never moved them
+    // After both lists' own effects, as this is around them. Started before they had the value, Android's native
+    // driver never moved them (LYR-549)
     if (!width || slide.placed.size < 2) {
       end();
       return;
     }
-    const run = Animated.timing(slide.progress, { toValue: 1, duration: TAB_SLIDE_MS, easing: Easing.out(Easing.cubic), useNativeDriver: USE_NATIVE_DRIVER });
-    run.start(({ finished }) => {
-      if (finished) end();
-    });
+    const stop = slideTo(slide.progress, 1, TAB_SLIDE_MS, end);
     const timer = setTimeout(end, GIVE_UP_MS);
     return () => {
       clearTimeout(timer);
-      run.stop();
+      stop();
     };
   }, [slide]);
 

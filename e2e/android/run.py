@@ -406,6 +406,7 @@ def test_level():
         press('input', r'Your answer', 4)
         shell(f'input text {fixtures.LEVEL_MEANING}')
         time.sleep(3)
+        device.screenshot(f'{name}-typed')
         press('check', r'Check answer', 0)
         shoot(name, count)
         alive(name)

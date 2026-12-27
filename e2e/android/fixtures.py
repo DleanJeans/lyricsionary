@@ -149,35 +149,36 @@ def synonym_storage():
 
 
 LEVEL_SONG = 'Chanson du test'
-LEVEL_WORD, LEVEL_MEANING = 'lanterne', 'lantern'
+# Not look-alikes: the guess is then filled in with the word itself
+LEVEL_WORD, LEVEL_MEANING = 'marteau', 'hammer'
 
 
 def _skilled(word, meaning, points, line=None):
-    """A French word with these points (0, 25, 50 or 100) in each skill, not due when they're 100."""
+    """A French word with these points (0, 25, 50 or 100) in each skill, answered just now, so it isn't due."""
     now = int(time.time() * 1000)
     before = now - 86_400_000
     song = {'songId': 'song-level', 'songName': LEVEL_SONG} if line else {}
     carry = {skill: {'easy': min(2, n // 25), 'hard': max(0, n - 50) // 25} for skill, n in points.items()}
     return {'id': f'word-{word}', 'word': word, 'language': 'French', 'pronunciation': '/x/', 'savedAt': before, 'lastLookedUp': before, 'skillCarry': carry,
-            'refresh': {'step': 0, 'next': now + 30 * 86_400_000},
+            'quiz': {'correct': 1, 'wrong': 0, 'streak': 1, 'lastAnsweredAt': now, 'lastCorrectAt': now},
             'contexts': [{'context': line or f'voici {word} encore', 'definition': meaning, 'fromSong': bool(line), **song}]}
 
 
 def level_storage(average=False, points=0):
     """One French word from A1, 500 words, in Meaning, and in the average too when asked: listed words, and one to answer (LYR-580)."""
     now = int(time.time() * 1000)
-    lines = ['la lanterne brille dans la nuit', 'le vent chante sur la colline', 'nous marchons vers la mer', 'et le jour revient']
+    lines = ['le marteau tombe dans la nuit', 'le vent chante sur la colline', 'nous marchons vers la mer', 'et le jour revient']
     song = {'id': 'song-level', 'songName': LEVEL_SONG, 'artistName': 'Die Emulatoren', 'originalLyrics': '\n'.join(lines), 'originalLanguages': ['French'],
             'translations': [], 'createdAt': now, 'updatedAt': now, 'lastOpenedAt': now, 'openCount': 1}
     letters = 'abcdefghijklmnoprstu'
     made_up = lambda i: 'mot' + ''.join(letters[(i // 20 ** k) % 20] for k in range(3))
-    others = [('bougie', 'candle'), ('fenetre', 'window'), ('montagne', 'mountain'), ('chapeau', 'hat'), ('fromage', 'cheese'), ('marteau', 'hammer')]
+    others = [('bougie', 'candle'), ('fenetre', 'window'), ('montagne', 'mountain'), ('chapeau', 'hat'), ('fromage', 'cheese'), ('lanterne', 'lantern')]
     rows = [_skilled(word, meaning, {'meaning': 100, 'writing': 100, 'speaking': 100}) for word, meaning in others]
     if average:
         # Listening stays at 0 without recordings, so Writing and Speaking make up for it: 499 + 749 + 749 of the 1,998 it takes
         rows += [_skilled(made_up(i), f'made-up meaning {i}', {'meaning': 100 if i < 499 - len(others) else 0, 'writing': 100, 'speaking': 100}) for i in range(748 - len(others))]
     asked = _skilled(LEVEL_WORD, LEVEL_MEANING, {'meaning': points, **({'writing': 100, 'speaking': 100} if average else {})}, lines[0])
-    del asked['refresh']
+    del asked['quiz']
     listed = [] if average else [made_up(i) for i in range(499 - len(others))]
     return {
         '@lyricsionary_songs': json.dumps([song]),

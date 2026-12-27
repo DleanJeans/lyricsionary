@@ -63,7 +63,7 @@ The patterns the app uses again and again, with the names designers and develope
 | **Enter and exit transitions** | Things slide, grow or fade in and out instead of popping. Every new panel or bar should. | `components/SidePanel.tsx`, `Collapse.tsx`, `AnimatedHeight.tsx`, `navigation/pullUp.tsx`, `hooks/useTabSlide.ts`. | [Material motion](https://m1.material.io/motion/material-motion.html) |
 | **Staggered reveal** | Pieces of a result come in one after another, to lead the eye. | Answered quizzes: `components/Reveal.tsx`. | [Material motion](https://m1.material.io/motion/material-motion.html) |
 | **Marquee** | A line too long for its space scrolls slowly so it can be read in full. | `components/MarqueeRow.tsx`. | [Android text styling](https://developer.android.com/develop/ui/compose/text/style-text) |
-| **Celebration** and **count up** (gamification) | A small animation and numbers that climb as you make progress. | `components/Celebration.tsx`, `CountUpText.tsx`, `SidebarStreaks.tsx` (streaks and goals). | [NN/g animation in UX](https://www.nngroup.com/articles/animation-purpose-ux/) |
+| **Celebration** and **count up** (gamification) | A small animation and numbers that climb as you make progress. | `components/Celebration.tsx`, `CountUpText.tsx`, `SidebarStreaks.tsx` (streaks and goals). A new CEFR level: `LevelUpHost.tsx` (banner, or a staircase over the screen for the average) and `LevelUp.tsx` (Review done). | [NN/g animation in UX](https://www.nngroup.com/articles/animation-purpose-ux/) |
 
 ## Looking for more
 

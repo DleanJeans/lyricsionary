@@ -326,12 +326,12 @@ const CommonRow = React.memo(function CommonRow({
     >
       <Text style={styles.frequencyRank}>{item.rank}</Text>
       <WordLevelPill word={item.word} language={item.language} column />
-      <View style={styles.frequencyWordColumn}>
-        <View style={styles.frequencyWordLine}>
+      <View style={styles.commonColumns}>
+        <View style={styles.commonWordSide}>
           <Text style={[styles.frequencyWord, !!color && { color }]}>{item.word}</Text>
           {!!ipa && <Text style={styles.frequencyIpa}>{formatIpa(ipa, showIpaBrackets)}</Text>}
         </View>
-        {!!meaning && <Text style={styles.frequencyMeaning} numberOfLines={2}>{meaning}</Text>}
+        {!!meaning && <Text style={styles.commonMeaning}>{meaning}</Text>}
       </View>
     </HoldableRow>
   );
@@ -2051,6 +2051,11 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: Colors.textSecondary,
   },
+  // A Common row: the word (IPA under it) on the left, its meaning on the right (LYR-551). The meaning goes
+  // under only when a long word in a narrow column leaves it too little room; neither is ever cut
+  commonColumns: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 12, rowGap: 2 },
+  commonWordSide: { minWidth: '36%', maxWidth: '100%' },
+  commonMeaning: { flex: 1, minWidth: 100, fontSize: 13, color: Colors.textSecondary },
   frequencyIpa: {
     flexShrink: 1,
     fontSize: 13,

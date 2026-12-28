@@ -124,7 +124,7 @@ describe('Say the line (LYR-211)', () => {
 
     it('is fed what is heard so far, from the mic and from Dictation, and keeps a green word green', () => {
       const speak = src('components/SpeakWord.tsx');
-      expect(speak).toMatch(/onPartial: hearLive/);
+      expect(speak).toMatch(/const allSaid = hearLive\(text\);/);
       expect(speak).toMatch(/onLive=\{speech\.hearLive\}/);
       // Stopped by hand, what was heard counts, but only once when the recognizer also reports it
       expect(speak).toMatch(/stopListening\.current\?\.\(\);\s+const soFar = line \? liveRef\.current : '';\s+liveRef\.current = '';/);
@@ -169,7 +169,7 @@ describe('Say the line (LYR-211)', () => {
     await new Promise((r) => setTimeout(r, 0));
     expect(module.start.mock.calls[0][0].androidIntentOptions.EXTRA_LANGUAGE_MODEL).toBe('free_form');
     listeners.result.forEach((fn) => fn({ isFinal: false, results: [{ transcript: 'steh im' }] }));
-    expect(onPartial).toHaveBeenCalledWith('steh im');
+    expect(onPartial).toHaveBeenCalledWith('steh im', ['steh im']);
     listeners.end.forEach((fn) => fn());
     expect(onDone).toHaveBeenCalledWith({ type: 'heard', alternatives: ['steh im'] });
   });

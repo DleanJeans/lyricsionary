@@ -149,8 +149,12 @@ export function outcomeOnError(error: string | undefined, heard: string[]): List
 export interface ListenHow {
   /** A whole line: the free-form model, which keeps listening through a sentence */
   line?: boolean;
-  /** What's been heard so far, as it comes in, for a line shown while it's said */
-  onPartial?: (text: string) => void;
+  /**
+   * What's been heard so far, as it comes in: the best guess, then every guess. Returning true means
+   * that's all there was to hear (the word, or the whole line, is said), so listening ends right there
+   * instead of waiting for the recognizer to notice the silence.
+   */
+  onPartial?: (text: string, alternatives: string[]) => boolean | void;
 }
 
 /** The recognizer's options for hearing one word (or a short phrase), or a whole line */
@@ -253,7 +257,17 @@ export function listenWith(
           markTouched();
           if (event?.isFinal === false) partial = alternatives;
           else final = alternatives;
-          if (!finished) how.onPartial?.(alternatives[0]);
+          if (finished || how.onPartial?.(alternatives[0], alternatives) !== true) return;
+          // Finished first, so what aborting reports ("aborted") isn't taken for the answer
+          finish({
+            type: 'heard',
+            alternatives: heard(),
+          });
+          try {
+            module.abort?.();
+          } catch {
+            // Already stopped
+          }
         }),
         module.addListener('error', (event: any) => finish(outcomeOnError(event?.error, heard()))),
         module.addListener('end', () => {

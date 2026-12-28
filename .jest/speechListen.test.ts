@@ -157,10 +157,48 @@ describe('LYR-143: hearing a single word in the speaking quiz', () => {
   });
 });
 
+describe('right as soon as it is heard, without waiting for the silence after it', () => {
+  const listen = async () => {
+    const module = fakeModule();
+    const onDone = vi.fn<(outcome: ListenOutcome) => void>();
+    listenWith(module, 'French', 'donne', onDone, undefined, {
+      onPartial: (_text, alternatives) => checkSpokenAnswer(alternatives, 'donne'),
+    });
+    await flush();
+    const say = (...words: string[]) => module.fire('result', { isFinal: false, results: words.map((transcript) => ({ transcript })) });
+    return { module, onDone, say };
+  };
+
+  it('ends listening on the partial guess that has the word, even as a second guess', async () => {
+    const { module, onDone, say } = await listen();
+    say('Dawn', 'Donne');
+    expect(onDone).toHaveBeenCalledExactlyOnceWith({ type: 'heard', alternatives: ['Dawn', 'Donne'] });
+    expect(module.abort).toHaveBeenCalledOnce();
+    module.fire('error', { error: 'aborted' });
+    module.fire('end');
+    expect(onDone).toHaveBeenCalledOnce();
+  });
+
+  it('keeps listening on a partial guess that is not the word yet', async () => {
+    const { module, onDone, say } = await listen();
+    say('Do');
+    expect(onDone).not.toHaveBeenCalled();
+    expect(module.abort).not.toHaveBeenCalled();
+    say('Donne');
+    expect(onDone).toHaveBeenCalledOnce();
+  });
+
+  it('is how the speaking quizzes listen, a whole line once all of it is said', () => {
+    const src = (file: string) => readFileSync(join(__dirname, '..', 'src', 'components', file), 'utf8');
+    expect(src('SpeakWord.tsx')).toContain('return line ? allSaid === true : checkSpokenAnswer(alternatives, latest.current.word);');
+    expect(src('SayLine.tsx')).toContain('return saidRef.current.size + liveRef.current.size === words.length;');
+  });
+});
+
 describe('live Heard for a single word (LYR-438)', () => {
   it('shows each partial guess in the Heard box while listening', () => {
     const speak = readFileSync(join(__dirname, '..', 'src', 'components', 'SpeakWord.tsx'), 'utf8');
-    expect(speak).toMatch(/\{ line, onPartial: hearLive \}/);
+    expect(speak).toMatch(/const allSaid = hearLive\(text\);/);
     expect(speak).toMatch(/liveWord: line \? null : live/);
     expect(speak).toMatch(/speech\.listening \? speech\.liveWord : speech\.heardTry/);
   });

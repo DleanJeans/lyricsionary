@@ -64,8 +64,8 @@ export function useSpeakWord({
   line?: boolean;
   /** Checks what was heard in place of comparing it with `word`: true when it's all right. What was heard then shows whole. */
   onHeard?: (alternatives: string[]) => boolean;
-  /** A whole line: what's been heard so far, each time more comes in, empty as a new try starts (LYR-411) */
-  onLive?: (text: string) => void;
+  /** A whole line: what's been heard so far, each time more comes in, empty as a new try starts (LYR-411); true once all of it is said */
+  onLive?: (text: string) => boolean | void;
 }): SpeakWord {
   const [listening, setListening] = useState(false);
   const [hearing, setHearing] = useState(false);
@@ -91,7 +91,7 @@ export function useSpeakWord({
   const hearLive = (text: string) => {
     liveRef.current = text;
     setLive(text || null);
-    latest.current.onLive?.(text);
+    return latest.current.onLive?.(text);
   };
 
   const heard = (alternatives: string[], wrongNote: string) => {
@@ -135,7 +135,14 @@ export function useSpeakWord({
         heard(outcome.alternatives, 'Not quite. Tap the mic and try again.');
       },
       () => setHearing(true),
-      { line, onPartial: hearLive }
+      {
+        line,
+        // Right as soon as it's heard (the word, or the whole line): no waiting for the silence after it
+        onPartial: (text, alternatives) => {
+          const allSaid = hearLive(text);
+          return line ? allSaid === true : checkSpokenAnswer(alternatives, latest.current.word);
+        },
+      }
     );
   };
 

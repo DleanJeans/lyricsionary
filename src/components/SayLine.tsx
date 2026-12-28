@@ -59,6 +59,7 @@ export default function SayLine({ line, language, findEntry, onPlay, onClose, on
     if (!text) return setLiveSaid(new Set());
     const fresh = liveSaid(words, text, saidRef.current).filter((i) => !saidRef.current.has(i) && !liveRef.current.has(i));
     if (fresh.length) setLiveSaid(new Set([...liveRef.current, ...fresh]));
+    return saidRef.current.size + liveRef.current.size === words.length;
   };
   const [tries, setTries] = useState(resumed?.tries ?? 0);
   // Say it again, once the whole line was said: practice, nothing more to earn

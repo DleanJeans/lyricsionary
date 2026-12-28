@@ -1169,6 +1169,13 @@ def test_profiles():
 
     DATA_FILES = f'{device.DATA}/files'
     WHOLE = ('@lyricsionary_words', '@lyricsionary_songs', '@lyricsionary_books', '@lyricsionary_native_languages', '@lyricsionary_learn_from')
+    def same_files(before, when):
+        changed = sorted({line.split()[-1] for line in set(files()) ^ set(before)})
+        assert not changed, f"{when} changed the first profile's files: {changed}"
+
+    # Open for a while first, so it has counted its new book's words and has nothing left to save by itself
+    open_library()
+    time.sleep(30)
     device.stop()
     start, start_files = device.read_storage(), files()
     assert start_files, 'the first profile has no book file to compare'
@@ -1187,16 +1194,16 @@ def test_profiles():
     device.screenshot('82-profiles-add')
     tap(r'Add and open')
     time.sleep(12)
-    # This test's build has updates off, so the app can't restart itself: it says so, and the next start opens the profile
+    # The app restarts itself into the new profile
     device.screenshot('83-profiles-added')
     alive('adding a profile')
     device.stop()
-    left, left_files = device.read_storage(), files()
+    left = device.read_storage()
     added = json.loads(left['@profiles_list'])['added']
     profile = left['@profiles_open']
     assert [p['id'] for p in added] == [profile], f'not marked to open: {added}, {profile}'
     same({k: left.get(k) for k in WHOLE}, {k: start.get(k) for k in WHOLE}, 'adding a profile')
-    assert left_files == start_files, 'adding a profile changed the first one\'s files'
+    same_files(start_files, 'adding a profile')
 
     open_library()
     wait(r'No books yet.*', 60)
@@ -1217,7 +1224,7 @@ def test_profiles():
     device.stop()
     during = device.read_storage()
     same(mine(during), mine(left), 'using the added profile')
-    assert files() == start_files, 'the added profile changed the first one\'s files'
+    same_files(start_files, 'using the added profile')
     own = shell(f'find {DATA_FILES}/profiles/{profile} -type f', check=False).split()
     assert own, 'the added profile has no book file of its own'
     assert json.loads(during[f'@profile_{profile}/@lyricsionary_native_languages']) == ['Japanese']
@@ -1255,7 +1262,7 @@ def test_profiles():
     assert not rest, f'left of the removed profile: {rest}'
     assert not shell(f'ls {DATA_FILES}/profiles', check=False).split(), 'files left of the removed profile'
     same({k: end.get(k) for k in WHOLE}, {k: start.get(k) for k in WHOLE}, 'the whole visit')
-    assert files() == start_files, 'the whole visit changed the first profile\'s files'
+    same_files(start_files, 'the whole visit')
     note('removed: nothing of it left, the first profile\'s words, songs, books and files identical to the start')
 
 

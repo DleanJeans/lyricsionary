@@ -73,6 +73,7 @@ import { canAskSpeaking } from '../services/speechRecognition';
 import { writesDone } from '../services/storageWrites';
 import { QuizStandingPill, useWarmWordRanking, WordFacts, WrongPill } from './WordStanding';
 import Reveal, { REVEAL, REVEAL_MS } from './Reveal';
+import CountUpText from './CountUpText';
 import { perfMark, perfMarkPainted, perfTime, usePerfRender } from '../utils/perfLog';
 import SwitchQuizButton from './SwitchQuizButton';
 import { enterGoesNext } from '../utils/quizKeys';
@@ -231,11 +232,11 @@ function Shell({ inline, visible = true, onRequestClose, isWide, children }: { i
 const GAP = '_____';
 
 /** The bar's fill, sliding to its new width as each quiz is answered */
-function ProgressFill({ fraction }: { fraction: number }) {
+function ProgressFill({ fraction, delay = 0, duration = 450 }: { fraction: number; delay?: number; duration?: number }) {
   const width = useSharedValue(fraction);
   useEffect(() => {
-    width.value = withTiming(Math.max(0, Math.min(1, fraction)), { duration: 450, easing: Easing.out(Easing.cubic) });
-  }, [fraction, width]);
+    width.value = withDelay(delay, withTiming(Math.max(0, Math.min(1, fraction)), { duration, easing: Easing.out(Easing.cubic) }));
+  }, [fraction, delay, duration, width]);
   const style = useAnimatedStyle(() => ({ width: `${width.value * 100}%` }));
   return <Animated.View style={[styles.progressFill, style]} />;
 }
@@ -1571,9 +1572,10 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
             // A bar of the step itself, full once it's reached, with the points it still takes
             <View style={styles.stepRow} accessibilityLabel={toStep.reached ? `${until.goal} reached` : `${pointsLeftLabel(toStep.points)} to ${until.goal}`}>
               <View style={[styles.progressBar, styles.stepBar]}>
-                <ProgressFill fraction={toStep.fraction} />
+                {/* Fills as the points count down, when the answer's other numbers move */}
+                <ProgressFill fraction={toStep.fraction} delay={REVEAL.fill} duration={REVEAL_MS} />
               </View>
-              <Text style={styles.stepPoints}>{pointsLeftLabel(toStep.points)}</Text>
+              <CountUpText style={styles.stepPoints} value={toStep.points} format={pointsLeftLabel} />
             </View>
           ) : (
             <SegmentedProgress
@@ -2879,7 +2881,7 @@ const styles = StyleSheet.create({
   segments: { flexDirection: 'row', gap: 3 },
   stepRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   stepBar: { flex: 1 },
-  stepPoints: { fontSize: 12, fontWeight: '700', color: Colors.textSecondary },
+  stepPoints: { fontSize: 12, fontWeight: '700', color: Colors.textSecondary, fontVariant: ['tabular-nums'] },
   segment: { flex: 1, height: 4, borderRadius: 2, backgroundColor: Colors.surfaceLight, overflow: 'hidden' },
   progressFill: {
     height: '100%',

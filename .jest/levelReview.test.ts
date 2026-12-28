@@ -80,7 +80,9 @@ describe('Reach the next level (LYR-591)', () => {
   it('shows the flag, the points and the step bar in the review header', () => {
     const review = src('components/ReviewSession.tsx');
     expect(review).toContain('getFlagForLanguage(until.language)');
-    expect(review).toContain('<ProgressFill fraction={toStep.fraction} />');
+    expect(review).toContain('<ProgressFill fraction={toStep.fraction} delay={REVEAL.fill} duration={REVEAL_MS} />');
+    // The points count down to their new number
+    expect(review).toContain('<CountUpText style={styles.stepPoints} value={toStep.points} format={pointsLeftLabel} />');
     expect(review).toContain('pointsLeftLabel(toStep.points)');
   });
 

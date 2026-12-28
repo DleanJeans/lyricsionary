@@ -566,7 +566,7 @@ export default function LearnLyricsView(props: LearnLyricsViewProps) {
     if (visibleTimerRef.current) clearTimeout(visibleTimerRef.current);
   }, []);
 
-  const lyricsResized = useLineOverMenu(props.lineMenu, { scroll: scrollRef, content: contentRef, lines: lineRefs, scrollY: scrollYRef, glass: props.glass, reveal });
+  const overMenu = useLineOverMenu(props.lineMenu, { scroll: scrollRef, content: contentRef, lines: lineRefs, scrollY: scrollYRef, glass: props.glass, reveal });
   // The menu's line isn't brought back to the middle, which the menu covers
   useEffect(() => {
     if (props.lineMenu) centeringRef.current = null;
@@ -665,11 +665,12 @@ export default function LearnLyricsView(props: LearnLyricsViewProps) {
       }}
       // Scrolling by hand stops the line being brought back to the middle
       onScrollBeginDrag={() => {
+        overMenu.dragged();
         centeringRef.current = null;
       }}
       onContentSizeChange={(_w, h) => {
         if (h > 0 && lines.length > 0) restoreScroll();
-        lyricsResized(h);
+        overMenu.resized();
         reportVisibleSoon();
       }}
       onScroll={(event) => {

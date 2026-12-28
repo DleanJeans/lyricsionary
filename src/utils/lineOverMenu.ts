@@ -22,3 +22,6 @@ export function lineOverMenu({ screen, menu, top, lineTop, lineHeight }: { scree
     ...(height < menu && { maxHeight: Math.floor(height) }),
   };
 }
+
+/** Whether the lyrics are back where they were; phones round where they scroll to */
+export const isBack = (y: number, to: number): boolean => Math.abs(y - to) <= 2;

@@ -1,6 +1,6 @@
 import { readFileSync } from 'fs';
 import { join } from 'path';
-import { LINE_MENU_GAP, LINE_MENU_MIN, lineOverMenu } from '../src/utils/lineOverMenu';
+import { isBack, LINE_MENU_GAP, LINE_MENU_MIN, lineOverMenu } from '../src/utils/lineOverMenu';
 
 const read = (file: string) => readFileSync(join(__dirname, '..', 'src', file), 'utf8');
 
@@ -37,6 +37,15 @@ describe('the held line shows over its menu (LYR-585)', () => {
     const { lineBottom, menuTop } = placed(at);
     expect(lineOverMenu(at).maxHeight).toBe(LINE_MENU_MIN);
     expect(menuTop - lineBottom).toBe(LINE_MENU_GAP);
+  });
+
+  it('keeps scrolling back until the lyrics are where they were, as Android scrolls before the lines are laid out', () => {
+    expect(isBack(480.4, 481)).toBe(true);
+    expect(isBack(155, 481)).toBe(false);
+    const hook = read('hooks/useLineOverMenu.ts');
+    expect(hook).toMatch(/!isBack\(scrollY\.current, to\.y\)\) \{\s+returning\.current = setTimeout\(\(\) => goBack\(tries - 1\)/);
+    // A finger on the lyrics ends it
+    expect(read('components/LearnLyricsView.tsx')).toMatch(/onScrollBeginDrag=\{\(\) => \{\s+overMenu\.dragged\(\);/);
   });
 
   it('opens from a held translation as from the line, and shows only that line until it closes', () => {

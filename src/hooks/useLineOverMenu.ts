@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react';
 import { Platform, StatusBar, type ScrollView, type View } from 'react-native';
 import { GLASS_BAR_HEIGHT, SOLID_BAR_BELOW } from '../utils/glassHeader';
-import { lineOverMenu } from '../utils/lineOverMenu';
+import { isBack, lineOverMenu } from '../utils/lineOverMenu';
 import type { GlassHeader } from './useGlassHeader';
 
 /** The line menu open over the lyrics (LYR-585) */
@@ -13,6 +13,10 @@ export interface LineMenu {
   /** Tells how tall the menu may be; undefined for its full height */
   onMaxHeight: (height: number | undefined) => void;
 }
+
+/** For up to 2 seconds, on a slow phone with a long song */
+const RETURN_TRIES = 20;
+const RETURN_EVERY = 100;
 
 interface Lyrics {
   scroll: RefObject<ScrollView | null>;
@@ -26,13 +30,13 @@ interface Lyrics {
 
 /**
  * Keeps the held line, the only one shown while its menu is open, clear of the menu, and brings the lyrics back to
- * exactly where they were once it closes. Call the result whenever the lyrics' height changes.
+ * exactly where they were once it closes. Call `resized` whenever the lyrics' height changes, and `dragged` as a finger
+ * scrolls them, which they then follow instead.
  */
-export function useLineOverMenu(menu: LineMenu | null | undefined, { scroll, content, lines, scrollY, glass, reveal }: Lyrics): (contentHeight: number) => void {
+export function useLineOverMenu(menu: LineMenu | null | undefined, { scroll, content, lines, scrollY, glass, reveal }: Lyrics): { resized: () => void; dragged: () => void } {
   const latest = useRef(menu);
   latest.current = menu;
-  const contentHeight = useRef(0);
-  const before = useRef<{ y: number; hidden: number; height: number } | null>(null);
+  const before = useRef<{ y: number; hidden: number } | null>(null);
   const returning = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const place = () => {
@@ -61,13 +65,25 @@ export function useLineOverMenu(menu: LineMenu | null | undefined, { scroll, con
     });
   };
 
-  const goBack = () => {
+  const stop = () => {
+    if (returning.current) clearTimeout(returning.current);
+    returning.current = null;
+  };
+  /**
+   * Scrolls until the lyrics say they are back. Android takes a scroll before the lines are laid out again, which ends
+   * wherever the one line's height allowed
+   */
+  const goBack = (tries = RETURN_TRIES) => {
+    stop();
     const to = before.current;
     if (!to || latest.current) return;
-    before.current = null;
-    if (returning.current) clearTimeout(returning.current);
     scroll.current?.scrollTo({ y: to.y, animated: false });
     if (glass) glass.hidden.value = to.hidden;
+    if (tries > 0 && !isBack(scrollY.current, to.y)) {
+      returning.current = setTimeout(() => goBack(tries - 1), RETURN_EVERY);
+      return;
+    }
+    before.current = null;
     requestAnimationFrame(reveal);
   };
 
@@ -75,17 +91,14 @@ export function useLineOverMenu(menu: LineMenu | null | undefined, { scroll, con
   useLayoutEffect(() => {
     if (!open) return;
     // Opened again before the lyrics were back: they still go back to where they first were
-    if (returning.current) clearTimeout(returning.current);
-    before.current ??= { y: scrollY.current, hidden: glass?.hidden.value ?? 0, height: contentHeight.current };
+    stop();
+    before.current ??= { y: scrollY.current, hidden: glass?.hidden.value ?? 0 };
     return () => {
-      // Once all the lines are laid out again, or in a moment if they aren't as tall as before, e.g. one now ignored
-      returning.current = setTimeout(goBack, 300);
+      returning.current = setTimeout(goBack, RETURN_EVERY);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
-  useEffect(() => () => {
-    if (returning.current) clearTimeout(returning.current);
-  }, []);
+  useEffect(() => stop, []);
 
   useEffect(() => {
     if (!menu) return;
@@ -94,9 +107,13 @@ export function useLineOverMenu(menu: LineMenu | null | undefined, { scroll, con
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [menu?.lineIndex, menu?.height, menu?.screen]);
 
-  return (height) => {
-    contentHeight.current = height;
-    if (latest.current) place();
-    else if (before.current && height >= before.current.height - 1) goBack();
+  return {
+    resized: () => (latest.current ? place() : goBack()),
+    dragged: () => {
+      if (latest.current || !before.current) return;
+      stop();
+      before.current = null;
+      reveal();
+    },
   };
 }

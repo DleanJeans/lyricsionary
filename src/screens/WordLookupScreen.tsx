@@ -23,6 +23,7 @@ import {
   View,
 } from 'react-native';
 import { appBack } from '../utils/appBack';
+import { useKeyboardUp } from '../hooks/useKeyboardUp';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { headerTop } from '../utils/headerTop';
 import EmojiPicker, { type EmojiType } from 'rn-emoji-keyboard';
@@ -1421,6 +1422,9 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
   const sourceGlass = !!OVER_TEXT_BARS && !isWide && !embedded;
   const solidBar = OVER_TEXT_BARS === 'solid';
   const barSpace = sourceBarSpace(solidBar, insets.bottom);
+  // Typing in the page, the buttons would ride up on the keyboard: they're gone until it closes (LYR-604)
+  const keyboardUp = useKeyboardUp();
+  const barHidden = sheetUp && keyboardUp;
   const detailsEnd = (sourceGlass ? barSpace : SHEET_PEEK_HEIGHT) + 16;
   const pickSource = (source: WordSource) => {
     // Tapping a tab also pulls the browser up
@@ -1529,7 +1533,7 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
             source={{ uri: currentUrl }}
             style={styles.webview}
             // The page runs behind the glass tabs, and its end can still be scrolled clear of them
-            {...(sourceGlass && !solidBar && { contentInset: { top: 0, left: 0, right: 0, bottom: barSpace + 8 } })}
+            {...(sourceGlass && !solidBar && { contentInset: { top: 0, left: 0, right: 0, bottom: barHidden ? 0 : barSpace + 8 } })}
             onNavigationStateChange={(navState) => {
               setPageTitle(navState.title ?? '');
               setCanGoBackInWebView(navState.canGoBack);
@@ -1681,7 +1685,7 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
     <KeyboardAvoidingView
       style={[styles.container, isWide && !embedded && { paddingLeft: sidebarWidth }, !embedded && sidebarTransition]}
       // On iOS the keyboard covers Save and the Wiktionary | Google tabs rather than pushing them up (LYR-562); only the
-      // browser shrinks above it, for its page's fields. Android pans the window for the keyboard already, and 'height'
+      // browser shrinks above it, for its page's fields, and the glass tabs over it are hidden (LYR-604). Android pans the window for the keyboard already, and 'height'
       // left a gap above the system nav once the tab bar was hidden
       behavior={Platform.OS === 'ios' && sheetUp ? 'padding' : undefined}
       keyboardVerticalOffset={0}
@@ -1772,9 +1776,9 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
         onExpandedChange={setSheetUp}
         peekHeight={SHEET_PEEK_HEIGHT}
         top={sourceTabs}
-        barRoom={sourceGlass && solidBar ? barSpace : 0}
+        barRoom={sourceGlass && solidBar && !barHidden ? barSpace : 0}
         bar={sourceGlass && (
-          <View style={solidBar ? [styles.solidSourceBar, { paddingBottom: SOLID_SOURCE_PADDING + insets.bottom }] : { paddingBottom: glassSourceBottom(insets.bottom) }} pointerEvents={solidBar ? 'auto' : 'box-none'}>
+          <View style={[solidBar ? [styles.solidSourceBar, { paddingBottom: SOLID_SOURCE_PADDING + insets.bottom }] : { paddingBottom: glassSourceBottom(insets.bottom) }, barHidden && styles.sourceBarHidden]} pointerEvents={solidBar ? 'auto' : 'box-none'}>
             <GlassSourceBar
               options={SOURCE_TABS}
               open={sheetUp ? (lookupSource as WordSource) : null}
@@ -2576,6 +2580,7 @@ const styles = StyleSheet.create({
   },
   // Its top line is inside the padding, so the bar covers just what sourceBarSpace says
   solidSourceBar: { paddingTop: SOLID_SOURCE_PADDING - StyleSheet.hairlineWidth, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: Colors.border, backgroundColor: Colors.surface },
+  sourceBarHidden: { display: 'none' },
   saveArea: {
     backgroundColor: Colors.surface,
   },

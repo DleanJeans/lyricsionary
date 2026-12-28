@@ -17,4 +17,10 @@ describe('Word Editor under the iOS keyboard', () => {
     expect(editor).toContain('automaticallyAdjustKeyboardInsets: true');
     expect(editor).toContain("keyboardDismissMode: Platform.OS === 'ios' ? 'on-drag' : 'none'");
   });
+
+  it('hides Wiktionary | Google while typing in the page (LYR-604)', () => {
+    expect(editor).toContain('const barHidden = sheetUp && keyboardUp;');
+    expect(editor).toContain('barHidden && styles.sourceBarHidden');
+    expect(editor).toContain("sourceBarHidden: { display: 'none' }");
+  });
 });

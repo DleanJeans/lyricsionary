@@ -30,7 +30,7 @@ describe('Solid bars on Android, in place of Liquid Glass (LYR-566)', () => {
 
   it('ends the open page above the solid bar, and runs it behind the glass', () => {
     const editor = source('screens/WordLookupScreen.tsx');
-    expect(editor).toContain('barRoom={sourceGlass && solidBar ? barSpace : 0}');
+    expect(editor).toContain('barRoom={sourceGlass && solidBar && !barHidden ? barSpace : 0}');
     expect(editor).toContain('sourceGlass && !solidBar && { contentInset');
   });
 

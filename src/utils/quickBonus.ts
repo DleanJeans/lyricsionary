@@ -14,7 +14,7 @@ export function lineBonusSkips(word: SkillWord, lineTypeId: string, now: number,
 }
 
 /** "Quick Bonus: Writing and Meaning → 100%", or undefined when being quick would add nothing */
-export function bonusLabel(skips: { skill: Skill; to: number }[]): string | undefined {
+export function bonusLabel(skips: { skill: Skill; to: number }[], name = 'Quick Bonus'): string | undefined {
   if (!skips.length) return undefined;
   const parts = [100, 50].flatMap((to) => {
     // In the quiz type's own order, each skill once (a line has many words)
@@ -23,7 +23,7 @@ export function bonusLabel(skips: { skill: Skill; to: number }[]): string | unde
     const list = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0];
     return [`${list} → ${to}%`];
   });
-  return `Quick Bonus: ${parts.join(', ')}`;
+  return `${name}: ${parts.join(', ')}`;
 }
 
 export interface BonusView {

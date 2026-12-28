@@ -49,6 +49,7 @@ export function useSpeakWord({
   onMode,
   onStart,
   onMiss,
+  onWrong,
   line = false,
   onHeard,
   onLive,
@@ -67,6 +68,8 @@ export function useSpeakWord({
   onStart?: () => void;
   /** A try that didn't count: nothing heard, the wrong thing, or the mic stopped or not allowed (LYR-603) */
   onMiss?: () => void;
+  /** Something was heard and it was wrong: the first try is used up (LYR-603). Hearing nothing isn't */
+  onWrong?: () => void;
   /** `word` is a whole lyric line, said in one go (LYR-211) */
   line?: boolean;
   /** Checks what was heard in place of comparing it with `word`: true when it's all right. What was heard then shows whole. */
@@ -101,8 +104,8 @@ export function useSpeakWord({
   useEffect(() => {
     if (done) stopListening.current?.();
   }, [done]);
-  const latest = useRef({ word, ipa, done, onRight, onHeard, onLive, onMiss });
-  latest.current = { word, ipa, done, onRight, onHeard, onLive, onMiss };
+  const latest = useRef({ word, ipa, done, onRight, onHeard, onLive, onMiss, onWrong });
+  latest.current = { word, ipa, done, onRight, onHeard, onLive, onMiss, onWrong };
   const hearLive = (text: string) => {
     liveRef.current = text;
     setLive(text || null);
@@ -113,6 +116,12 @@ export function useSpeakWord({
     if (!latest.current.done) latest.current.onMiss?.();
   };
 
+  const wrong = () => {
+    if (latest.current.done) return;
+    miss();
+    latest.current.onWrong?.();
+  };
+
   const heard = (alternatives: string[], wrongNote: string) => {
     const now = latest.current;
     if (now.done) return;
@@ -121,7 +130,7 @@ export function useSpeakWord({
       setHeardTry(alternatives[0] ?? null);
       if (now.onHeard(alternatives)) now.onRight();
       else {
-        miss();
+        wrong();
         setNote(wrongNote);
       }
       return;
@@ -136,7 +145,7 @@ export function useSpeakWord({
       if (mine !== attempt.current || then.done || then.word !== now.word) return;
       const same = found.get(0);
       if (same === undefined) {
-        miss();
+        wrong();
         return setNote(wrongNote);
       }
       setHeardTry(same);

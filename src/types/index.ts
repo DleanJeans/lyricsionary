@@ -298,6 +298,8 @@ export interface WordEvent {
 export interface AnswerDetails {
   hints?: number;
   seconds?: number;
+  /** A spoken answer on its first try, for the First try bonus (LYR-603) */
+  firstTry?: boolean;
 }
 
 export interface WordEntry {

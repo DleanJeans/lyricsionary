@@ -1071,6 +1071,18 @@ export function isEasyAnswer(typeId: string | undefined, correct: boolean, hinte
   return seconds <= easyLimit(typeId);
 }
 
+/** A Speaking quiz: its bonus is for the first try, not for being quick (LYR-603) */
+export const hasFirstTryBonus = (typeId: string | undefined) => !!typeId && !!skillType(typeId)?.skills.includes('speaking');
+
+/**
+ * Whether an answer skips ahead: on a Speaking quiz said right on the first try, on any other one
+ * answered quickly (isEasyAnswer). Never with a hint or wrong
+ */
+export function earnsBonus(typeId: string | undefined, correct: boolean, hinted: boolean, seconds: number | undefined, firstTry: boolean | undefined): boolean {
+  if (!hasFirstTryBonus(typeId)) return isEasyAnswer(typeId, correct, hinted, seconds);
+  return correct && !hinted && !!firstTry;
+}
+
 /** A hard quiz typed or said: nothing to pick from and no help, so a quick right answer can't be a guess */
 export const isHardSaid = (typeId: string | undefined) => !!typeId && SAID_TYPES.has(typeId) && skillType(typeId)?.version === 'hard';
 
@@ -1136,11 +1148,11 @@ export interface SkippedSense {
 }
 
 /**
- * "Quick answer: Writing and Meaning +100%", what the answer and being quick added (LYR-393), each skill
+ * "Quick answer: Writing and Meaning +100%" ("First try bonus: ..." for a Speaking quiz), what the answer and the bonus added (LYR-393), each skill
  * on its own when they gained differently; undefined when being quick added nothing. On a word with
  * several meanings only the asked one skips, so it's named, with what Meaning comes to
  */
-export function quickNote(skips: Skip[], sense?: SkippedSense): string | undefined {
+export function quickNote(skips: Skip[], sense?: SkippedSense, firstTry = false): string | undefined {
   if (!skips.length) return undefined;
   const moved = sense && skips.some((s) => s.skill === 'meaning') ? sense : undefined;
   const byGain = new Map<number, string[]>();
@@ -1149,7 +1161,7 @@ export function quickNote(skips: Skip[], sense?: SkippedSense): string | undefin
     byGain.set(to - from, [...(byGain.get(to - from) ?? []), name]);
   }
   const parts = [...byGain].map(([gain, names]) => `${names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0]} +${gain}%`);
-  const note = `Quick answer: ${parts.join(', ')}`;
+  const note = `${firstTry ? 'First try bonus' : 'Quick answer'}: ${parts.join(', ')}`;
   return moved ? `${note} (Meaning is ${moved.average}% over ${moved.count} meanings)` : note;
 }
 

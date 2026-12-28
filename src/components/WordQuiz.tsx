@@ -19,9 +19,10 @@ import { useAnswerTimer } from '../hooks/useAnswerTimer';
 import { answerUndone, pointsEarned } from '../utils/earnedPoints';
 import { LevelStepRow, useCountAhead } from './LevelStep';
 import { BelowMark } from './MoreBelowScroll';
+import FirstTryBonus from './FirstTryBonus';
 import QuickBonusBar, { type QuickBonus } from './QuickBonusBar';
 import { bonusLabel, bonusSkips } from '../utils/quickBonus';
-import { easyLimit } from '../utils/skills';
+import { easyLimit, hasFirstTryBonus } from '../utils/skills';
 import { lineBoostGains, lineBoostIds, quizTypeId, type LineBoostGain } from '../utils/reviewQuiz';
 import { definitionInLine, LINE_BOOST_TYPES, meaningKeys, sensePoints, SKILL_ICONS, SKILL_NAMES, SKILL_SETTINGS, SKILLS, skillScores, skillType, wordScore, type Skill } from '../utils/skills';
 import { unlogReviewAnswer } from '../utils/reviewLog';
@@ -144,7 +145,7 @@ interface WordQuizProps {
    * (null when there's no pick to check). Without it the quiz draws Check under its options.
    */
   onPickCheck?: (pick: PickCheck | null) => void;
-  /** Review: count down the time a quick answer has to skip ahead (LYR-406). A pick's goes to onPickCheck */
+  /** Review: count down the time a quick answer has to skip ahead (LYR-406). A pick's goes to onPickCheck. A Speaking quiz says what its first try is worth instead (LYR-603) */
   quickBonus?: boolean;
   /** Drawn at the bottom of an unanswered quiz, right above "I don't remember", e.g. Review's hint section */
   aboveGiveUp?: ReactNode;
@@ -267,9 +268,11 @@ export default function WordQuiz({ entry, kind, prompt, boostLine, meaning, onRe
   const timer = useAnswerTimer({ waiting: awaitsAudio || hidden, resumed: restored });
   // The answer's hints and time, kept so an answer saved after a reload has them too
   const details = useRef<AnswerDetails | undefined>(saved?.details);
+  // Said wrong once: the First try bonus is used up (LYR-603)
+  const [missedTry, setMissedTry] = useState<boolean>(saved?.missedTry ?? false);
   const answerDetails = (): AnswerDetails => {
     const seconds = timer.seconds();
-    return (details.current = { ...(hints > 0 ? { hints } : {}), ...(seconds !== undefined ? { seconds } : {}) });
+    return (details.current = { ...(hints > 0 ? { hints } : {}), ...(seconds !== undefined ? { seconds } : {}), ...(spoken && !missedTry ? { firstTry: true } : {}) });
   };
   const [chosen, setChosen] = useState<number | null>(saved ? saved.chosen : null);
   // The option selected, answered with only on Check
@@ -304,16 +307,16 @@ export default function WordQuiz({ entry, kind, prompt, boostLine, meaning, onRe
   const { cursor, onSelectionChange } = useInputCursor();
   const [typedResult, setTypedResult] = useState<'right' | 'accents' | 'capital' | 'wrong' | null>(saved ? saved.typedResult : null);
   // Saying the word: the mic, Dictation in a browser without a recognizer, or none (SpeakWord.tsx, shared with Review's say-it row)
-  const speech = useSpeakWord({ word: entry.word, ipa: entry.pronunciation, language: entry.language, active: spoken, done: chosen !== null || typedResult !== null, onRight: () => void submitTyped(false, 'right'), onMode: onSpeechMode, onStart: timer.act, onMiss: timer.miss });
+  const speech = useSpeakWord({ word: entry.word, ipa: entry.pronunciation, language: entry.language, active: spoken, done: chosen !== null || typedResult !== null, onRight: () => void submitTyped(false, 'right'), onMode: onSpeechMode, onStart: timer.act, onMiss: timer.miss, onWrong: () => setMissedTry(true) });
   const speechOff = speech.off;
   // When it was answered, to tell after a reload whether the answer reached the word (LYR-165)
   const [answeredAt, setAnsweredAt] = useState<number | null>(saved?.answeredAt ?? null);
-  if (restoreRef && restoreKey) restoreRef.current = { key: restoreKey, state: { quiz, unanswered, chosen, before, predicted, undone, typedText, typedResult, gains, lookedUp, answeredAt, quick, details: details.current } };
+  if (restoreRef && restoreKey) restoreRef.current = { key: restoreKey, state: { quiz, unanswered, chosen, before, predicted, undone, typedText, typedResult, gains, lookedUp, answeredAt, quick, missedTry, details: details.current } };
   // Tells the host the answer's state changed (answered, saved, undone), e.g. so a review remembers it across a reload
   useEffect(() => {
     onRestoreChange?.();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [chosen, typedResult, before, undone, predicted, gains, lookedUp]);
+  }, [chosen, typedResult, before, undone, predicted, gains, lookedUp, missedTry]);
   // An answered quiz brought back after a reload (LYR-165): its answer waits a while before it's saved,
   // so one the reload cut off is saved now, and one already saved can still be undone
   const resumeSave = useRef<(() => void) | null>(null);
@@ -351,7 +354,7 @@ export default function WordQuiz({ entry, kind, prompt, boostLine, meaning, onRe
   const bonusOn = quickBonus && pending && !practice && !switchedHint && hints === 0;
   const bonus = useMemo<QuickBonus | undefined>(() => {
     if (!bonusOn) return undefined;
-    const label = bonusLabel(bonusSkips(stored, quizType, Date.now(), askedMeaning));
+    const label = bonusLabel(bonusSkips(stored, quizType, Date.now(), askedMeaning), hasFirstTryBonus(quizType) ? 'First try bonus' : undefined);
     return label ? { label, limit: easyLimit(quizType), timer, picks: !typed } : undefined;
   }, [bonusOn, stored, quizType, askedMeaning, timer, typed]);
   useLayoutEffect(() => {
@@ -454,12 +457,12 @@ export default function WordQuiz({ entry, kind, prompt, boostLine, meaning, onRe
   const predict = (right: boolean, slipped = false) => {
     const now = Date.now();
     const type = switchedHint && right ? undefined : quizType;
-    const seconds = details.current?.seconds;
-    const after = { ...stored, ...answerChanges(stored, kind, right, now, slipped ? accentPoints(hintedPoints(points)) : hintedPoints(points), hinted || slipped, type, askedMeaning, right && hinted && !slipped ? hintPoints : 0, seconds) };
+    const { seconds, firstTry } = details.current ?? {};
+    const after = { ...stored, ...answerChanges(stored, kind, right, now, slipped ? accentPoints(hintedPoints(points)) : hintedPoints(points), hinted || slipped, type, askedMeaning, right && hinted && !slipped ? hintPoints : 0, seconds, firstTry) };
     setPredicted(after);
     // Saved only as the quiz is left, but a new level shows with the answer (LYR-580)
     pointsEarned({ before: [stored], after: [after] });
-    setQuick(answerQuickNote(stored, type, right, hinted || slipped, now, seconds, askedMeaning));
+    setQuick(answerQuickNote(stored, type, right, hinted || slipped, now, seconds, askedMeaning, firstTry));
     if (right && boosts && boostLine) setGains(lineBoostGains(boostLine, entry.language, useStore.getState().words, entry.id, now));
   };
 
@@ -702,7 +705,7 @@ export default function WordQuiz({ entry, kind, prompt, boostLine, meaning, onRe
           <Text style={[styles.prompt, spoken || centered ? styles.promptTextCentered : styles.promptText]}>{prompt}</Text>
         </View>
       )}
-      {bonus && typed ? <QuickBonusBar {...bonus} /> : null}
+      {!bonus || !typed ? null : spoken ? <FirstTryBonus label={bonus.label} missed={missedTry} /> : <QuickBonusBar {...bonus} />}
       {answeredView ? null : spoken ? (
         answered ? (
           <View style={styles.speakBox} />

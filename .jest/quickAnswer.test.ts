@@ -44,7 +44,8 @@ describe('quick right answers (LYR-285)', () => {
     const after = answer(word(), 'lyric-typed-blind', 8);
     expect(skillPoints(after, 'writing')).toBe(100);
     expect(skillPoints(after, 'meaning')).toBe(100);
-    expect(skillPoints(answer(word(), 'say-word-blind', 8), 'speaking')).toBe(100);
+    // A Speaking quiz's bonus is for the first try instead (LYR-603, firstTryBonus.test.ts)
+    expect(skillPoints(answer(word(), 'say-word-blind', 8), 'speaking')).toBeLessThan(100);
     // The easy version gives help: main skill to 50 only
     expect(skillPoints(answer(word(), 'lyric-typed', 8), 'writing')).toBe(50);
     expect(skillPoints(answer(word(), 'lyric-typed', 8), 'meaning')).toBeLessThan(50);

@@ -836,7 +836,7 @@ export const useStore = create<AppState>((set, get) => ({
     if (!before) return undefined;
     const now = Date.now();
     perfMark('answer saved');
-    const after = answerChanges(before, kind, correct, now, points, hinted, quizType, definition, hintPoints, details?.seconds);
+    const after = answerChanges(before, kind, correct, now, points, hinted, quizType, definition, hintPoints, details?.seconds, details?.firstTry);
     const answered = withWordEvent(before, answerEvent({ at: now, kind, correct, type: quizType, hinted, ...details, meaningKey: askedMeaningKey(before, quizType, definition) }));
     pointsEarned({ before: [before] });
     await get().updateWordEntry(id, { ...after, ...answered });

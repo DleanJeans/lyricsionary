@@ -10,7 +10,7 @@ import { firstIpa, splitIpas } from './ipaList';
 import { peekSynonyms } from './meaningSynonyms';
 import { peekWiktionaryDefinitions } from './wiktionary';
 import { meanings, savedTypeOf, shownDefinition, type PartOfSpeech } from './partOfSpeech';
-import { afterLineAnswer, afterSayIt, afterTypeAnswer, askableSkillMask, askableTypes, easyChanges, isEasyAnswer, meaningFor, meaningKeys, quickNote, nextAskableAt, SAY_IT_TYPE, scoreLevel, skillMask, skillPoints, SKILLS, skillType, wordScore, type Skill, type SkillType } from './skills';
+import { afterLineAnswer, afterSayIt, afterTypeAnswer, askableSkillMask, askableTypes, earnsBonus, easyChanges, hasFirstTryBonus, isEasyAnswer, meaningFor, meaningKeys, quickNote, nextAskableAt, SAY_IT_TYPE, scoreLevel, skillMask, skillPoints, SKILLS, skillType, wordScore, type Skill, type SkillType } from './skills';
 import { wordMeanings } from './wordMeanings';
 
 /** Which quiz a level takes: the meaning quiz proves Recognized, the lyric quiz Recalled and Known */
@@ -260,11 +260,13 @@ export function answerChanges(
   /** What a hinted right answer keeps on its quiz type (LYR-201), else it keeps nothing */
   hintPoints = 0,
   /** How long the answer took to start (LYR-279): a quick right one skips ahead (LYR-285) */
-  seconds?: number
+  seconds?: number,
+  /** A Speaking quiz said on the first try, which skips ahead when right, however long it took (LYR-603) */
+  firstTry?: boolean
 ): Pick<WordEntry, 'quiz' | 'quizTypes' | 'skillCarry' | 'refresh' | 'senses' | 'masteryLevel'> {
   const { quiz } = recordAnswer(word.masteryLevel, word.quiz, kind, correct, now, points, hinted);
   let skills = afterTypeAnswer(word, quizType, correct, hinted, now, definition, hintPoints);
-  if (isEasyAnswer(quizType, correct, hinted, seconds)) skills = easyChanges(word, { ...word, ...skills }, quizType!, now, definition).changes;
+  if (earnsBonus(quizType, correct, hinted, seconds, firstTry)) skills = easyChanges(word, { ...word, ...skills }, quizType!, now, definition).changes;
   return { quiz: withSkillAt(quiz, quizType, now), ...skills, masteryLevel: scoreLevel(wordScore({ ...word, ...skills })) };
 }
 
@@ -795,14 +797,14 @@ function skipNote(word: WordEntry, after: WordEntry, typeId: string, now: number
   const { changes, skips } = easyChanges(word, after, typeId, now, definition);
   const keys = meaningKeys(word);
   const key = meaningFor(word, definition);
-  if (!key || keys.length < 2) return quickNote(skips);
+  if (!key || keys.length < 2) return quickNote(skips, undefined, hasFirstTryBonus(typeId));
   const text = wordMeanings(word.contexts ?? []).saved.find((m) => m.key === key)?.text ?? key;
-  return quickNote(skips, { text, average: skillPoints({ ...after, ...changes }, 'meaning') ?? 0, count: keys.length });
+  return quickNote(skips, { text, average: skillPoints({ ...after, ...changes }, 'meaning') ?? 0, count: keys.length }, hasFirstTryBonus(typeId));
 }
 
 /** What the result says about an answer being quick (LYR-285), for the word as it was before it */
-export function answerQuickNote(word: WordEntry, typeId: string | undefined, correct: boolean, hinted: boolean, now: number, seconds: number | undefined, definition?: string): string | undefined {
-  if (!isEasyAnswer(typeId, correct, hinted, seconds)) return undefined;
+export function answerQuickNote(word: WordEntry, typeId: string | undefined, correct: boolean, hinted: boolean, now: number, seconds: number | undefined, definition?: string, firstTry?: boolean): string | undefined {
+  if (!earnsBonus(typeId, correct, hinted, seconds, firstTry)) return undefined;
   const after = { ...word, ...afterTypeAnswer(word, typeId, correct, hinted, now, definition) };
   return skipNote(word, after, typeId!, now, definition);
 }

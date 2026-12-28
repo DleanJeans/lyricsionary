@@ -8,7 +8,12 @@ describe('hidden tabs on phones', () => {
 
   it('keep their layout once they have been shown', () => {
     expect(fallback).toContain("if (!enabled && (Platform.OS === 'android' || Platform.OS === 'ios'))");
-    expect(fallback).toContain("hidden && (shown.current ? { opacity: 0 } : { display: 'none' })");
+    expect(fallback).toContain("hidden && (shown.current ? Platform.OS === 'ios' ? AWAY : { opacity: 0 } : { display: 'none' })");
+  });
+
+  // Under a parent at opacity 0 the glass of a header went out, and stayed out when its tab came back
+  it('are moved off the screen on iPhone, never made see-through, so their Liquid Glass stays', () => {
+    expect(fallback).toMatch(/const AWAY = \{\s*transform: \[\{\s*translateX: 10000\s*\}\]\s*\};/);
   });
 
   it('stay in place in the native tree: moving one stopped its layout animations halfway', () => {

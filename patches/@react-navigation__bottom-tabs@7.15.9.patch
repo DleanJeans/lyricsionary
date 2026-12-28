@@ -28,7 +28,7 @@ index 39d48b86e7ba767e2417817f2d5812459a2676c2..398f6f1e38ebc02f89b3f1038ceab581
            freezeOnBlur: freezeOnBlur,
            shouldFreeze: activityState === STATE_INACTIVE && !isPreloaded,
 diff --git a/lib/module/views/ScreenFallback.js b/lib/module/views/ScreenFallback.js
-index e27e9c2de250819ed3519fb1dbd32af652bc89c3..49f91799534d0837f463ccee7cc1095bfe9f0c96 100644
+index e27e9c2de250819ed3519fb1dbd32af652bc89c3..a108501a365786a1d7ce249829ab8e30af100cf6 100644
 --- a/lib/module/views/ScreenFallback.js
 +++ b/lib/module/views/ScreenFallback.js
 @@ -1,7 +1,7 @@
@@ -40,7 +40,7 @@ index e27e9c2de250819ed3519fb1dbd32af652bc89c3..49f91799534d0837f463ccee7cc1095b
  import { jsx as _jsx } from "react/jsx-runtime";
  let Screens;
  try {
-@@ -23,11 +23,47 @@ export const MaybeScreenContainer = ({
+@@ -23,11 +23,54 @@ export const MaybeScreenContainer = ({
      ...rest
    });
  };
@@ -50,6 +50,13 @@ index e27e9c2de250819ed3519fb1dbd32af652bc89c3..49f91799534d0837f463ccee7cc1095b
 +// Also iPhone: display: none takes the views out of the native tree and Fabric reuses them for others, still carrying
 +// their drag recognizers, so a drag on one paragraph selected a word of another (LYR-569,
 +// react-native-gesture-handler issue 4710)
++// iPhone: Liquid Glass goes out for good under a see-through parent, so a hidden tab there is moved past the screen's
++// side instead
++const AWAY = {
++  transform: [{
++    translateX: 10000
++  }]
++};
 +function KeptScreen({
 +  active,
 +  style,
@@ -71,7 +78,7 @@ index e27e9c2de250819ed3519fb1dbd32af652bc89c3..49f91799534d0837f463ccee7cc1095b
 +    collapsable: false,
 +    pointerEvents: hidden ? 'none' : 'auto',
 +    importantForAccessibility: hidden ? 'no-hide-descendants' : 'auto',
-+    style: [style, Platform.OS === 'android' && { zIndex: 0 }, hidden && (shown.current ? { opacity: 0 } : { display: 'none' })]
++    style: [style, Platform.OS === 'android' && { zIndex: 0 }, hidden && (shown.current ? Platform.OS === 'ios' ? AWAY : { opacity: 0 } : { display: 'none' })]
 +  });
 +}
  export function MaybeScreen({

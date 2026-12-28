@@ -7,12 +7,15 @@ import { getPlayback } from '../services/music';
 import { useStore } from '../store/useStore';
 import type { Song } from '../types';
 import { MUSIC_SOURCES, musicReady, playingOn, type MusicPlayback } from '../utils/musicSources';
-import { isSameTrack, samePlayback } from '../utils/syncedLyrics';
+import { isSameTrack, playbackProgressAt, samePlayback } from '../utils/syncedLyrics';
 import MarqueeRow from './MarqueeRow';
 import { useMusicAccent } from './MusicSourceIcon';
+import NowPlayingCard from './NowPlayingCard';
 import { Text } from './Text';
 
 const POLL_MS = 10_000;
+/** The card shows the song's progress, so it asks more often */
+const CARD_POLL_MS = 3_000;
 const HEAD_GAP = 8;
 const isWeb = Platform.OS === 'web';
 // The web sidebar isn't a screen, so there's no focus to follow: it reads while it's there
@@ -30,6 +33,7 @@ export default function SpotifyNowPlaying({
   inSidebar = false,
   compact = false,
   paused = false,
+  card = false,
 }: {
   onOpen: (song: Song) => void;
   onFetch: (songName: string, artistName: string) => void;
@@ -38,6 +42,8 @@ export default function SpotifyNowPlaying({
   compact?: boolean;
   /** Out of sight (the phone browser's closed drawer): it isn't asked */
   paused?: boolean;
+  /** The Library's card above the saved songs, instead of the bar (LYR-618) */
+  card?: boolean;
 }) {
   const source = useStore((s) => s.musicSource);
   // YouTube only plays a song already open in Learn
@@ -53,6 +59,8 @@ export default function SpotifyNowPlaying({
   const [playback, setPlayback] = useState<MusicPlayback | null>(null);
   // Another source plays something else
   useEffect(() => setPlayback(null), [source]);
+  // The track paused from the card, which stays so it can be played again
+  const [pausedHere, setPausedHere] = useState<string | null>(null);
 
   // While the screen shows (a focus effect, so leaving it draws nothing); a poll that tells nothing new
   // keeps the last one
@@ -68,12 +76,14 @@ export default function SpotifyNowPlaying({
         );
       };
       void refresh();
-      const timer = setInterval(() => void refresh(), POLL_MS);
+      const timer = setInterval(() => void refresh(), card ? CARD_POLL_MS : POLL_MS);
       return () => clearInterval(timer);
-    }, [connected, paused, source]),
+    }, [connected, paused, source, card]),
   );
 
-  if (!connected || !playback?.isPlaying || !playback.trackName) return null;
+  if (!connected || !playback?.trackName) return null;
+  const trackKey = `${playback.trackName}\n${playback.artists}`;
+  if (!playback.isPlaying && !(card && pausedHere === trackKey)) return null;
   const saved = songs.find((s) => isSameTrack(s.songName, s.artistName ?? '', playback.trackName, playback.artists));
   // It lists every artist; the first one is what a lyrics search needs
   const firstArtist = playback.artists.split(', ')[0] ?? '';
@@ -85,6 +95,23 @@ export default function SpotifyNowPlaying({
       <TouchableOpacity style={[styles.banner, { borderColor: `${accent}66` }, styles.square]} onPress={open} accessibilityRole="button" accessibilityLabel={label}>
         <Ionicons name="musical-note" size={18} color={accent} />
       </TouchableOpacity>
+    );
+  }
+
+  if (card) {
+    return (
+      <NowPlayingCard
+        playback={playback}
+        saved={saved}
+        heading={`${playback.isPlaying ? 'Playing' : 'Paused'} on ${playingOn(MUSIC_SOURCES[source], playback.appName)}`}
+        accent={accent}
+        onOpen={open}
+        onToggled={(playing) => {
+          setPausedHere(playing ? null : trackKey);
+          // Shows it right away instead of after the next poll
+          setPlayback({ ...playback, isPlaying: playing, progressMs: playbackProgressAt(playback, Date.now()), readAt: Date.now() });
+        }}
+      />
     );
   }
 

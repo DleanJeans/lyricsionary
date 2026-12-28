@@ -770,14 +770,6 @@ export default function SongsScreen() {
           </View>
         )}
 
-        {/* On web it's in the sidebar (SidebarSpotify) */}
-        {Platform.OS !== 'web' && (
-          <SpotifyNowPlaying
-            onOpen={(song) => handlePressSong(song)}
-            onFetch={(songName, artistName) => navigation.navigate('Editor', { autoFetchSong: { songName, artistName } })}
-          />
-        )}
-
         <View style={styles.sortRow}>
           {sortChip}
           {hasPlaylists && (
@@ -803,6 +795,14 @@ export default function SongsScreen() {
             </TouchableOpacity>
           )}
         </View>
+        {/* On web it's in the sidebar (SidebarSpotify) */}
+        {Platform.OS !== 'web' && (
+          <SpotifyNowPlaying
+            card
+            onOpen={(song) => handlePressSong(song)}
+            onFetch={(songName, artistName) => navigation.navigate('Editor', { autoFetchSong: { songName, artistName } })}
+          />
+        )}
         </LibraryRows>
 
         {filteredSongs.length === 0 ? (

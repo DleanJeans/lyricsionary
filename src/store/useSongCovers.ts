@@ -14,6 +14,8 @@ interface SongCoversState {
   failed: Record<string, string>;
   /** Looks up these songs' covers, one at a time; a later call's songs replace the ones still waiting */
   find: (songs: Song[]) => void;
+  /** Looks up one more song's cover first, keeping the ones waiting */
+  findOne: (song: Song) => void;
 }
 
 let waiting: Song[] = [];
@@ -79,6 +81,10 @@ export const useSongCovers = create<SongCoversState>((set, get) => {
     failed: {},
     find: (songs) => {
       waiting = [...songs];
+      void work();
+    },
+    findOne: (song) => {
+      waiting.unshift(song);
       void work();
     },
   };

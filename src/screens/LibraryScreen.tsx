@@ -1,5 +1,5 @@
 import React, { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, StyleSheet, View, type ViewToken } from 'react-native';
+import { Platform, Pressable, StyleSheet, View, type ViewToken } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useIsFocused, useNavigation } from '@react-navigation/native';
 import { useListBottomInset } from '../navigation/floatingTabBar';
@@ -11,6 +11,7 @@ import LibraryBody from '../components/LibraryBody';
 import LibraryHeader from '../components/LibraryHeader';
 import ProgressRing from '../components/ProgressRing';
 import ScreenWrapper from '../components/ScreenWrapper';
+import SpotifyNowPlaying from '../components/SpotifyNowPlaying';
 import SongCoverArt, { COVER_SIZE, CoverSourceLink } from '../components/SongCoverArt';
 import { Text } from '../components/Text';
 import { getFlagForLanguage } from '../constants/languages';
@@ -192,6 +193,19 @@ export default function LibraryScreen() {
     [navigation],
   );
 
+  // What's playing, as a card above the saved ones (LYR-618). On web it's in the sidebar (SidebarSpotify)
+  const nowPlaying = useMemo(
+    () =>
+      Platform.OS === 'web' || listQuery.trim() ? null : (
+        <SpotifyNowPlaying
+          card
+          onOpen={(song) => openSongCard(song, navigation)}
+          onFetch={(songName, artistName) => navigation.navigate('Editor', { autoFetchSong: { songName, artistName } })}
+        />
+      ),
+    [listQuery, navigation],
+  );
+
   const list = useMemo(
     () => (
       <HidingList
@@ -203,6 +217,9 @@ export default function LibraryScreen() {
         columnWrapperStyle={columns > 1 ? styles.columns : undefined}
         contentContainerStyle={[styles.list, { paddingTop: hiding.top, paddingBottom: 40 + bottomInset }]}
         extraData={[progress, coverOf]}
+        ListHeaderComponent={nowPlaying}
+        // Takes back the list's gap while nothing plays; the card brings its own
+        ListHeaderComponentStyle={styles.nowPlaying}
         onViewableItemsChanged={onViewableItemsChanged}
         windowSize={7}
         renderItem={({ item }) => (
@@ -219,7 +236,7 @@ export default function LibraryScreen() {
         )}
       />
     ),
-    [shown, columns, bottomInset, hiding.top, hiding.listProps, progress, quizLockedSong, downloading, reimporting, open, hold, onViewableItemsChanged, coverOf],
+    [shown, columns, bottomInset, hiding.top, hiding.listProps, progress, quizLockedSong, downloading, reimporting, open, hold, onViewableItemsChanged, coverOf, nowPlaying],
   );
 
   const toggleSearch = () => {
@@ -251,6 +268,7 @@ const styles = StyleSheet.create({
   columns: { gap: 10 },
   none: { flex: 1 },
   list: { gap: 10 },
+  nowPlaying: { marginBottom: -10 },
   card: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: Colors.surface, borderRadius: 14, padding: 12, borderWidth: 1, borderColor: Colors.border },
   // Half the row each, so a last card alone doesn't stretch across both
   half: { flex: 1, maxWidth: '50%' },

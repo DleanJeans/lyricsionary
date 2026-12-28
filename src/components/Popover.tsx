@@ -1,5 +1,6 @@
 import React, { useRef, useState } from 'react';
-import { Modal, Platform, Pressable, StatusBar, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Platform, Pressable, StatusBar, StyleSheet, View, useWindowDimensions } from 'react-native';
+import AppModal from './AppModal';
 import { Colors } from '../constants/theme';
 
 const POPOVER_WIDTH = 270;
@@ -47,7 +48,7 @@ export default function Popover({ anchor, onClose, width = POPOVER_WIDTH, above,
         ? { bottom: screenHeight - anchor.y + above }
         : { top: anchor.y + anchor.height + POPOVER_GAP + statusBarOffset };
   return (
-    <Modal visible={!!anchor} transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
+    <AppModal visible={!!anchor} transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
       <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close" />
       {anchor && (
         <View style={[styles.card, position, { left, width }]} onLayout={over ? (e) => setCardHeight(e.nativeEvent.layout.height) : undefined}>
@@ -55,7 +56,7 @@ export default function Popover({ anchor, onClose, width = POPOVER_WIDTH, above,
           {children}
         </View>
       )}
-    </Modal>
+    </AppModal>
   );
 }
 

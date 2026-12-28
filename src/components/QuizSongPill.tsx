@@ -13,6 +13,7 @@ import { useMusicAccent } from './MusicSourceIcon';
 import Popover, { usePopover } from './Popover';
 import SpotifyButton from './SpotifyButton';
 import { Text } from './Text';
+import { afterModalsClose } from '../utils/modalClose';
 
 const DISCONNECTED_ORANGE = '#ff9f43';
 
@@ -129,7 +130,7 @@ export default function QuizSongPill({ songName, artistName }: { songName: strin
               label={fix.label}
               onPress={() => {
                 close();
-                fix.run();
+                afterModalsClose(fix.run);
               }}
             />
           </View>

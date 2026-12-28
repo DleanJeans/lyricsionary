@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import React from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
+import AppModal from './AppModal';
 import Animated, { FadeIn, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getFlagForLanguage, getLanguageNameFromCode, languageKey } from '../constants/languages';
@@ -220,7 +221,7 @@ function CefrSheetBody({ progress: opened, onClose, bottom }: { progress: CefrPr
   const filled = shown.reduce((sum, l) => sum + parts[l], 0) / barEnd;
   const reachedIndex = CEFR_LEVELS.indexOf(progress.level as never);
   return (
-    <Modal visible transparent animationType="slide" onRequestClose={onClose}>
+    <AppModal visible transparent animationType="slide" onRequestClose={onClose}>
       {/* The backdrop is a sibling, not a parent, so it doesn't take the sheet's touches and the list scrolls */}
       <View style={styles.overlay}>
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close" />
@@ -307,7 +308,7 @@ function CefrSheetBody({ progress: opened, onClose, bottom }: { progress: CefrPr
           </ScrollView>
         </View>
       </View>
-    </Modal>
+    </AppModal>
   );
 }
 

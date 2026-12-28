@@ -13,7 +13,7 @@ const filesWith = (pattern: RegExp) => sources.filter((f) => pattern.test(f.text
 // LYR-347: a new screen uses the shared piece instead of drawing its own
 describe('shared UI pieces', () => {
   it('draws popups with Dialog, ActionSheet or Popover, apart from the few with a layout of their own', () => {
-    expect(filesWith(/<Modal\b/)).toEqual([
+    expect(filesWith(/<AppModal\b/).filter((f) => f !== 'components/AppModal.tsx')).toEqual([
       'components/ActionSheet.tsx',
       'components/CefrLevel.tsx',
       'components/Dialog.tsx',
@@ -26,6 +26,10 @@ describe('shared UI pieces', () => {
       'components/WordFrequency.tsx',
       'screens/LearnScreen.tsx',
     ]);
+  });
+
+  it('opens every Modal through AppModal, which waits on iOS for one still closing (LYR-529)', () => {
+    expect(filesWith(/import [^;]*\bModal\b[^;]*from 'react-native'/)).toEqual(['components/AppModal.tsx']);
   });
 
   it('draws settings switches with SwitchRow; menus, tables and the streak row have their own', () => {

@@ -1,6 +1,7 @@
 import React from 'react';
 import ActionSheet, { SheetAction } from './ActionSheet';
 import LanguageSelect from './LanguageSelect';
+import { afterModalsClose } from '../utils/modalClose';
 
 interface Props {
   visible: boolean;
@@ -41,6 +42,8 @@ export default function LineActionSheet({ visible, translationLanguages, onClose
     onClose();
     action();
   };
+  /** For what opens another screen */
+  const leave = (action: () => void) => pick(() => afterModalsClose(action));
   return (
     <ActionSheet visible={visible} onClose={onClose} clear maxHeight={maxHeight} onSize={onSize}>
       <SheetAction icon="globe-outline" label="Language">
@@ -59,13 +62,13 @@ export default function LineActionSheet({ visible, translationLanguages, onClose
         />
       )}
       <SheetAction icon="copy-outline" label="Copy" onPress={pick(onCopy)} />
-      <SheetAction icon="create-outline" label="Edit line" onPress={pick(onEditLine)} />
+      <SheetAction icon="create-outline" label="Edit line" onPress={leave(onEditLine)} />
       {translationLanguages.map((language) => (
         <SheetAction
           key={language}
           icon="language-outline"
           label={translationLanguages.length > 1 ? `Edit ${language} translation` : 'Edit translation'}
-          onPress={pick(() => onEditTranslation(language))}
+          onPress={leave(() => onEditTranslation(language))}
         />
       ))}
       <SheetAction

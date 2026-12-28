@@ -11,7 +11,8 @@ import TimedSpinner from '../components/TimedSpinner';
 import FindBar from '../components/FindBar';
 import Collapse from '../components/Collapse';
 import React, { useCallback, useEffect, useMemo, useReducer, useState, useRef } from 'react';
-import { ActivityIndicator, Keyboard, LayoutChangeEvent, Modal, PanResponder, Platform, ScrollView, StyleSheet, TextInput, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Keyboard, LayoutChangeEvent, PanResponder, Platform, ScrollView, StyleSheet, TextInput, TouchableOpacity, View } from 'react-native';
+import AppModal from '../components/AppModal';
 import { appBack } from '../utils/appBack';
 import Animated, { FadeInRight, FadeOutRight, LinearTransition, SlideOutUp } from 'react-native-reanimated';
 import Toast from '../components/Toast';
@@ -3116,13 +3117,13 @@ export default function LearnScreen() {
       {!isWide && learnHeader}
 
       {isWide && (
-        <Modal visible={!!settingsPanel} transparent animationType="fade" onRequestClose={closeSettings}>
+        <AppModal visible={!!settingsPanel} transparent animationType="fade" onRequestClose={closeSettings}>
           <View style={styles.settingsOverlay}>
             <View style={styles.settingsDialog}>
               <ScrollView showsVerticalScrollIndicator={false}>{settingsPanel}</ScrollView>
             </View>
           </View>
-        </Modal>
+        </AppModal>
       )}
 
       <GlassRows glass={glass}>

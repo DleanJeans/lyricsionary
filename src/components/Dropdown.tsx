@@ -1,7 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
 import { shortcut } from '../utils/webShortcuts';
 import React, { useRef, useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, Switch, useWindowDimensions, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Switch, useWindowDimensions, View, type StyleProp, type ViewStyle } from 'react-native';
+import AppModal from './AppModal';
 import { Colors, Opacity, Radius } from '../constants/theme';
 import { Text } from './Text';
 
@@ -77,13 +78,13 @@ export default function Dropdown({ icon, label, selected = false, plain = false,
           </Pressable>
         ) : !plain && <Ionicons name="chevron-down" size={13} color={selected ? Colors.white : link ? Colors.primaryLight : Colors.textMuted} />}
       </Pressable>
-      <Modal visible={shown} transparent animationType="fade" onRequestClose={close}>
+      <AppModal visible={shown} transparent animationType="fade" onRequestClose={close}>
         <Pressable style={styles.overlay} onPress={close} accessibilityLabel="Close menu">
           <Pressable style={[styles.menu, { top, left, width: menuWidth, maxHeight: windowHeight - top - 24 }]}>
             <ScrollView bounces={false}>{children(close)}</ScrollView>
           </Pressable>
         </Pressable>
-      </Modal>
+      </AppModal>
     </>
   );
 }

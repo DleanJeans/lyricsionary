@@ -44,6 +44,7 @@ import { inFolder } from '../utils/books/driveBooks';
 import BookEditDialog from '../components/BookEditDialog';
 import CheckRow from '../components/CheckRow';
 import UploadStatus from '../components/UploadStatus';
+import { modalsClosed } from '../utils/modalClose';
 import { pickFileOf } from '../components/UploadBooksDialog';
 import { useSyncStatus } from '../services/sync/cloudSync';
 import { formatBytes } from '../utils/storageUsage';
@@ -289,6 +290,8 @@ export default function BooksScreen() {
       const saved = await readSavedBookFile(book).catch(() => null);
       const epub = saved ? { data: saved, name: '' } : await pickFileOf(book);
       if (!epub) return;
+      // Google's window can't open over the closing menu on iOS
+      await modalsClosed();
       await allowUpload();
       await queueUpload(book, epub.data, epub.name);
     } catch (e) {

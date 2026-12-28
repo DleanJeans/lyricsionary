@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { requireOptionalNativeModule } from 'expo';
 import type { BookText } from '../types';
+import { modalsClosed } from '../utils/modalClose';
 import { resplitBookText } from '../utils/books/sentences';
 
 /**
@@ -92,6 +93,8 @@ export async function readBookFile(ref: BookFileRef): Promise<Uint8Array> {
 /** Asks for an EPUB file and returns its bytes and name, or null when nothing was picked */
 export async function pickBookFile(): Promise<PickedBookFile | null> {
   const { File } = fileSystem();
+  // Asked for while a menu is still closing, iOS never shows it, and no picker opens again (LYR-528)
+  await modalsClosed();
   try {
     const picked = await File.pickFileAsync(undefined, 'application/epub+zip');
     const file = Array.isArray(picked) ? picked[0] : picked;

@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import React, { useEffect, useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
+import AppModal from './AppModal';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Colors } from '../constants/theme';
 import { InModal } from './InModal';
@@ -9,12 +10,12 @@ import { Text } from './Text';
 /** What to do with something held, from the bottom of the screen: a line in Learn, a word in Words, a book (LYR-347) */
 export default function ActionSheet({ visible, onClose, ...sheet }: SheetProps & { visible: boolean }) {
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+    <AppModal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       {/* Measures the system's buttons from inside the Modal, a window of its own on Android */}
       <SafeAreaProvider>
         <Sheet onClose={onClose} {...sheet} />
       </SafeAreaProvider>
-    </Modal>
+    </AppModal>
   );
 }
 

@@ -1,9 +1,11 @@
 import { Ionicons } from '@expo/vector-icons';
 import React, { useMemo, useState } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { FlatList, Modal, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { FlatList, StyleSheet, TouchableOpacity, View } from 'react-native';
+import AppModal from './AppModal';
 import { Colors } from '../constants/theme';
 import { openWordDetails } from '../navigation/embeddedLookup';
+import { afterModalsClose } from '../utils/modalClose';
 import { openSongAtLine } from '../navigation/navigationRef';
 import { useStore } from '../store/useStore';
 import { useStoreWhileShown } from '../hooks/useStoreWhileShown';
@@ -42,7 +44,7 @@ export default function WordFrequency({ entry, onLookUpWord, guardOpen, pill = f
         {/* No chevron on the pill (under a review answer): the border already says it's tappable */}
         {!pill && <Ionicons name="chevron-forward" size={14} color={Colors.primary} />}
       </TouchableOpacity>
-      <Modal visible={open} transparent animationType="slide" onRequestClose={() => setOpen(false)}>
+      <AppModal visible={open} transparent animationType="slide" onRequestClose={() => setOpen(false)}>
         <View style={styles.overlay}>
           <View style={styles.sheet}>
             <View style={styles.sheetHeader}>
@@ -93,7 +95,7 @@ export default function WordFrequency({ entry, onLookUpWord, guardOpen, pill = f
                           onPress={() => {
                             setOpen(false);
                             onLookUpWord?.('song');
-                            openSongAtLine(main.id, { word: entry.word, line: sentence.line });
+                            afterModalsClose(() => openSongAtLine(main.id, { word: entry.word, line: sentence.line }));
                           }}
                           accessibilityRole="button"
                           accessibilityLabel={`Open ${main.name} at this line`}
@@ -112,7 +114,7 @@ export default function WordFrequency({ entry, onLookUpWord, guardOpen, pill = f
                           const saved = findSavedWord(useStore.getState().words, tapped, entry.language);
                           setOpen(false);
                           // In the right panel when wide (LYR-123), else a screen the review steps aside for
-                          openWordDetails({
+                          afterModalsClose(() => openWordDetails({
                             word: tapped,
                             wordId: saved?.id,
                             songId: main.id || undefined,
@@ -123,7 +125,7 @@ export default function WordFrequency({ entry, onLookUpWord, guardOpen, pill = f
                             originalLanguages: main.song?.originalLanguages ?? [entry.language],
                             source: 'Words',
                             occurrence,
-                          }, { beforeScreen: () => onLookUpWord?.() });
+                          }, { beforeScreen: () => onLookUpWord?.() }));
                         }}
                       />
                       {translation ? <Text style={styles.translation}>{translationParts(translation)}</Text> : null}
@@ -134,7 +136,7 @@ export default function WordFrequency({ entry, onLookUpWord, guardOpen, pill = f
             />
           </View>
         </View>
-      </Modal>
+      </AppModal>
     </>
   );
 }

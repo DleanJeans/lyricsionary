@@ -8,7 +8,8 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import React, { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { duckQuizSong, pauseQuizSong, playQuizSong, prepareQuizSong, restoreQuizSongVolume, unduckQuizSong } from '../services/music';
 import { songModeOn, songModeOnNow } from '../services/spotify';
-import { ActivityIndicator, Modal, Platform, ScrollView, StyleSheet, ToastAndroid, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Platform, ScrollView, StyleSheet, ToastAndroid, TouchableOpacity, View } from 'react-native';
+import AppModal from './AppModal';
 import BusyTouchable from './BusyTouchable';
 import Animated, { Easing, FadeIn, LinearTransition, SlideInLeft, useAnimatedStyle, useSharedValue, withDelay, withSequence, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -196,7 +197,7 @@ export function groupBySong(items: ReviewItem[]): ReviewItem[] {
 function Shell({ inline, visible = true, onRequestClose, isWide, children }: { inline?: boolean; visible?: boolean; onRequestClose: () => void; isWide?: boolean; children: React.ReactNode }) {
   if (inline) return <View style={[styles.inlineCard, !visible && { display: 'none' }]}>{children}</View>;
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onRequestClose}>
+    <AppModal visible={visible} transparent animationType="fade" onRequestClose={onRequestClose}>
       {/* A Modal is outside the app's own root, so gestures in it need one of their own on Android (LYR-575) */}
       <GestureHandlerRootView style={{ flex: 1 }}>
         <SwipeBack onBack={onRequestClose}>
@@ -207,7 +208,7 @@ function Shell({ inline, visible = true, onRequestClose, isWide, children }: { i
           </View>
         </SwipeBack>
       </GestureHandlerRootView>
-    </Modal>
+    </AppModal>
   );
 }
 

@@ -139,81 +139,80 @@ export default function SnippetDialog({ request, onClose }: { request: SnippetDi
   const title = edit ? 'Edit snippet' : count > 1 ? `Add ${count} snippets` : 'Add a snippet';
 
   return (
-    <>
-      <Dialog
-        visible={!!request}
-        title={title}
-        onClose={onClose}
-        closeOnOutsideTap={false}
-        atTop
-        scroll
-        footer={<DialogButtons onCancel={onClose} confirmText={count > 1 ? `Save ${count}` : 'Save'} onConfirm={save} disabled={!ready} />}
-      >
-        {drafts.map((d, i) => {
-          const paragraphs = paragraphsOf(d.text).length;
-          return (
-            <View key={d.key} style={one ? styles.group : styles.draft}>
-              {!one && (
-                <View style={styles.draftHead}>
-                  <Text style={styles.draftName}>{d.name || `Snippet ${i + 1}`}</Text>
-                  <Pressable onPress={() => setDrafts((all) => all.filter((x) => x.key !== d.key))} hitSlop={10} accessibilityRole="button" accessibilityLabel={`Remove snippet ${i + 1}`}>
-                    <Ionicons name="close" size={18} color={Colors.textSecondary} />
-                  </Pressable>
-                </View>
-              )}
-              <TextInput
-                style={[dialogStyles.input, styles.textBox]}
-                value={d.text}
-                onChangeText={(text) => type(d, text)}
-                placeholder="Paste or type the text"
-                placeholderTextColor={Colors.textMuted}
-                multiline
-                autoFocus={Platform.OS === 'web' && !d.text}
-                accessibilityLabel={one ? 'Text' : `Text ${i + 1}`}
-              />
-              {!edit && paragraphs > 1 && (
-                <View style={styles.chips}>
-                  <Chip label="Keep as one" on={!d.split} onPress={() => change(d.key, { split: false })} />
-                  <Chip label={`Split into ${paragraphs}`} on={d.split} onPress={() => change(d.key, { split: true })} />
-                </View>
-              )}
-              <Text style={dialogStyles.label}>{d.sure && !d.picked ? 'Language (detected)' : 'Language'}</Text>
-              <LanguageSelect value={d.language} onValueChange={(language) => change(d.key, { language, picked: true })} />
-              {!d.sure && !d.picked && !!d.text.trim() && <Text style={styles.warning}>Not sure, please check.</Text>}
-            </View>
-          );
-        })}
-        {!!message && <Text style={dialogStyles.hint}>{message}</Text>}
-        {tooLong && <Text style={styles.warning}>Too long for a snippet. Import it as a book instead.</Text>}
-        <Text style={dialogStyles.label}>Where from (optional)</Text>
-        <View style={styles.chips}>
-          {SOURCE_KINDS.map((k) => (
-            <Chip key={k.key} label={k.label} on={kind === k.key} onPress={() => setKind(kind === k.key ? undefined : k.key)} />
-          ))}
-        </View>
-        {one && !!drafts[0] && (
-          <TextInput
-            style={dialogStyles.input}
-            value={drafts[0].name}
-            onChangeText={(name) => change(drafts[0].key, { name })}
-            placeholder="Who wrote it, e.g. @sonnenfan"
-            placeholderTextColor={Colors.textMuted}
-            accessibilityLabel="Who wrote it"
-            autoCapitalize="none"
-          />
-        )}
-        <Text style={dialogStyles.label}>Song (optional)</Text>
-        <Pressable style={({ pressed }) => [styles.songRow, pressed && ui.pressed]} onPress={() => setSongPick(true)} accessibilityRole="button">
-          <Ionicons name="musical-notes-outline" size={18} color={Colors.primaryLight} />
-          <Text style={styles.songText}>{song ? [song.name, song.artist].filter(Boolean).join(' · ') : 'Link a song'}</Text>
+    <Dialog
+      visible={!!request}
+      title={title}
+      onClose={onClose}
+      closeOnOutsideTap={false}
+      atTop
+      scroll
+      footer={<DialogButtons onCancel={onClose} confirmText={count > 1 ? `Save ${count}` : 'Save'} onConfirm={save} disabled={!ready} />}
+    >
+      {drafts.map((d, i) => {
+        const paragraphs = paragraphsOf(d.text).length;
+        return (
+          <View key={d.key} style={one ? styles.group : styles.draft}>
+            {!one && (
+              <View style={styles.draftHead}>
+                <Text style={styles.draftName}>{d.name || `Snippet ${i + 1}`}</Text>
+                <Pressable onPress={() => setDrafts((all) => all.filter((x) => x.key !== d.key))} hitSlop={10} accessibilityRole="button" accessibilityLabel={`Remove snippet ${i + 1}`}>
+                  <Ionicons name="close" size={18} color={Colors.textSecondary} />
+                </Pressable>
+              </View>
+            )}
+            <TextInput
+              style={[dialogStyles.input, styles.textBox]}
+              value={d.text}
+              onChangeText={(text) => type(d, text)}
+              placeholder="Paste or type the text"
+              placeholderTextColor={Colors.textMuted}
+              multiline
+              autoFocus={Platform.OS === 'web' && !d.text}
+              accessibilityLabel={one ? 'Text' : `Text ${i + 1}`}
+            />
+            {!edit && paragraphs > 1 && (
+              <View style={styles.chips}>
+                <Chip label="Keep as one" on={!d.split} onPress={() => change(d.key, { split: false })} />
+                <Chip label={`Split into ${paragraphs}`} on={d.split} onPress={() => change(d.key, { split: true })} />
+              </View>
+            )}
+            <Text style={dialogStyles.label}>{d.sure && !d.picked ? 'Language (detected)' : 'Language'}</Text>
+            <LanguageSelect value={d.language} onValueChange={(language) => change(d.key, { language, picked: true })} />
+            {!d.sure && !d.picked && !!d.text.trim() && <Text style={styles.warning}>Not sure, please check.</Text>}
+          </View>
+        );
+      })}
+      {!!message && <Text style={dialogStyles.hint}>{message}</Text>}
+      {tooLong && <Text style={styles.warning}>Too long for a snippet. Import it as a book instead.</Text>}
+      <Text style={dialogStyles.label}>Where from (optional)</Text>
+      <View style={styles.chips}>
+        {SOURCE_KINDS.map((k) => (
+          <Chip key={k.key} label={k.label} on={kind === k.key} onPress={() => setKind(kind === k.key ? undefined : k.key)} />
+        ))}
+      </View>
+      {one && !!drafts[0] && (
+        <TextInput
+          style={dialogStyles.input}
+          value={drafts[0].name}
+          onChangeText={(name) => change(drafts[0].key, { name })}
+          placeholder="Who wrote it, e.g. @sonnenfan"
+          placeholderTextColor={Colors.textMuted}
+          accessibilityLabel="Who wrote it"
+          autoCapitalize="none"
+        />
+      )}
+      <Text style={dialogStyles.label}>Song (optional)</Text>
+      <Pressable style={({ pressed }) => [styles.songRow, pressed && ui.pressed]} onPress={() => setSongPick(true)} accessibilityRole="button">
+        <Ionicons name="musical-notes-outline" size={18} color={Colors.primaryLight} />
+        <Text style={styles.songText}>{song ? [song.name, song.artist].filter(Boolean).join(' · ') : 'Link a song'}</Text>
+      </Pressable>
+      {!edit && (
+        <Pressable style={({ pressed }) => [styles.another, pressed && ui.pressed]} onPress={() => void pasteAnother()} accessibilityRole="button">
+          <Ionicons name="clipboard-outline" size={18} color={Colors.primaryLight} />
+          <Text style={styles.anotherText}>Paste another</Text>
         </Pressable>
-        {!edit && (
-          <Pressable style={({ pressed }) => [styles.another, pressed && ui.pressed]} onPress={() => void pasteAnother()} accessibilityRole="button">
-            <Ionicons name="clipboard-outline" size={18} color={Colors.primaryLight} />
-            <Text style={styles.anotherText}>Paste another</Text>
-          </Pressable>
-        )}
-      </Dialog>
+      )}
+      {/* Inside this dialog: iOS shows no second Modal beside an open one (LYR-530) */}
       <SongPickDialog
         visible={songPick}
         linked={!!song}
@@ -223,7 +222,7 @@ export default function SnippetDialog({ request, onClose }: { request: SnippetDi
           setSongPick(false);
         }}
       />
-    </>
+    </Dialog>
   );
 }
 

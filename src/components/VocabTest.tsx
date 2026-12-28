@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Switch, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Switch, TouchableOpacity, View } from 'react-native';
+import AppModal from './AppModal';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { headerTop } from '../utils/headerTop';
 import { getFlagForLanguage, getLanguageNameFromCode, languageKey } from '../constants/languages';
@@ -130,7 +131,7 @@ export default function VocabTest({ language, onClose }: { language: string; onC
   };
 
   return (
-    <Modal visible animationType="slide" onRequestClose={onClose}>
+    <AppModal visible animationType="slide" onRequestClose={onClose}>
       <SwipeBack onBack={onClose}>
       <View style={[styles.screen, { paddingTop: headerTop(insets.top, 8), paddingBottom: Math.max(insets.bottom, 16) }]}>
         <View style={styles.header}>
@@ -222,7 +223,7 @@ export default function VocabTest({ language, onClose }: { language: string; onC
         )}
       </View>
       </SwipeBack>
-    </Modal>
+    </AppModal>
   );
 }
 
@@ -251,7 +252,7 @@ const WordBox = memo(function WordBox({ index, word, on, onToggle }: { index: nu
 function AnswerReview({ answers, falseAlarms, onClose }: { answers: PageAnswer[]; falseAlarms: number; onClose: () => void }) {
   const insets = useSafeAreaInsets();
   return (
-    <Modal visible animationType="slide" onRequestClose={onClose}>
+    <AppModal visible animationType="slide" onRequestClose={onClose}>
       <SwipeBack onBack={onClose}>
       <View style={[styles.screen, { paddingTop: headerTop(insets.top, 8) }]}>
         <View style={styles.header}>
@@ -297,7 +298,7 @@ function AnswerReview({ answers, falseAlarms, onClose }: { answers: PageAnswer[]
         </ScrollView>
       </View>
       </SwipeBack>
-    </Modal>
+    </AppModal>
   );
 }
 

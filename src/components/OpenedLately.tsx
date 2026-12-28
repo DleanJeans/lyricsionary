@@ -3,6 +3,7 @@ import { StyleSheet, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 import { Colors } from '../constants/theme';
+import { afterModalsClose } from '../utils/modalClose';
 import { useQuizLockedSong } from '../utils/quizSongLock';
 import { openBookCard, openSnippetCard, openSongCard } from '../navigation/openText';
 import { useBooks } from '../store/useBooks';
@@ -21,14 +22,16 @@ export default function OpenedLately({ texts, color = Colors.textSecondary }: { 
 
   const pick = (text: LiveText) => {
     close();
-    if (text.kind === 'snippet') openSnippetCard(text.id, navigation);
-    else if (text.kind === 'book') {
-      const book = useBooks.getState().books.find((b) => b.id === text.id);
-      if (book) void openBookCard(book, navigation);
-    } else {
-      const song = useStore.getState().songs.find((s) => s.id === text.id);
-      if (song) openSongCard(song, navigation);
-    }
+    afterModalsClose(() => {
+      if (text.kind === 'snippet') openSnippetCard(text.id, navigation);
+      else if (text.kind === 'book') {
+        const book = useBooks.getState().books.find((b) => b.id === text.id);
+        if (book) void openBookCard(book, navigation);
+      } else {
+        const song = useStore.getState().songs.find((s) => s.id === text.id);
+        if (song) openSongCard(song, navigation);
+      }
+    });
   };
 
   return (

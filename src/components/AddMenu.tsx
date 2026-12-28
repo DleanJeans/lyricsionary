@@ -6,6 +6,7 @@ import { Colors } from '../constants/theme';
 import { pickBookFile } from '../services/bookText';
 import { useLibrary } from '../store/useLibrary';
 import { shortcut } from '../utils/webShortcuts';
+import { afterModalsClose } from '../utils/modalClose';
 import { HAS_WEB_TAB } from '../utils/webTab';
 import { GlassButton } from './GlassHeader';
 import Popover, { usePopover } from './Popover';
@@ -21,7 +22,7 @@ export default function AddMenu({ glass = false }: { glass?: boolean }) {
 
   const go = (name: string, params?: object) => {
     close();
-    navigation.navigate(name, params);
+    afterModalsClose(() => navigation.navigate(name, params));
   };
   const importBook = () => {
     close();

@@ -10,7 +10,7 @@ describe('Dropdown close', () => {
 
   it('hides the menu without clearing where it sits', () => {
     expect(src).toContain('const close = () => setShown(false);');
-    expect(src).toContain('<Modal visible={shown}');
+    expect(src).toContain('<AppModal visible={shown}');
     expect(src).not.toContain('setAnchor(null)');
   });
 });

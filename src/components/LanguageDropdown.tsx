@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import React, { useState } from 'react';
-import { FlatList, Modal, Platform, Pressable, StatusBar, StyleSheet, TouchableOpacity, View, useWindowDimensions } from 'react-native';
+import { FlatList, Platform, Pressable, StatusBar, StyleSheet, TouchableOpacity, View, useWindowDimensions } from 'react-native';
+import AppModal from './AppModal';
 import { searchLanguages } from '../constants/languages';
 import { Colors } from '../constants/theme';
 import { useKeyboardTop } from '../hooks/useKeyboardTop';
@@ -54,7 +55,7 @@ export default function LanguageDropdown({ anchor, width, align, value, multiple
   const firstOfRest = searching || !top.length ? undefined : rest[0]?.name;
 
   return (
-    <Modal visible transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
+    <AppModal visible transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
       <View style={StyleSheet.absoluteFill} onLayout={(e) => setHeight(e.nativeEvent.layout.height)}>
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close" />
         <View style={[styles.menu, place]}>
@@ -97,7 +98,7 @@ export default function LanguageDropdown({ anchor, width, align, value, multiple
           )}
         </View>
       </View>
-    </Modal>
+    </AppModal>
   );
 }
 

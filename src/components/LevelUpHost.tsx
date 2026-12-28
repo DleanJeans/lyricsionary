@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { AccessibilityInfo, Modal, PanResponder, Platform, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { AccessibilityInfo, PanResponder, Platform, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
+import AppModal from './AppModal';
 import Animated, { FadeIn, FadeOutUp, useReducedMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getFlagForLanguage } from '../constants/languages';
@@ -171,7 +172,7 @@ function LevelStairs({ up, reduced, onClose }: { up: LevelUp; reduced: boolean; 
   useEffect(() => () => clearTimeout(settling.current), []);
   const text = levelUpText(up);
   return (
-    <Modal visible transparent statusBarTranslucent navigationBarTranslucent animationType="fade" onRequestClose={onClose}>
+    <AppModal visible transparent statusBarTranslucent navigationBarTranslucent animationType="fade" onRequestClose={onClose}>
       <SwipeBack onBack={onClose}>
         <Pressable style={styles.stairs} onPress={onClose} onLayout={(e) => {
           const { width, height } = e.nativeEvent.layout;
@@ -181,7 +182,7 @@ function LevelStairs({ up, reduced, onClose }: { up: LevelUp; reduced: boolean; 
           {size ? <Stairs up={up} still={reduced} width={size.width} height={size.height} top={insets.top} bottom={insets.bottom} /> : null}
         </Pressable>
       </SwipeBack>
-    </Modal>
+    </AppModal>
   );
 }
 

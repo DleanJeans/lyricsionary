@@ -82,6 +82,7 @@ import { QuizAwayContext, QuizResumedContext } from '../hooks/useAnswerTimer';
 import { holdLevelsForReview } from '../utils/earnedPoints';
 import { useAnswerIpa } from '../hooks/useAnswerIpa';
 import QuickBonusBar from './QuickBonusBar';
+import { seenInLines, seenLinesOf, type SeenLine } from '../utils/quickBonus';
 import { dueCountAt } from '../utils/reviewReminder';
 import { cefrOfSkills, type CefrProgress } from '../utils/cefr';
 import { levelNow, nextLevel, offeredLevel, targetProgress, wordsLeftLabel, type LevelTarget } from '../utils/levelReview';
@@ -941,7 +942,7 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
     setTypeNote(null);
     setTypePicker(false);
     endUntil();
-    setEarlier(NO_PAST);
+    setEarlier({ ...NO_PAST, seen: seenSoFar() });
     beginRound();
     setRetries([]);
     setIndex(0);
@@ -1046,7 +1047,7 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
     }
     setDoneIds((prev) => new Set([...prev, ...(session ?? []).map((s) => s.entry.id)]));
     endUntil();
-    setEarlier(NO_PAST);
+    setEarlier({ ...NO_PAST, seen: seenSoFar() });
     beginRound();
     setSession(next);
     setRetries([]);
@@ -1059,6 +1060,8 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
     resumed && !resumed.answer.correct ? [{ ...resumed.item, resumedAnswer: undefined, quiz: reshuffle(resumed.item.quiz) }] : []
   );
   const firstTries = session ?? [];
+  // For another round of this review: every line shown up to the quiz on screen
+  const seenSoFar = () => [...(earlier.seen ?? []), ...seenLinesOf(items.slice(0, index + 1))];
   const items = untilMore ? firstTries : [...firstTries, ...retries];
   const [index, setIndex] = useState(0);
   const [answers, setAnswers] = useState<boolean[]>(() => (resumed ? [resumed.answer.correct] : []));
@@ -1138,6 +1141,12 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
     return holdReviewingWords([item.entry.id, ...(item.lineTyping?.graded.map((g) => g.entry.id) ?? [])]);
   }, [item?.entry.id]);
   const answered = answers.length > index;
+  // A word an earlier quiz's line showed gets no Quick Bonus
+  const seen = useMemo(
+    () => [...(earlier.seen ?? []), ...seenLinesOf(items.slice(0, index))],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [earlier, index]
+  );
   // The reviewed word as the quiz shows it, with this answer's points before they're saved
   const [shown, setShown] = useState<{ entry: WordEntry; quick?: string } | null>(null);
   const shownEntry = shown?.entry ?? null;
@@ -1683,6 +1692,7 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
                 key={`line-${item.entry.id}-${isRetry}`}
                 item={item}
                 practice={isRetry || !!preview}
+                seen={seen}
                 lookUpRef={lookUpRef}
                 quizState={quizState}
                 onTypeTag={setTypeTag}
@@ -1700,6 +1710,7 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
                 onAnswered={onAnswered}
                 isWide={isWide}
                 practice={isRetry || !!preview}
+                seenBefore={seenInLines(item.entry, seen)}
                 lookUpRef={lookUpRef}
                 quizState={quizState}
                 questionState={questionState}
@@ -1837,7 +1848,10 @@ function ReviewQuestion({
   onWrongLanguage,
   inline,
   onPickCheck,
+  seenBefore,
 }: {
+  /** The word was in an earlier quiz's line this review */
+  seenBefore?: boolean;
   onShownEntry?: (entry: WordEntry, quick?: string) => void;
   onPickCheck?: (pick: PickCheck | null) => void;
   onTypeTag: (tag: TypeTag | null) => void;
@@ -2285,6 +2299,7 @@ function ReviewQuestion({
       <WordQuiz
         hideLevelTrack
         quickBonus
+        seenBefore={seenBefore}
         // A speaking quiz's IPA and recordings go under the mic, so the mic stays clear of the skills panel (LYR-201)
         belowSpeak={speak ? (
           <View style={styles.sayBelow}>
@@ -2581,7 +2596,10 @@ function ReviewLineQuestion({
   onAnswered,
   onLookUp,
   onTypeTag,
+  seen,
 }: {
+  /** The lines earlier quizzes of this review showed */
+  seen: SeenLine[];
   onTypeTag: (tag: TypeTag | null) => void;
   item: ReviewItem;
   practice: boolean;
@@ -2593,6 +2611,7 @@ function ReviewLineQuestion({
   const lt = item.lineTyping!;
   const line = item.line ?? '';
   const song = useStore((s) => s.songs.find((x) => x.id === lt.songId));
+  const seenIds = useMemo(() => lt.graded.filter((g) => seenInLines(g.entry, seen)).map((g) => g.entry.id), [lt, seen]);
   // Heard lines that can't be played are typed from the translation instead
   const [mode, setMode] = useState(lt.mode);
   const playback = useLinePlayback(mode === 'listen' ? song : undefined, line);
@@ -2639,6 +2658,7 @@ function ReviewLineQuestion({
         onCantPlay={cantPlay}
         missedNote="Again at the end"
         quickBonus
+        seenIds={seenIds}
         onAnswered={(verdicts) => {
           setDone(true);
           setMissed(verdicts.filter((v) => !v.correct).map((v) => v.id));

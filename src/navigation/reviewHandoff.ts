@@ -50,7 +50,7 @@ export async function takeOverSyncedReview(change: SyncedReviewChange, { setup, 
     return;
   }
   if (!items.length) return;
-  const review: ResumedReview = { items, past: { results: saved.results, partials: saved.partials, languages: saved.languages }, skills: saved.skills, until: saved.until };
+  const review: ResumedReview = { items, past: { results: saved.results, partials: saved.partials, languages: saved.languages, seen: saved.seen }, skills: saved.skills, until: saved.until };
   if (!isReady()) {
     beforeReady(review);
     return;

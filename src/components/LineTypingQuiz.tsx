@@ -48,6 +48,8 @@ interface LineTypingQuizProps {
   restoreKey?: string;
   /** Review: count down the time a quick answer has to skip ahead (LYR-406) */
   quickBonus?: boolean;
+  /** Saved words that were in an earlier quiz's line this review: no Quick Bonus for them */
+  seenIds?: string[];
 }
 
 /**
@@ -63,6 +65,7 @@ export default function LineTypingQuiz({
   setup,
   practice = false,
   quickBonus = false,
+  seenIds,
   canPlay,
   playing = false,
   onPlay,
@@ -104,11 +107,12 @@ export default function LineTypingQuiz({
     const now = Date.now();
     return bonusLabel(
       setup.graded.flatMap((g) => {
+        if (seenIds?.includes(g.entry.id)) return [];
         const word = words.find((w) => w.id === g.entry.id) ?? g.entry;
         return lineBonusSkips(word, LINE_TYPE_IDS[mode], now, definitionInLine(word.contexts, line));
       })
     );
-  }, [quickBonus, practice, result, words, setup, mode, line]);
+  }, [quickBonus, practice, result, words, setup, mode, line, seenIds]);
   const changeTyped = (text: string) => {
     markTouched();
     // Writing stops the clock, deleting doesn't (LYR-406)
@@ -148,11 +152,11 @@ export default function LineTypingQuiz({
         Object.fromEntries(
           checked.verdicts.map((v) => {
             const word = current.find((w) => w.id === v.id);
-            return [v.id, word ? lineQuickNote(word, LINE_TYPE_IDS[mode], v.correct, now, seconds, definitionInLine(word.contexts, line)) : undefined];
+            return [v.id, word && !seenIds?.includes(v.id) ? lineQuickNote(word, LINE_TYPE_IDS[mode], v.correct, now, seconds, definitionInLine(word.contexts, line)) : undefined];
           })
         )
       );
-      void recordLineAnswer(LINE_TYPE_IDS[mode], checked.verdicts, line, seconds === undefined ? {} : { seconds });
+      void recordLineAnswer(LINE_TYPE_IDS[mode], checked.verdicts.map((v) => (seenIds?.includes(v.id) ? { ...v, noQuickBonus: true } : v)), line, seconds === undefined ? {} : { seconds });
     }
   };
 

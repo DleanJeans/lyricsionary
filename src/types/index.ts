@@ -300,6 +300,8 @@ export interface AnswerDetails {
   seconds?: number;
   /** A spoken answer on its first try, for the First try bonus (LYR-603) */
   firstTry?: boolean;
+  /** The word was in an earlier quiz's line this review, so being quick adds nothing */
+  noQuickBonus?: boolean;
 }
 
 export interface WordEntry {

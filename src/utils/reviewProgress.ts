@@ -5,6 +5,7 @@ import { SKILLS, type Skill } from './skills';
 import type { SayItState } from './sayLine';
 import { savedTarget, type LevelTarget } from './levelReview';
 import type { WordEntry } from '../types';
+import { seenLinesOf, type SeenLine } from './quickBonus';
 
 const KEY = '@lyricsionary_review_progress';
 /** A review left this long ago starts over as a normal launch review */
@@ -20,6 +21,8 @@ export interface ReviewPast {
   partials: Record<number, PartlyRight>;
   /** The language of each answered word, by position in results, so a mixed review's language pills keep their counts and order */
   languages?: string[];
+  /** The lines the answered quizzes showed, whose words get no Quick Bonus */
+  seen?: SeenLine[];
 }
 
 export const NO_PAST: ReviewPast = { results: [], partials: {} };
@@ -83,7 +86,7 @@ export function quizFromSaved(saved: SavedQuiz, entry: WordEntry | undefined): R
  * answered and its result is showing: it stays first, with its answer, so a reload shows that result.
  */
 export function reviewSnapshot(
-  firstTries: { entry: Pick<ReviewItem['entry'], 'id' | 'language'>; typeId?: ReviewItem['typeId'] }[],
+  firstTries: { entry: Pick<ReviewItem['entry'], 'id' | 'language'>; typeId?: ReviewItem['typeId']; line?: string }[],
   answers: boolean[],
   partials: Record<number, PartlyRight>,
   asked: number,
@@ -98,9 +101,10 @@ export function reviewSnapshot(
   for (const [k, v] of Object.entries(partials)) if (Number(k) < done) all[Number(k) + past.results.length] = v;
   const languages = [...pastLanguages(past), ...firstTries.slice(0, done).map((i) => i.entry.language ?? '')];
   const left = firstTries.slice(done);
+  const seen = [...(past.seen ?? []), ...seenLinesOf(firstTries.slice(0, done))];
   const quiz = savedQuizOf(left[0] as Partial<ReviewItem>);
   const current = quiz && shownAnswer ? { ...quiz, answer: JSON.parse(JSON.stringify(shownAnswer)) } : quiz;
-  return { ids: left.map((i) => i.entry.id), types: left.map((i) => i.typeId), results, partials: all, languages, ...(skills ? { skills: [...skills] } : {}), ...(until ? { until } : {}), ...(current ? { current } : {}) };
+  return { ids: left.map((i) => i.entry.id), types: left.map((i) => i.typeId), results, partials: all, languages, ...(seen.length ? { seen } : {}), ...(skills ? { skills: [...skills] } : {}), ...(until ? { until } : {}), ...(current ? { current } : {}) };
 }
 
 /** The language of each earlier answer, '' where it isn't known (saved before languages were kept) */
@@ -210,11 +214,12 @@ export async function loadReviewState(now = Date.now()): Promise<SavedReview | n
       for (const [k, v] of Object.entries(saved.partials)) if (isPartlyRight(v) && Number(k) >= 0 && Number(k) < results.length) partials[Number(k)] = v;
     }
     const languages = Array.isArray(saved.languages) && saved.languages.length === results.length && saved.languages.every((l: unknown) => typeof l === 'string') ? (saved.languages as string[]) : undefined;
+    const seen: SeenLine[] = Array.isArray(saved.seen) ? saved.seen.filter((s: any) => typeof s?.line === 'string' && typeof s.language === 'string') : [];
     const skills: Skill[] = Array.isArray(saved.skills) ? saved.skills.filter((s: unknown): s is Skill => SKILLS.includes(s as Skill)) : [];
     const until = savedTarget(saved.until);
     const quiz = saved.current && typeof saved.current === 'object' && typeof saved.current.entryId === 'string' && saved.current.quiz ? (saved.current as SavedQuiz) : undefined;
     const current = quiz && quiz.answer !== undefined && !isSavedAnswer(quiz.answer) ? (({ answer, ...rest }) => rest)(quiz) : quiz;
-    return { ids: kept.map((k) => k.id), types: kept.map((k) => k.type), results, partials, ...(languages ? { languages } : {}), ...(skills.length ? { skills } : {}), ...(until ? { until } : {}), ...(current ? { current } : {}) };
+    return { ids: kept.map((k) => k.id), types: kept.map((k) => k.type), results, partials, ...(languages ? { languages } : {}), ...(seen.length ? { seen } : {}), ...(skills.length ? { skills } : {}), ...(until ? { until } : {}), ...(current ? { current } : {}) };
   } catch {
     return null;
   }

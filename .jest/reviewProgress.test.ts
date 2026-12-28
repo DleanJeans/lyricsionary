@@ -140,7 +140,7 @@ describe('LYR-72: a restart keeps the review’s count', () => {
 
 describe('LYR-72: a finished or new round does not come back after a restart', () => {
   it('a new round (more words, back to setup, a count, a quiz type) counts from its own first word', () => {
-    expect(src().match(/setEarlier\(NO_PAST\)/g)?.length).toBe(4);
+    expect(src().match(/setEarlier\((\{ \.\.\.)?NO_PAST\b/g)?.length).toBe(4);
   });
   it('going back to setup forgets the review, so a restart shows the setup', () => {
     expect(src()).toMatch(/const chooseAgain = \(\) => \{\n\s*\/\/[^\n]*\n\s*if \(inline && !preview\) clearReviewProgress\(\);/);

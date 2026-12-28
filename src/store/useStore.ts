@@ -302,7 +302,7 @@ interface AppState {
   /** A saved word said right from Word Details (LYR-375): its next Speaking quiz type, unless Speaking rests or is full */
   recordWordSaid: (id: string) => Promise<void>;
   /** Each saved word's result in a whole-line typing quiz (line-listen, line-translate), saved with one write */
-  recordLineAnswer: (lineTypeId: string, results: { id: string; correct: boolean }[], line?: string, details?: AnswerDetails) => Promise<void>;
+  recordLineAnswer: (lineTypeId: string, results: { id: string; correct: boolean; noQuickBonus?: boolean }[], line?: string, details?: AnswerDetails) => Promise<void>;
   /** Gives the words a little Meaning (a right Fill in the blank on `by`, another word in their line), noted in their history; returns them as they were, for Don't count */
   boostLineMeaning: (ids: string[], by?: string, line?: string) => Promise<WordEntry[]>;
   /** The whole line said after a review answer (LYR-374): extra Speaking for its saved words */
@@ -836,7 +836,7 @@ export const useStore = create<AppState>((set, get) => ({
     if (!before) return undefined;
     const now = Date.now();
     perfMark('answer saved');
-    const after = answerChanges(before, kind, correct, now, points, hinted, quizType, definition, hintPoints, details?.seconds, details?.firstTry);
+    const after = answerChanges(before, kind, correct, now, points, hinted, quizType, definition, hintPoints, details?.noQuickBonus ? undefined : details?.seconds, details?.firstTry);
     const answered = withWordEvent(before, answerEvent({ at: now, kind, correct, type: quizType, hinted, ...details, meaningKey: askedMeaningKey(before, quizType, definition) }));
     pointsEarned({ before: [before] });
     await get().updateWordEntry(id, { ...after, ...answered });
@@ -886,12 +886,13 @@ export const useStore = create<AppState>((set, get) => ({
   recordLineAnswer: async (lineTypeId, results, line, details) => {
     const now = Date.now();
     const byId = new Map(results.map((r) => [r.id, r.correct]));
+    const noQuick = new Set(results.filter((r) => r.noQuickBonus).map((r) => r.id));
     const words = get().words.map((w) => {
       const correct = byId.get(w.id);
       if (correct === undefined) return w;
       const definition = line ? definitionInLine(w.contexts, line) : undefined;
       const answered = withWordEvent(w, answerEvent({ at: now, kind: 'lyric', correct, type: lineTypeId, ...details, meaningKey: askedMeaningKey(w, lineTypeId, definition) }));
-      return withScoreLevel({ ...w, ...lineAnswerChanges(w, lineTypeId, correct, now, definition, details?.seconds), ...answered });
+      return withScoreLevel({ ...w, ...lineAnswerChanges(w, lineTypeId, correct, now, definition, noQuick.has(w.id) ? undefined : details?.seconds), ...answered });
     });
     const before = new Map(get().words.map((w) => [w.id, w]));
     pointsEarned({ before: get().words.filter((w) => byId.has(w.id)), after: words.filter((w) => byId.has(w.id)) });

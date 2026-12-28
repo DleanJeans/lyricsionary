@@ -1,5 +1,21 @@
+import { isSameLanguage } from '../constants/languages';
 import type { AnswerClock } from './answerTimer';
+import { findWordInLine } from './reviewQuiz';
 import { afterLineAnswer, afterTypeAnswer, easyChanges, SKILL_NAMES, type Skill, type SkillWord, type Skip } from './skills';
+
+/** A line an earlier quiz of the review showed, in that quiz's word's language */
+export interface SeenLine {
+  line: string;
+  language: string;
+}
+
+export const seenLinesOf = (items: { line?: string; entry: { language?: string } }[]): SeenLine[] =>
+  items.flatMap((i) => (i.line ? [{ line: i.line, language: i.entry.language ?? '' }] : []));
+
+/** Whether the word, or a form merged into it, was in one of those lines: it was just read, so no Quick Bonus */
+export function seenInLines(word: { word: string; forms?: string[]; language: string }, seen: SeenLine[]): boolean {
+  return seen.some((s) => isSameLanguage(s.language, word.language) && [word.word, ...(word.forms ?? [])].some((form) => !!findWordInLine(s.line, form)));
+}
 
 /** What a quick right answer would skip ahead on `word` (LYR-406), before it's answered */
 export function bonusSkips(word: SkillWord, typeId: string, now: number, definition?: string): Skip[] {

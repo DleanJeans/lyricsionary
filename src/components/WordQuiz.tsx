@@ -147,6 +147,8 @@ interface WordQuizProps {
   onPickCheck?: (pick: PickCheck | null) => void;
   /** Review: count down the time a quick answer has to skip ahead (LYR-406). A pick's goes to onPickCheck. A Speaking quiz says what its first try is worth instead (LYR-603) */
   quickBonus?: boolean;
+  /** The word was in an earlier quiz's line this review: no Quick Bonus (a Speaking quiz's First try bonus stays) */
+  seenBefore?: boolean;
   /** Drawn at the bottom of an unanswered quiz, right above "I don't remember", e.g. Review's hint section */
   aboveGiveUp?: ReactNode;
   /** Drawn right under a spoken quiz's mic or Dictation box, e.g. Say the word's IPA and recordings (LYR-201) */
@@ -243,7 +245,7 @@ const afterPaint = () => new Promise<void>((resolve) => requestAnimationFrame(()
 export const QUIZ_GAP = 8;
 
 /** A few options to pick from in the Learn word card. Remount it (key) for another word or line. */
-export default function WordQuiz({ entry, kind, prompt, boostLine, meaning, onReportLanguage, build, hidden = false, alreadyAnswered = false, onAnswered, isWide, practice = false, force = false, noHint = false, switchedHint = false, noAudio = false, hints = 0, hintPoints = 0, renderGiveUp, onPendingChange, showDue = false, onAnsweredChange, typed: typedProp = false, fixedType = false, wordOnly = false, spoken = false, onSpeechMode, ipaShown = false, audio: showAudio = true, onLookUpWord, guardOpen, renderAnswered, missedNote, listenQuiz = false, restoreRef, restoreKey, onRestoreChange, onPickCheck, aboveGiveUp, belowSpeak, hideAnswerIpa = false, answerIpa, hideLevelTrack = false, onShownEntry, keepOptions = false, hideFacts = false, awaitsAudio = false, quickBonus = false }: WordQuizProps) {
+export default function WordQuiz({ entry, kind, prompt, boostLine, meaning, onReportLanguage, build, hidden = false, alreadyAnswered = false, onAnswered, isWide, practice = false, force = false, noHint = false, switchedHint = false, noAudio = false, hints = 0, hintPoints = 0, renderGiveUp, onPendingChange, showDue = false, onAnsweredChange, typed: typedProp = false, fixedType = false, wordOnly = false, spoken = false, onSpeechMode, ipaShown = false, audio: showAudio = true, onLookUpWord, guardOpen, renderAnswered, missedNote, listenQuiz = false, restoreRef, restoreKey, onRestoreChange, onPickCheck, aboveGiveUp, belowSpeak, hideAnswerIpa = false, answerIpa, hideLevelTrack = false, onShownEntry, keepOptions = false, hideFacts = false, awaitsAudio = false, quickBonus = false, seenBefore = false }: WordQuizProps) {
   useCountAhead(entry.language, !practice);
   usePerfRender('WordQuiz');
   const saved = restoreRef?.current && restoreRef.current.key === restoreKey ? restoreRef.current.state : null;
@@ -272,7 +274,7 @@ export default function WordQuiz({ entry, kind, prompt, boostLine, meaning, onRe
   const [missedTry, setMissedTry] = useState<boolean>(saved?.missedTry ?? false);
   const answerDetails = (): AnswerDetails => {
     const seconds = timer.seconds();
-    return (details.current = { ...(hints > 0 ? { hints } : {}), ...(seconds !== undefined ? { seconds } : {}), ...(spoken && !missedTry ? { firstTry: true } : {}) });
+    return (details.current = { ...(hints > 0 ? { hints } : {}), ...(seconds !== undefined ? { seconds } : {}), ...(spoken && !missedTry ? { firstTry: true } : {}), ...(seenBefore ? { noQuickBonus: true } : {}) });
   };
   const [chosen, setChosen] = useState<number | null>(saved ? saved.chosen : null);
   // The option selected, answered with only on Check
@@ -351,7 +353,7 @@ export default function WordQuiz({ entry, kind, prompt, boostLine, meaning, onRe
   const picking = pending && !typed;
   // The type this quiz is asked as, which also says how long a quick answer has
   const quizType = quizTypeId({ kind, spoken, ipa: ipaShown, listen: listenQuiz, typed, wordOnly, switched: switchedHint, blind: noHint || (noAudio && kind === 'meaning') });
-  const bonusOn = quickBonus && pending && !practice && !switchedHint && hints === 0;
+  const bonusOn = quickBonus && pending && !practice && !switchedHint && hints === 0 && (!seenBefore || hasFirstTryBonus(quizType));
   const bonus = useMemo<QuickBonus | undefined>(() => {
     if (!bonusOn) return undefined;
     const label = bonusLabel(bonusSkips(stored, quizType, Date.now(), askedMeaning), hasFirstTryBonus(quizType) ? 'First try bonus' : undefined);
@@ -457,7 +459,8 @@ export default function WordQuiz({ entry, kind, prompt, boostLine, meaning, onRe
   const predict = (right: boolean, slipped = false) => {
     const now = Date.now();
     const type = switchedHint && right ? undefined : quizType;
-    const { seconds, firstTry } = details.current ?? {};
+    const { firstTry, noQuickBonus } = details.current ?? {};
+    const seconds = noQuickBonus ? undefined : details.current?.seconds;
     const after = { ...stored, ...answerChanges(stored, kind, right, now, slipped ? accentPoints(hintedPoints(points)) : hintedPoints(points), hinted || slipped, type, askedMeaning, right && hinted && !slipped ? hintPoints : 0, seconds, firstTry) };
     setPredicted(after);
     // Saved only as the quiz is left, but a new level shows with the answer (LYR-580)

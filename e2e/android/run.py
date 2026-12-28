@@ -259,6 +259,76 @@ def test_drag():
     device.back()
 
 
+def sidebar_open():
+    """The sidebar's tabs are drawn beside the screen while it's closed, so only one inside the screen counts."""
+    width, _ = device.size()
+    return any(n.x1 > 0 and n.x2 <= width and n.width > 0 for n in find(r'Progress'))
+
+
+def test_edge():
+    """LYR-609: a slanted swipe by the right edge opens the sidebar over a book's words; drags, scrolls and Back stay theirs."""
+    device.launch('lyricsionary://books')
+    open_book()
+    width, height = device.size()
+    dp = int(re.findall(r'\d+', shell('wm density'))[-1]) / 160
+    middle = height // 2
+
+    def closed(where):
+        time.sleep(2)
+        assert not sidebar_open(), f'the sidebar opened after {where}'
+
+    # A thumb's arc, slow and quick, up and down. It starts inside Android's own Back strip
+    for name, ms, down in (('slow', 500, 90), ('quick', 90, 110), ('quick-up', 90, -110), ('short', 120, 30)):
+        far = 60 if name == 'short' else 210
+        device.swipe(int(width - 48 * dp), middle, int(width - (48 + far) * dp), int(middle + down * dp), ms)
+        time.sleep(2)
+        device.screenshot(f'60-edge-{name}')
+        assert sidebar_open(), f'a {name} swipe by the edge did not open the sidebar'
+        note(f'edge swipe, {name}: the sidebar opened')
+        device.swipe(int(width - 230 * dp), middle, int(width - 20 * dp), int(middle + 40 * dp), 200)
+        closed('a swipe right to close it')
+    device.tap(r'Open sidebar')
+    time.sleep(2)
+    device.screenshot('61-edge-button')
+    assert sidebar_open(), 'the button did not open the sidebar'
+    device.back()
+    closed('Back closed it')
+    # A steep scroll that starts by the edge and drifts left
+    before = device.words_on_screen()[:40]
+    device.swipe(int(width - 48 * dp), height * 7 // 10, int(width - 110 * dp), height * 4 // 10, 250)
+    closed('a scroll by the edge')
+    device.screenshot('62-edge-scrolled')
+    assert device.words_on_screen()[:40] != before, 'the scroll by the edge did not move the book'
+    device.swipe(width // 2, height * 3 // 10, width // 2, height * 8 // 10, 250)
+    time.sleep(3)
+    # To the right by the edge the words still have the finger
+    device.swipe(int(width - 64 * dp), middle, int(width - 34 * dp), middle, 500)
+    closed('a drag right by the edge')
+    device.screenshot('63-edge-drag-right')
+    alive('a drag right by the edge')
+    device.back()
+    time.sleep(2)
+    device.launch('lyricsionary://books')
+    open_book()
+    # Away from the edge a drag to the left is the words' too
+    start, end = locate('schnell'), locate('Hund')
+    note(f'dragging left from {start[0] / dp:.0f} to {end[0] / dp:.0f} of {width / dp:.0f} dp')
+    device.swipe(*start, *end, 900)
+    time.sleep(6)
+    device.screenshot('64-edge-drag-left-in-the-middle')
+    if width - start[0] > 72 * dp:
+        assert not sidebar_open(), 'a drag in the middle opened the sidebar'
+        wait(r'(?i).*hund rennt heute schnell.*', 60)
+    device.back()
+    time.sleep(2)
+    # Android's own Back, from the very edge: never both
+    device.swipe(width - 2, middle, width // 2, middle, 200)
+    time.sleep(3)
+    device.screenshot('65-edge-android-back')
+    assert not sidebar_open(), 'Android\'s Back swipe opened the sidebar too'
+    alive('swipes by the edge')
+
+
 def guess_shots(where, name, answer):
     """Shoots the saved word's card guessing, with the keyboard up, then, with motion on, the answer's result."""
     spots = {}
@@ -1357,13 +1427,13 @@ def main():
     device.adb('logcat', '-G', '16M', check=False)
     device.adb('logcat', '-c', check=False)
     only = os.environ.get('E2E_TESTS', '').split()
-    tests = [('screens', test_screens), ('tabs', test_tabs), ('slides', test_slides), ('library', test_library), ('import', test_import), ('read header', test_read_header), ('phrase', test_phrase), ('frame', test_frame), ('drag', test_drag), ('bars', test_bars), ('panel', test_panel), ('reimport', test_reimport), ('load', test_load), ('base', test_base), ('suggest', test_suggest), ('shake', test_shake), ('synonyms', test_synonyms), ('streaks', test_streaks), ('linemenu', test_linemenu), ('press', test_press), ('level', test_level), ('step', test_step), ('beginner', test_beginner), ('profiles', test_profiles)]
+    tests = [('screens', test_screens), ('tabs', test_tabs), ('slides', test_slides), ('library', test_library), ('import', test_import), ('read header', test_read_header), ('phrase', test_phrase), ('frame', test_frame), ('drag', test_drag), ('edge', test_edge), ('bars', test_bars), ('panel', test_panel), ('reimport', test_reimport), ('load', test_load), ('base', test_base), ('suggest', test_suggest), ('shake', test_shake), ('synonyms', test_synonyms), ('streaks', test_streaks), ('linemenu', test_linemenu), ('press', test_press), ('level', test_level), ('step', test_step), ('beginner', test_beginner), ('profiles', test_profiles)]
     results, failed = [], False
     seed()
     for name, test in tests:
         if only and name.split()[-1] not in only and name != 'import':
             continue
-        if name in ('tabs', 'slides', 'library', 'bars', 'load', 'base', 'suggest', 'shake', 'synonyms', 'streaks', 'linemenu', 'press', 'level', 'step', 'beginner', 'profiles') and name not in only:
+        if name in ('tabs', 'slides', 'library', 'edge', 'bars', 'load', 'base', 'suggest', 'shake', 'synonyms', 'streaks', 'linemenu', 'press', 'level', 'step', 'beginner', 'profiles') and name not in only:
             continue
         notes.clear()
         started = time.time()

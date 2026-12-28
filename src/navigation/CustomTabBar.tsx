@@ -5,6 +5,7 @@ import { usePersistedState } from '../hooks/usePersistedState';
 import { LIBRARY_FILTER_KEY } from '../store/useLibrary';
 import { Ionicons } from '@expo/vector-icons';
 import { BottomTabBarProps } from '@react-navigation/bottom-tabs';
+import { DrawerActions } from '@react-navigation/native';
 import React, { useEffect, useRef, useState } from 'react';
 import { Animated, Easing, Image, Platform, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -12,6 +13,7 @@ import { Text } from '../components/Text';
 import VersionInfo from '../components/VersionInfo';
 import ProgressPanel from '../components/ProgressPanel';
 import SidebarAccountRow from '../components/SidebarAccountRow';
+import SidebarAvatar from '../components/SidebarAvatar';
 import SidebarSpotify from '../components/SidebarSpotify';
 import { openSettings } from './navigationRef';
 import { Glass } from './floatingTabBar';
@@ -336,14 +338,32 @@ export default function CustomTabBar({ state, navigation }: BottomTabBarProps) {
         );
       });
 
+  // The sidebar's button, on the side it opens from (LYR-609): swiping for it is easy to miss. Not a tab, so it never lights up
+  const sidebarButton = (
+    <Pressable
+      key="sidebar"
+      style={({ pressed }) => [styles.bottomItem, floating && styles.floatingItem, pressed && styles.itemPressed]}
+      onPress={() => navigation.dispatch(DrawerActions.openDrawer())}
+      accessibilityRole="button"
+      accessibilityLabel="Open sidebar"
+    >
+      <SidebarAvatar size={22} />
+      <Text style={[styles.bottomLabel, glass && styles.glassLabel]}>You</Text>
+    </Pressable>
+  );
+
   if (floating) {
     const place = [styles.floatingBar, { bottom: floatingBarBottom(insets.bottom) }];
     return Glass ? (
       <Glass style={place} colorScheme="dark" glassEffectStyle="regular">
         {tabButtons}
+        {sidebarButton}
       </Glass>
     ) : (
-      <View style={[place, styles.floatingSolid]}>{tabButtons}</View>
+      <View style={[place, styles.floatingSolid]}>
+        {tabButtons}
+        {sidebarButton}
+      </View>
     );
   }
 
@@ -358,6 +378,7 @@ export default function CustomTabBar({ state, navigation }: BottomTabBarProps) {
       ]}
     >
       {tabButtons}
+      {sidebarButton}
     </View>
   );
 }

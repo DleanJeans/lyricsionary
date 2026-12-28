@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { View, Pressable, TouchableOpacity, StyleSheet, Platform, StyleProp, TextStyle, type LayoutChangeEvent } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+import { sidebarFirst } from '../navigation/sidebarGesture';
 import { Ionicons } from '@expo/vector-icons';
 import { Text } from './Text';
 import type { HighlightPart } from '../types';
@@ -140,7 +141,7 @@ export default function SelectableTranslation({ translation, onSelect, value, va
     });
 
   // Horizontal drags select; vertical ones fall through to the scroll view.
-  const pan = Gesture.Pan()
+  const pan = sidebarFirst(Gesture.Pan())
     .runOnJS(true)
     .activeOffsetX([-8, 8])
     .failOffsetY([-12, 12])

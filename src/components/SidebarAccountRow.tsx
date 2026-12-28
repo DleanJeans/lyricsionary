@@ -6,7 +6,7 @@ import { Colors } from '../constants/theme';
 import { useSyncStatus } from '../services/sync/cloudSync';
 import { useProfileRows } from '../hooks/useProfileRows';
 import { timeAgo } from './AccountCard';
-import ProfileAvatar from './ProfileAvatar';
+import SidebarAvatar from './SidebarAvatar';
 import ProfileMenu from './ProfileMenu';
 import { Text } from './Text';
 import type { SettingsTab } from '../utils/panelTabs';
@@ -61,7 +61,7 @@ export default function SidebarAccountRow({ onOpenSettings, compact = false, lis
         accessibilityState={shown && !compact ? { expanded: listOpen } : undefined}
         accessibilityLabel={shown ? `Profile ${name}, ${status}. ${compact ? 'Open Settings' : 'Profiles'}` : `${user_?.displayName ?? (user_ ? 'Signed in' : 'Not signed in')}, ${status}. Open Settings`}
       >
-        <ProfileAvatar profile={shown?.open.profile} photoURL={user_?.photoURL} size={AVATAR} />
+        <SidebarAvatar size={AVATAR} />
         {/* Collapsed (LYR-248): the sync status is the dot on the avatar */}
         {compact ? (
           <View style={[styles.badge, { backgroundColor: dot }]} />

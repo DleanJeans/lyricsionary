@@ -36,6 +36,7 @@ import WordSheet, { BOOK_SETTINGS_SHEET, SESSION_SHEET } from '../components/Wor
 import { tapKey, useTapAutoSave } from '../hooks/useTapAutoSave';
 import { clearAutoSaved } from '../utils/autoSavedWord';
 import { SCREEN_PADDING } from '../components/ScreenWrapper';
+import { sidebarFirst } from '../navigation/sidebarGesture';
 import { GlassActions, GlassBar, GlassGap, GlassPill, GlassPlace, GlassRows, type GlassAction } from '../components/GlassHeader';
 import { useGlassHeader } from '../hooks/useGlassHeader';
 import WarmUpCard from '../components/WarmUpCard';
@@ -1028,7 +1029,7 @@ export default function ReadScreen() {
       if (end < 0) return null;
       return { sentence: start.sentence, ...sentenceLayout, end };
     };
-    return Gesture.Pan()
+    return sidebarFirst(Gesture.Pan())
       .runOnJS(true)
       .activeOffsetX([-8, 8])
       .failOffsetY([-12, 12])

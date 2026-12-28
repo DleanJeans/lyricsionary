@@ -172,7 +172,7 @@ async function main() {
   const unreached = [];
   let pressed = 0;
   // Each entry's page as it opens is the first job; its buttons join the queue
-  // A phone-wide web page has no way to open the sidebar (the drawer can't be swiped on web), and the cog is in it
+  // The phone's sidebar opens with You in the bar under the other screens (LYR-609), so it needs no entry of its own
   for (const entry of entries) {
     for (const size of Object.keys(SIZES)) if (size === 'wide' || !SIDEBAR_ONLY.includes(entry)) queue.push({ entry, size, path: [] });
   }

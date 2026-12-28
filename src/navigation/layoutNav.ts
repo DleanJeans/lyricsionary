@@ -1,3 +1,5 @@
+import { SIDEBAR_SWIPE_DISTANCE, SIDEBAR_SWIPE_EDGE } from '../utils/sidebarSwipe';
+
 /**
  * The navigator tree is the same on phone and wide layouts: a drawer around the tabs. Only the drawer's
  * options change at the breakpoint, so resizing a browser window across it keeps the open tab and every
@@ -12,7 +14,8 @@ export function drawerScreenOptions(isWide: boolean) {
     drawerPosition: 'right' as const,
     drawerStyle: { width: isWide ? 0 : 280 },
     swipeEnabled: !isWide,
-    swipeEdgeWidth: 60,
+    swipeEdgeWidth: SIDEBAR_SWIPE_EDGE,
+    swipeMinDistance: SIDEBAR_SWIPE_DISTANCE,
     // The overlay is always mounted (even when closed) and accessibility apps
     // read its default "Close drawer" label on every tap; keep it blank.
     overlayAccessibilityLabel: '',

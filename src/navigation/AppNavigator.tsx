@@ -2,7 +2,7 @@ import React, { useContext, useDeferredValue, useEffect, useState } from 'react'
 import { View } from 'react-native';
 import { useIsFocused, useNavigation } from '@react-navigation/native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
-import { createDrawerNavigator, DrawerStatusContext, type DrawerNavigationProp } from '@react-navigation/drawer';
+import { createDrawerNavigator, DrawerStatusContext, getDrawerStatusFromState, type DrawerNavigationProp } from '@react-navigation/drawer';
 import EditorScreen from '../screens/EditorScreen';
 import WebScreen from '../screens/WebScreen';
 import LearnScreen from '../screens/LearnScreen';
@@ -28,6 +28,7 @@ import { StoreHiddenContext } from '../hooks/useStoreWhileShown';
 import { RootTabParamList } from '../types';
 import { useIsWide } from '../hooks/useLayout';
 import { drawerScreenOptions } from './layoutNav';
+import { closedSidebarGesture, openSidebarGesture } from './sidebarGesture';
 import { HAS_WEB_TAB } from '../utils/webTab';
 
 const Tab = createBottomTabNavigator<RootTabParamList>();
@@ -125,7 +126,10 @@ export default function AppNavigator() {
   return (
     <Drawer.Navigator
       drawerContent={(props) => (isWide ? null : <DrawerContent {...props} />)}
-      screenOptions={drawerScreenOptions(isWide)}
+      screenOptions={({ navigation }) => ({
+        ...drawerScreenOptions(isWide),
+        configureGestureHandler: getDrawerStatusFromState(navigation.getState()) === 'open' ? openSidebarGesture : closedSidebarGesture,
+      })}
     >
       <Drawer.Screen name="Tabs" component={TabsScreen} />
     </Drawer.Navigator>

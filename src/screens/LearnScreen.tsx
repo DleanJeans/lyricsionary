@@ -53,6 +53,7 @@ import WordQuiz from '../components/WordQuiz';
 import { getFlagForLanguage, isRomanized, isRtlLanguage, isSameLanguage } from '../constants/languages';
 import { Colors, Radius, ui } from '../constants/theme';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+import { sidebarFirst } from '../navigation/sidebarGesture';
 import { findWordIndex } from '../components/SelectableTranslation';
 import { liveRects, measuredRect, type MeasuredRect } from '../utils/liveRects';
 import { useBackToQuit } from '../hooks/useBackToQuit';
@@ -1595,7 +1596,7 @@ export default function LearnScreen() {
           const end = wordAt(at.x, at.y, at);
           return end < 0 ? null : draggedPhrase(textWords, dragStartRef.current, end);
         };
-        const drag = Gesture.Pan()
+        const drag = sidebarFirst(Gesture.Pan())
           .runOnJS(true)
           .activeOffsetX([-8, 8])
           .failOffsetY([-12, 12])

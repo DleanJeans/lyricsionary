@@ -86,7 +86,7 @@ import { dueCountAt } from '../utils/reviewReminder';
 import { cefrProgress } from '../utils/cefr';
 import { compactLevelGains, reviewLevelGains } from '../utils/reviewLevels';
 import { cancelReviewLabel, retryColumns, segmentTone, showsCancelReview } from '../utils/reviewBar';
-import { CefrFlagRing, CefrMiniBar, CefrPill, toNextLabel } from './CefrLevel';
+import { CefrFlagRing, CefrMiniBar, CefrPill, pointsToNextLabel, toNextLabel } from './CefrLevel';
 import { answeredDueCounts, countsToday, goalRound, goalsMetBy, languageGoals, type GoalRound, type LanguageGoal } from '../utils/reviewGoal';
 import { HIDDEN_STREAKS_KEY, isHiddenStreaks, isStreakGoals, STREAK_GOALS_KEY } from '../utils/languageStreaks';
 import { levelMoves, sourceGains } from '../utils/reviewGains';
@@ -685,6 +685,7 @@ export default function ReviewSession(props: ReviewSessionProps) {
                     <View style={styles.languageInfo}>
                       <Text style={styles.languageNameText} numberOfLines={1}>{name}</Text>
                       <Text style={[styles.sizeHint, { fontSize: 11 }]} numberOfLines={1}>{`${levels[lang].mastered.toLocaleString('en-US')} known · ${toNextLabel(levels[lang])}`}</Text>
+                      {levels[lang].pointsLeft ? <Text style={[styles.sizeHint, { fontSize: 11 }]}>{pointsToNextLabel(levels[lang])}</Text> : null}
                       {!hiddenStreaks.includes(languageKey(lang)) && <GoalLine goal={goals?.[lang]} />}
                     </View>
                     {/* "5 / 51 due": how many of the language's due words this review asks */}

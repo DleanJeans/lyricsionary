@@ -1,7 +1,7 @@
 import { languageKey } from '../constants/languages';
 import type { WordEntry } from '../types';
 import { knownListCount, type KnownLists } from './knownList';
-import { countsSkill, isSpeakingOn, SKILLS, skillPoints, type Skill } from './skills';
+import { countsSkill, isSpeakingOn, meaningKeys, SKILLS, skillPoints, type Skill } from './skills';
 
 export const CEFR_LEVELS = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'] as const;
 export type CefrLevel = (typeof CEFR_LEVELS)[number];
@@ -171,9 +171,38 @@ export interface CefrProgress {
   scale: CefrScale;
   /** The step reached within the level, and the next one */
   step: CefrStep;
+  /** Meanings a saved word has past its first, on average: each is 100 Meaning points more */
+  extraMeanings: number;
+  /** Roughly the quiz points the next step takes (LYR-590), to the nearest 50; null at C2 */
+  pointsLeft: number | null;
 }
 
-function levelFor(language: string, skill: Skill | 'average', parts: Record<CefrPart, number>): CefrProgress {
+/** Points that make a whole word in one skill, or one meaning of it */
+const FULL_POINTS = 100;
+const POINTS_ROUND = 50;
+
+/**
+ * Roughly the points from here to the next step. A word takes 100 in each skill the level counts, so 400 for the
+ * average of four, and 100 for each meaning past its first. Counted from the unrounded words, so it goes down with
+ * every word that gets to 50 or 100 points in a skill.
+ */
+function pointsToStep(known: number, step: CefrStep, skills: number, extraMeanings: number): number | null {
+  if (!step.goalLabel) return null;
+  // Words are rounded, so the step comes half a word before its goal
+  const words = step.goal - 0.5 - known;
+  return Math.max(1, Math.round((words * FULL_POINTS * (skills + extraMeanings)) / POINTS_ROUND)) * POINTS_ROUND;
+}
+
+// Kept for each word, since the store makes a new object of one that changes
+const extraMeaningsKept = new WeakMap<WordEntry, number>();
+function extraMeaningsOf(word: WordEntry): number {
+  let extra = extraMeaningsKept.get(word);
+  if (extra === undefined) extraMeaningsKept.set(word, (extra = Math.max(0, meaningKeys(word).length - 1)));
+  return extra;
+}
+
+/** `skills` is how many the level is the average of */
+function levelFor(language: string, skill: Skill | 'average', parts: Record<CefrPart, number>, extraMeanings: number, skills = 1): CefrProgress {
   const mastered = Math.round(parts.whole + parts.half);
   const scale = cefrScale(language);
   const reached = scale.words.filter((n) => mastered >= n).length;
@@ -182,7 +211,9 @@ function levelFor(language: string, skill: Skill | 'average', parts: Record<Cefr
   const from = reached ? scale.words[reached - 1] : 0;
   const to = next ? scale.words[reached] : from;
   const fraction = next ? (mastered - from) / (to - from) : 1;
-  return { language, skill, mastered, parts, level, next, from, to, fraction, scale, step: cefrStep(scale, mastered) };
+  const step = cefrStep(scale, mastered);
+  const pointsLeft = pointsToStep(parts.whole + parts.half, step, skills, extraMeanings);
+  return { language, skill, mastered, parts, level, next, from, to, fraction, scale, step, extraMeanings, pointsLeft };
 }
 
 /**
@@ -196,23 +227,26 @@ export function cefrProgress(words: WordEntry[], language: string, skill: Skill 
   // A base word and the forms linked to it count once, at the best among them
   const ids = new Set(words.map((w) => w.id));
   const best = new Map<string, number>();
+  let extra = 0;
   for (const w of words) {
     if (languageKey(w.language) !== key) continue;
     const root = w.baseId && ids.has(w.baseId) ? w.baseId : w.id;
     best.set(root, Math.max(best.get(root) ?? 0, skillWeight(w, skill)));
+    if (skill === 'meaning' && root === w.id) extra += extraMeaningsOf(w);
   }
   for (const weight of best.values()) {
     if (weight >= SKILL_WEIGHTS.whole) parts.whole += weight;
     else parts.half += weight;
   }
-  return levelFor(language, skill, parts);
+  return levelFor(language, skill, parts, extra / Math.max(1, best.size));
 }
 
 /** Each skill's level for a language, Speaking only when it's practiced there, and their average */
 export function cefrSkills(words: WordEntry[], language: string, lists?: KnownLists): { skills: CefrProgress[]; average: CefrProgress } {
   const skills = SKILLS.filter((s) => s !== 'speaking' || isSpeakingOn(language)).map((s) => cefrProgress(words, language, s, lists));
   const mean = (part: CefrPart) => skills.reduce((sum, p) => sum + p.parts[part], 0) / Math.max(1, skills.length);
-  return { skills, average: levelFor(language, 'average', { whole: mean('whole'), half: mean('half') }) };
+  const extra = skills.find((p) => p.skill === 'meaning')?.extraMeanings ?? 0;
+  return { skills, average: levelFor(language, 'average', { whole: mean('whole'), half: mean('half') }, extra, skills.length) };
 }
 
 /** Every language with saved words (or a known list), the one with the most mastered words first */
@@ -224,6 +258,9 @@ export function cefrByLanguage(words: WordEntry[], lists?: KnownLists, skipLangu
     // Another skill or the average keeps the Meaning order, so the rows don't jump while it rotates
     .map((m) => (skill === 'meaning' ? m : skill === 'average' ? cefrSkills(words, m.language, lists).average : cefrProgress(words, m.language, skill, lists)));
 }
+
+/** "\u224815,800 points", or nothing at the top level or for a past review, which didn't keep it */
+export const pointsLabel = (p: { pointsLeft?: number | null }): string | null => (p.pointsLeft ? `\u2248${p.pointsLeft.toLocaleString('en-US')} points` : null);
 
 /** A language's row among cefrByLanguage's, matched by name or code; none when it's left out of the level */
 export function cefrFor(levels: CefrProgress[], language: string): CefrProgress | undefined {

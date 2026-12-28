@@ -143,5 +143,5 @@ const styles = StyleSheet.create({
   rowRoomy: { marginTop: 10, paddingTop: 10, borderTopWidth: 1, borderTopColor: Colors.border },
   label: { color: Colors.textSecondary },
   badge: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  next: { marginLeft: 'auto', fontSize: 12, color: Colors.textSecondary },
+  next: { marginLeft: 'auto', flexShrink: 1, fontSize: 12, color: Colors.textSecondary },
 });

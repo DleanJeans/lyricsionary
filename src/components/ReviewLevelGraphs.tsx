@@ -4,6 +4,7 @@ import { Dimensions, StyleSheet, TouchableOpacity, View } from 'react-native';
 import Animated, { FadeIn, useReducedMotion } from 'react-native-reanimated';
 import { getFlagForLanguage, getLanguageNameFromCode } from '../constants/languages';
 import { Colors } from '../constants/theme';
+import { cefrScale, cefrStep, pointsLabel } from '../utils/cefr';
 import { useLevelSeries } from '../hooks/useLevelSeries';
 import { fillsScreen, levelUpsOfReview, loadReachedLevels, reachedLevels, reviewReached, showLevelUps, stepsOfReview, useLevelUps } from '../services/levelUps';
 import { track } from '../utils/celebration';
@@ -264,6 +265,8 @@ function LanguageLevel({ rootRef, style, gain, name, rows, row, up, phase, step,
   const tagOf = (skill: LevelGainRow['skill']) => up?.rows.find((u) => u.skill === skill)?.level ?? (skill === first && !up ? undefined : stepped(skill)?.passed.slice(-1)[0]);
   const dim = useMemo(() => (phase === 'playing' ? track(GRAPH_UP.total, GRAPH_DIM) : null), [phase]);
   const moved = knownGained(row);
+  const { goal, goalLabel } = cefrStep(cefrScale(gain.language), knownIn(row.after));
+  const points = pointsLabel(row.after);
   return (
     <View ref={rootRef} collapsable={false} style={[styles.language, style]}>
       <View style={styles.languageRow}>
@@ -294,6 +297,8 @@ function LanguageLevel({ rootRef, style, gain, name, rows, row, up, phase, step,
           <LevelGraph key={row.skill} {...graph} reached={reached ? { level: reached.level, at: line, lit: phase === 'playing' } : rolls && !reduced && stepped(row.skill) ? { level: now, at: line, lit: true } : undefined} />
         </Animated.View>
       </View>
+      {/* Told once the badge has got there; its room is kept from the start. A past review didn't keep it */}
+      {points ? <Text style={[styles.note, !isNew && styles.unseen]}>{`${(goal - Math.round(knownIn(row.after))).toLocaleString('en-US')} to ${goalLabel} · ${points}`}</Text> : null}
       {/* The chips count points, the line whole and half words, so points alone can leave it level */}
       {graph.gained === 0 && row.points > 0 && <Text style={styles.note}>A word lifts the line at 50 points and again at 100. These points are on their way there.</Text>}
       {up && phase === 'playing' ? <GraphLevelUp up={up} graph={box} line={line} pill={pill} /> : null}

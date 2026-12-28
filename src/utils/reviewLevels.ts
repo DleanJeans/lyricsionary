@@ -41,6 +41,8 @@ export type LevelPoint = Pick<CefrProgress, 'level' | 'fraction'> & {
   parts?: CefrProgress['parts'];
   /** Those added up, as a past review keeps them (LYR-432); older ones don't have it */
   known?: number;
+  /** Points to the next step, right after a review */
+  pointsLeft?: number | null;
 };
 
 /** The words a level bar or graph stands at, unrounded */

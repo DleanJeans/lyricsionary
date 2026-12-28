@@ -8,7 +8,7 @@ import { getFlagForLanguage, getLanguageNameFromCode, languageKey } from '../con
 import { Colors, getMasteryLevelColor, Radius } from '../constants/theme';
 import { usePersistedState } from '../hooks/usePersistedState';
 import { useStore } from '../store/useStore';
-import { CEFR_LEVELS, cefrColor, cefrSkills, PRE_A1, SKILL_WEIGHTS, type CefrPart, type CefrProgress } from '../utils/cefr';
+import { CEFR_LEVELS, cefrColor, cefrSkills, pointsLabel, PRE_A1, SKILL_WEIGHTS, type CefrPart, type CefrProgress } from '../utils/cefr';
 import { isMarkedKnown, isSpeakingOn, SKILL_ICONS, SKILL_NAMES, type Skill } from '../utils/skills';
 import { knownListCount } from '../utils/knownList';
 import { hasVocabTest } from '../utils/vocabTest';
@@ -27,6 +27,11 @@ export const toNextLabel = (p: CefrProgress) => (p.step.goalLabel ? `${n(p.step.
 /** What the level page says is left: "53 more to reach A0.3, 508 to A1" */
 export const reachText = (p: CefrProgress) =>
   !p.step.goalLabel ? 'The top level' : `${n(p.step.goal - p.mastered)} more to reach ${p.step.goalLabel}${p.next && p.step.goalLabel !== p.next ? `, ${n(p.to - p.mastered)} to ${p.next}` : ''}`;
+
+/** "\u224815,800 points to B1.9", beside the words left (LYR-590); nothing at the top level */
+export const pointsToNextLabel = (p: CefrProgress) => (pointsLabel(p) ? `${pointsLabel(p)} to ${p.step.goalLabel}` : null);
+/** What a screen reader hears after the words left */
+const pointsHeard = (p: CefrProgress) => (p.pointsLeft ? `, about ${n(p.pointsLeft)} points` : '');
 
 const MOVE_MS = 350;
 
@@ -77,7 +82,7 @@ export function CefrFlagRing({ progress, size = 36 }: { progress: CefrProgress; 
         size={size}
         thickness={3}
         color={cefrColor(progress.level)}
-        accessibilityLabel={`${languageName(progress.language)} vocabulary ${progress.step.label}, ${toNextLabel(progress)}`}
+        accessibilityLabel={`${languageName(progress.language)} vocabulary ${progress.step.label}, ${toNextLabel(progress)}${pointsHeard(progress)}`}
       >
         <Text style={{ fontSize: size * 0.5 }}>{getFlagForLanguage(progress.language)}</Text>
       </ProgressRing>
@@ -105,7 +110,7 @@ export function CefrCard({ progress, onOpen }: { progress: CefrProgress; onOpen:
       style={styles.card}
       onPress={() => setCompact(!compact)}
       accessibilityRole="button"
-      accessibilityLabel={`Vocabulary level ${progress.step.label}, ${n(progress.mastered)} words known, ${toNextLabel(progress)}. Tap to ${compact ? 'show the ladder' : 'make it smaller'}`}
+      accessibilityLabel={`Vocabulary level ${progress.step.label}, ${n(progress.mastered)} words known, ${toNextLabel(progress)}${pointsHeard(progress)}. Tap to ${compact ? 'show the ladder' : 'make it smaller'}`}
     >
       <View style={styles.cardRow}>
         {compact ? (
@@ -152,6 +157,7 @@ export function CefrCard({ progress, onOpen }: { progress: CefrProgress; onOpen:
           })}
         </View>
       )}
+      {progress.pointsLeft ? <Text style={styles.cardPoints}>{pointsToNextLabel(progress)}</Text> : null}
     </Pressable>
   );
 }
@@ -166,7 +172,7 @@ export function CefrLanguageRows({ all, onPress }: { all: CefrProgress[]; onPres
           style={[styles.langRow, i === all.length - 1 && { borderBottomWidth: 0 }]}
           onPress={() => onPress(p)}
           accessibilityRole="button"
-          accessibilityLabel={`${languageName(p.language)} vocabulary ${p.step.label}, ${n(p.mastered)} words, ${toNextLabel(p)}`}
+          accessibilityLabel={`${languageName(p.language)} vocabulary ${p.step.label}, ${n(p.mastered)} words, ${toNextLabel(p)}${pointsHeard(p)}`}
         >
           <Text style={styles.langFlag}>{getFlagForLanguage(p.language)}</Text>
           <View style={{ flex: 1 }}>
@@ -180,6 +186,7 @@ export function CefrLanguageRows({ all, onPress }: { all: CefrProgress[]; onPres
             <Text style={styles.langSub}>
               {n(p.mastered)} words · {toNextLabel(p)}
             </Text>
+            {p.pointsLeft ? <Text style={styles.langSub}>{pointsLabel(p)} to go</Text> : null}
           </View>
         </TouchableOpacity>
       ))}
@@ -241,6 +248,7 @@ function CefrSheetBody({ progress: opened, onClose, bottom }: { progress: CefrPr
               <Text style={styles.bigText}>
                 <Text style={styles.cardStrong}>{n(mastered)}</Text> words known by meaning{'\n'}
                 {reachText(progress)}
+                {progress.pointsLeft ? `\n${pointsToNextLabel(progress)}` : ''}
               </Text>
             </View>
             <View style={styles.sheetBar}>
@@ -271,6 +279,7 @@ function CefrSheetBody({ progress: opened, onClose, bottom }: { progress: CefrPr
               </View>
               <View style={styles.skillBar}>
                 <CefrMiniBar progress={p} />
+                <Text style={styles.skillNext}>{[toNextLabel(p), pointsLabel(p)].filter(Boolean).join(' · ')}</Text>
               </View>
               </TouchableOpacity>
             ))}
@@ -301,7 +310,8 @@ function CefrSheetBody({ progress: opened, onClose, bottom }: { progress: CefrPr
               <Ionicons name="information-circle-outline" size={16} color={Colors.textSecondary} />
               <Text style={styles.noteText}>
                 A rough estimate from vocabulary only, not grammar. Each skill counts a word as whole at 100 points and as half
-                from 50; forms count once with their word, a phrase counts as one word, and ignored words don't count. Listening
+                from 50; forms count once with their word, a phrase counts as one word, and ignored words don't count. Points to
+                the next step are rough too: 100 for a word in each skill, and 100 for each extra meaning. Listening
                 counts only words with a recording. {scale.source}.
               </Text>
             </View>
@@ -396,6 +406,8 @@ const styles = StyleSheet.create({
   pillPre: { borderColor: Colors.border, backgroundColor: 'transparent' },
   pillText: { color: Colors.primaryLight, fontWeight: '700' },
   pillTextPre: { color: Colors.textSecondary },
+  skillNext: { marginTop: 4, fontSize: 12, color: Colors.textSecondary },
+  cardPoints: { marginTop: 8, fontSize: 12, color: Colors.textSecondary },
   skillBar: { marginLeft: 26, marginBottom: 6 },
   miniTrack: { backgroundColor: 'rgba(255,255,255,0.1)', overflow: 'hidden' },
   miniFill: { height: '100%', backgroundColor: Colors.primaryLight },

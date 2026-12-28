@@ -19,11 +19,12 @@ declare const require: (id: string) => Omit<VocabList, 'source'>;
 
 // Each list: the 15,000 most common words in film and TV subtitles (hermitdave/FrequencyWords, OpenSubtitles
 // 2018, CC BY-SA 4.0; Brazilian for Portuguese) that the language's dictionary has, so names and English drop
-// out; made-up words from a letter chain over the dictionary's words, none of them real. French:
+// out (English: the US and British ones); made-up words from a letter chain over the dictionary's words, none of them real. French:
 // scripts/build-vocab-test-list.py; the rest: scripts/build-vocab-test-lists.py, with the LibreOffice Hunspell
 // dictionaries (German nouns keep their capital)
 const SUBTITLES = 'FrequencyWords (OpenSubtitles 2018, CC BY-SA 4.0)';
 const LISTS: Record<string, () => VocabList> = {
+  english: () => ({ ...require('../data/vocabTest/en.json'), source: SUBTITLES }),
   french: () => ({ ...require('../data/vocabTest/fr.json'), source: SUBTITLES }),
   german: () => ({ ...require('../data/vocabTest/de.json'), source: SUBTITLES }),
   italian: () => ({ ...require('../data/vocabTest/it.json'), source: SUBTITLES }),

@@ -15,6 +15,10 @@ describe('Review Prioritize: Most seen and Most common', () => {
     // A merged form higher on the list counts
     expect(frequencyRank(word('4', 'zzzzz', 'French', { forms: ['pas'] }))).toBe(3);
     // No list for Japanese
+    expect(frequencyRank(word('10', 'the', 'English'))).toBeLessThan(5);
+    // The halves subtitles split contractions into aren't words to ask about
+    for (const stub of ['don', 'didn', 'doesn', 'isn', 've', 'll']) expect(vocabList('English')!.words).not.toContain(stub);
+    expect(vocabList('English')!.words).toEqual(expect.arrayContaining(['know', 'colour', 'color']));
     expect(frequencyRank(word('5', 'です', 'Japanese'))).toBeUndefined();
   });
 
@@ -62,7 +66,7 @@ describe('Review Prioritize: Most seen and Most common', () => {
     expect(frequencyRank(word('9', 'всё', 'Russian'))).toBeDefined();
   });
 
-  it.each(['German', 'Italian', 'Spanish', 'Portuguese', 'Russian'])('%s list: 15,000 words, no names, made-up words not real', (language) => {
+  it.each(['English', 'German', 'Italian', 'Spanish', 'Portuguese', 'Russian'])('%s list: 15,000 words, no names, made-up words not real', (language) => {
     expect(hasVocabTest(language)).toBe(true);
     const list = vocabList(language)!;
     expect(list.words).toHaveLength(15000);
@@ -70,7 +74,9 @@ describe('Review Prioritize: Most seen and Most common', () => {
     expect(list.fakes.length).toBe(3000);
     const real = new Set(list.words.map((w) => w.toLowerCase()));
     expect(list.fakes.some((f) => real.has(f.toLowerCase()))).toBe(false);
-    for (const name of ['John', 'john', 'Peter', 'peter', 'Paris', 'Jack', 'michael', 'Michael']) expect(list.words).not.toContain(name);
+    // English has john, peter and jack as words of their own
+    const names = ['John', 'Peter', 'Paris', 'michael', 'Michael', ...(language === 'English' ? [] : ['john', 'peter', 'Jack'])];
+    for (const name of names) expect(list.words).not.toContain(name);
     expect(list.words.every((w) => /^[\p{L}']+$/u.test(w))).toBe(true);
   });
 });

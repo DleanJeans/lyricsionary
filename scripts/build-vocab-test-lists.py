@@ -12,6 +12,7 @@
 #                   German: expand the lower-case stems without the o (only in compounds) and h (needs an affix)
 #                   flags, and the capitalized stems keeping only their capitalized forms, then join the two, else
 #                   compounding gives lower-case nouns (haus, theater) and every noun loses its capital
+#                   English: dictionary-en and dictionary-en-gb expanded and joined, so both spellings stay
 # Usage: python3 scripts/build-vocab-test-lists.py <lang> <freq.txt> <lang>_dict.txt out.json [other_dict.txt ...]
 #   (other dictionaries, e.g. es, it, en, fr expanded the same way, only matter for German's name check)
 import json, random, sys, collections
@@ -22,8 +23,13 @@ N_WORDS, N_FAKES = 15000, 3000
 # Single letters that are words
 SINGLES = {
     'de': set(), 'es': {'a', 'y', 'o', 'e', 'u'}, 'it': {'a', 'e', 'i', 'o'}, 'pt': {'a', 'e', 'o', 'à', 'é'},
-    'ru': {'а', 'в', 'и', 'к', 'о', 'с', 'у', 'я'},
+    'ru': {'а', 'в', 'и', 'к', 'о', 'с', 'у', 'я'}, 'en': {'a'},
 }[lang]
+# Halves of English contractions, which subtitles split off (don't as "don" and "t")
+STUBS = {
+    'en': {'ain', 'aren', 'couldn', 'didn', 'doesn', 'don', 'hadn', 'hasn', 'haven', 'isn', 'll', 'mustn', 'needn',
+           'shouldn', 've', 'wasn', 'weren', 'wouldn'},
+}.get(lang, set())
 key = (lambda w: w.lower().replace('ё', 'е')) if lang == 'ru' else (lambda w: w.lower())
 
 freq = []
@@ -71,7 +77,7 @@ if lang == 'de' and others:
 
 def spelling(w):
     k = key(w)
-    if len(w) < 2 and w not in SINGLES: return None
+    if (len(w) < 2 and w not in SINGLES) or k in STUBS: return None
     if not all(c.isalpha() or c == "'" for c in w): return None
     if w.endswith("'"): return w if w in elided else None
     if k in lower: return w

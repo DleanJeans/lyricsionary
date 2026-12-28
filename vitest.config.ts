@@ -1,16 +1,16 @@
 import { readdirSync, readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
+import { resolve } from 'node:path';
 import { defineConfig } from 'vitest/config';
 
 // Files in .jest/profiles run with two storages, as Metro bundles the phone app (metro.config.js, LYR-602): the files in
-// src/services/profiles get the phone's own, kept in memory, and the rest of the app the one of the open profile
-const path = (file: string) => fileURLToPath(new URL(file, import.meta.url));
+// src/services/profiles/raw get the phone's own, kept in memory, and the rest of the app the one of the open profile
+const path = (file: string) => resolve(file);
 const phoneStorage = {
   name: 'phone-storage',
   enforce: 'pre' as const,
   resolveId(source: string, importer?: string) {
     if (source !== '@react-native-async-storage/async-storage') return undefined;
-    return importer?.includes('/src/services/profiles/') ? path('.jest/profiles/phoneStorage.ts') : path('src/services/profiles/scopedAsyncStorage.ts');
+    return importer?.includes('/src/services/profiles/raw/') ? path('.jest/profiles/phoneStorage.ts') : path('src/services/profiles/raw/scopedAsyncStorage.ts');
   },
 };
 

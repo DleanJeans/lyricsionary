@@ -1,6 +1,6 @@
-import { createIdbStore } from '../idb';
-import { databaseOf, PROFILE_DATABASES } from './databases';
-import { MAIN_PROFILE } from './types';
+import { createIdbStore } from '../../idb';
+import { databaseOf, PROFILE_DATABASES } from '../databases';
+import { MAIN_PROFILE } from '../types';
 
 /**
  * Where the list of profiles and the open one are kept on web (LYR-602): a database of its own, read again each
@@ -41,7 +41,7 @@ const deleteDatabase = (name: string) =>
 
 /** Deletes an added profile's databases and its Google sign-in. True once nothing is left */
 export async function deleteStorageOf(id: string): Promise<boolean> {
-  const { signOutProfile } = await import('../cloudAuth');
+  const { signOutProfile } = await import('../../cloudAuth');
   await signOutProfile(id).catch((e) => console.warn('Signing the removed profile out failed', e));
   const gone = await Promise.all(PROFILE_DATABASES.map((name) => deleteDatabase(databaseOf(name, id))));
   return gone.every(Boolean);

@@ -2,7 +2,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 
 /**
  * Where the list of profiles and the open one are kept (LYR-602): the phone's storage itself, outside of every
- * profile. In this folder metro.config.js leaves the package as it is; everywhere else it's scopedAsyncStorage.
+ * profile. metro.config.js leaves the package as it is only in this folder; the rest of the app gets scopedAsyncStorage. Nothing else belongs in
+ * this folder.
  * Web: rawStore.web.ts.
  */
 export const rawStore = {

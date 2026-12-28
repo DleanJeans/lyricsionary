@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import { LEARN_FROM_KEY } from '../../utils/learnFrom';
 import { NATIVE_LANGUAGES_KEY } from '../../utils/nativeLanguages';
 import { openProfile, PROFILE_LIST_KEY } from './openProfile';
-import { deleteStorageOf, rawStore, readFromMain, writeInto } from './rawStore';
+import { deleteStorageOf, rawStore, readFromMain, writeInto } from './raw/rawStore';
 import { MAIN_PROFILE, NO_PROFILES, parseProfileList, type Profile, type ProfileList } from './types';
 
 /** The profiles (LYR-602), for the sidebar and Settings. `open` is null until it's known: nothing about profiles shows then */

@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { openProfile } from './openProfile';
+import { openProfile } from '../openProfile';
 import { profilePrefix } from './rawStore';
-import { MAIN_PROFILE } from './types';
+import { MAIN_PROFILE } from '../types';
 
 /**
  * AsyncStorage on the phone, for the open profile only (LYR-602). metro.config.js puts this in place of

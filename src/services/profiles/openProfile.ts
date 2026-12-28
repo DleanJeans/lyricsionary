@@ -1,4 +1,4 @@
-import { rawStore } from './rawStore';
+import { rawStore } from './raw/rawStore';
 import { isProfileId, MAIN_PROFILE, parseProfileList } from './types';
 
 export const OPEN_PROFILE_KEY = '@profiles_open';

@@ -145,6 +145,17 @@ describe('Profiles on the phone (LYR-602)', () => {
     expect(mine()).toEqual(MINE);
   });
 
+  it('offers profiles on the phone: only a storage that keeps them apart says so', async () => {
+    const { storage } = await start();
+    expect((storage as any).profileScoped).toBe(true);
+    vi.doMock('expo-updates', () => ({}));
+    vi.doMock('expo-notifications', () => ({}));
+    vi.doMock('react-native', () => ({ Platform: { OS: 'android' }, AppState: { addEventListener: () => {} }, TurboModuleRegistry: { get: () => null } }));
+    vi.doMock('../../src/services/sync/cloudSync', () => ({ syncDone: async () => {} }));
+    vi.doMock('../../src/services/usageTime', () => ({ saveTime: async () => {} }));
+    expect((await import('../../src/services/profiles/switchProfile')).canUseProfiles).toBe(true);
+  });
+
   it('renames both kinds', async () => {
     const id = await addAndOpen();
     const { list } = await start();

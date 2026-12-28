@@ -1,6 +1,6 @@
 import type { CloudUser } from '../cloudAuth';
 import { openProfile } from './openProfile';
-import { readFromMain } from './rawStore';
+import { readFromMain } from './raw/rawStore';
 import { changeProfileList, readProfileList } from './list';
 import { accountOf, MAIN_PROFILE, profileName, type ProfileList } from './types';
 

@@ -5,6 +5,7 @@ import type { TextSource, WordEntry } from '../types';
 import { navigationRef } from './navigationRef';
 import { clearReviewProgress, type ReviewPast } from '../utils/reviewProgress';
 import type { Skill } from '../utils/skills';
+import type { LevelTarget } from '../utils/levelReview';
 import { setQuizLockedSong } from '../utils/quizSongLock';
 import { resetQuizSongSkip, setQuizSongStatus } from '../services/quizSongStatus';
 
@@ -38,6 +39,8 @@ export interface HostedReview {
   resume?: boolean;
   /** A warm-up (LYR-370): called once its words are asked, or it's cancelled, in place of Review done and the setup */
   onDone?: () => void;
+  /** It goes on asking due words until this step of a level is reached (LYR-591) */
+  until?: LevelTarget;
   /** Carried on behind the song a reload came back to (LYR-367): Learn keeps showing the song until Quiz is asked for */
   behind?: boolean;
 }

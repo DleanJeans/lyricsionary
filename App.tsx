@@ -16,6 +16,7 @@ import { useFonts } from 'expo-font';
 import * as SplashScreen from 'expo-splash-screen';
 import { Colors } from './src/constants/theme';
 import AppNavigator from './src/navigation/AppNavigator';
+import type { LevelTarget } from './src/utils/levelReview';
 import { clearReviewProgress, loadReviewState, restoreReviewItems, type ReviewPast } from './src/utils/reviewProgress';
 import { reportCrash, saveCrash, toReport } from './src/services/crashReport';
 import { createStartupTracker, safeStartMessage, startStartupWatchdog, stuckMessage, STARTUP_TIMEOUT_MS, type StartupProgress } from './src/utils/startupWatchdog';
@@ -168,7 +169,7 @@ function AppContent() {
   // Opening the app starts a review of 10 due words from the songs opened last
   const [launchReview, setLaunchReview] = useState<ReviewItem[] | null>(null);
   // The words still to ask of a review left half way, which opens again in Learn's Quiz mode
-  const [resumedReview, setResumedReview] = useState<{ items: ReviewItem[]; past: ReviewPast; skills?: Skill[]; behind?: boolean } | null>(null);
+  const [resumedReview, setResumedReview] = useState<{ items: ReviewItem[]; past: ReviewPast; skills?: Skill[]; until?: LevelTarget; behind?: boolean } | null>(null);
   // All the words due in each language, shown beside the launch review's part of them
   const [launchTotals, setLaunchTotals] = useState<Record<string, number> | undefined>();
   // With several languages due, the review picker builds the picked languages' words one quiz at a time
@@ -212,8 +213,8 @@ function AppContent() {
   useEffect(() => onSyncedReview((change) => void takeOverSyncedReview(change, { setup: () => launchSetupRef.current(), beforeReady: setResumedReview })), []);
   useEffect(() => {
     if (!navigationReady || !resumedReview) return;
-    const { items, past, skills, behind } = resumedReview;
-    startReview({ dueItems: items, startSize: items.length, past, skills, behind, resume: true, setup: launchSetup }, { open: !behind });
+    const { items, past, skills, until, behind } = resumedReview;
+    startReview({ dueItems: items, startSize: items.length, past, skills, until, behind, resume: true, setup: launchSetup }, { open: !behind });
     setResumedReview(null);
   }, [navigationReady, resumedReview]);
   useUsageTracker();
@@ -380,7 +381,7 @@ function AppContent() {
           const left = saved ? restoreReviewItems(saved.ids, words, songs, { types: saved.types, skills: saved.skills, current: saved.current }) : [];
           if (saved) perfMark('start: saved review rebuilt');
           if (!saved || !left.length) return null;
-          return { saved, review: { items: left, past: { results: saved.results, partials: saved.partials, languages: saved.languages }, skills: saved.skills } };
+          return { saved, review: { items: left, past: { results: saved.results, partials: saved.partials, languages: saved.languages }, skills: saved.skills, until: saved.until } };
         } catch (error) {
           // A remembered review that can't be built again is dropped, and the usual launch review opens
           console.error('Could not carry on the saved review:', error);

@@ -3,6 +3,7 @@ import { notifyStored } from '../services/storageWrites';
 import { resumedReviewItem, type ReviewItem, type ReviewSong, type ReviewWay } from './reviewQuiz';
 import { SKILLS, type Skill } from './skills';
 import type { SayItState } from './sayLine';
+import { savedTarget, type LevelTarget } from './levelReview';
 import type { WordEntry } from '../types';
 
 const KEY = '@lyricsionary_review_progress';
@@ -31,6 +32,8 @@ export interface SavedReview extends ReviewPast {
   types: (string | undefined)[];
   /** The skills the review was set to, when only some were ticked */
   skills?: Skill[];
+  /** The step of a level it goes on until (LYR-591) */
+  until?: LevelTarget;
   /** The question on screen, as it was built (its line, options and order), so a reload shows that same quiz */
   current?: SavedQuiz;
 }
@@ -86,7 +89,8 @@ export function reviewSnapshot(
   asked: number,
   past: ReviewPast = NO_PAST,
   skills?: readonly Skill[],
-  shownAnswer?: SavedAnswer
+  shownAnswer?: SavedAnswer,
+  until?: LevelTarget
 ): SavedReview {
   const done = Math.min(asked, firstTries.length, answers.length);
   const results = [...past.results, ...answers.slice(0, done)];
@@ -96,7 +100,7 @@ export function reviewSnapshot(
   const left = firstTries.slice(done);
   const quiz = savedQuizOf(left[0] as Partial<ReviewItem>);
   const current = quiz && shownAnswer ? { ...quiz, answer: JSON.parse(JSON.stringify(shownAnswer)) } : quiz;
-  return { ids: left.map((i) => i.entry.id), types: left.map((i) => i.typeId), results, partials: all, languages, ...(skills ? { skills: [...skills] } : {}), ...(current ? { current } : {}) };
+  return { ids: left.map((i) => i.entry.id), types: left.map((i) => i.typeId), results, partials: all, languages, ...(skills ? { skills: [...skills] } : {}), ...(until ? { until } : {}), ...(current ? { current } : {}) };
 }
 
 /** The language of each earlier answer, '' where it isn't known (saved before languages were kept) */
@@ -207,9 +211,10 @@ export async function loadReviewState(now = Date.now()): Promise<SavedReview | n
     }
     const languages = Array.isArray(saved.languages) && saved.languages.length === results.length && saved.languages.every((l: unknown) => typeof l === 'string') ? (saved.languages as string[]) : undefined;
     const skills: Skill[] = Array.isArray(saved.skills) ? saved.skills.filter((s: unknown): s is Skill => SKILLS.includes(s as Skill)) : [];
+    const until = savedTarget(saved.until);
     const quiz = saved.current && typeof saved.current === 'object' && typeof saved.current.entryId === 'string' && saved.current.quiz ? (saved.current as SavedQuiz) : undefined;
     const current = quiz && quiz.answer !== undefined && !isSavedAnswer(quiz.answer) ? (({ answer, ...rest }) => rest)(quiz) : quiz;
-    return { ids: kept.map((k) => k.id), types: kept.map((k) => k.type), results, partials, ...(languages ? { languages } : {}), ...(skills.length ? { skills } : {}), ...(current ? { current } : {}) };
+    return { ids: kept.map((k) => k.id), types: kept.map((k) => k.type), results, partials, ...(languages ? { languages } : {}), ...(skills.length ? { skills } : {}), ...(until ? { until } : {}), ...(current ? { current } : {}) };
   } catch {
     return null;
   }

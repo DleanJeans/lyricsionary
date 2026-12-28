@@ -5,14 +5,14 @@ import { getFlagForLanguage } from '../constants/languages';
 import { Colors, Radius, Tint } from '../constants/theme';
 import { startLevelReview } from '../navigation/levelReview';
 import type { TextSource } from '../types';
-import { answersLabel, levelSkillName, restLabel, VERY_CLOSE_ANSWERS, type LevelReview, type NextLevel } from '../utils/levelReview';
+import { CLOSE_ANSWERS, levelSkillName, restLabel, VERY_CLOSE_ANSWERS, wordsLeftLabel, type LevelReview, type NextLevel } from '../utils/levelReview';
 import { nameOfLanguage } from '../utils/reviewGoal';
 import BusyTouchable from './BusyTouchable';
 import { Text } from './Text';
 
-/** Starts a review of just enough words to reach the next tenth of a level (LYR-591): solid when it's a few answers away */
-function ReachButton({ review, detail, source, onStart }: { review: LevelReview; /** Says how many answers under its title */ detail?: boolean; source?: TextSource; onStart?: () => void }) {
-  const solid = review.wordIds.length <= VERY_CLOSE_ANSWERS;
+/** Starts a review that goes on until the next tenth of a level is reached (LYR-591): solid when it's a few answers away */
+function ReachButton({ review, detail, source, onStart }: { review: LevelReview; /** Says what it does under its title */ detail?: boolean; source?: TextSource; onStart?: () => void }) {
+  const solid = review.answers <= VERY_CLOSE_ANSWERS;
   const color = solid ? Colors.white : Colors.primaryLight;
   const press = async () => {
     if (await startLevelReview(review, source)) onStart?.();
@@ -24,12 +24,12 @@ function ReachButton({ review, detail, source, onStart }: { review: LevelReview;
       onPress={press}
       hitSlop={4}
       accessibilityRole="button"
-      accessibilityLabel={`Reach ${review.goal} in ${nameOfLanguage(review.language)}, ${levelSkillName(review.skill)}: ${answersLabel(review)}`}
+      accessibilityLabel={`Reach ${review.goal} in ${nameOfLanguage(review.language)}, ${levelSkillName(review.skill)}: a review until you level up`}
     >
       <Ionicons name="trending-up" size={18} color={color} />
       <View style={styles.label}>
         <Text style={[styles.title, { color }]}>{`Reach ${review.goal}`}</Text>
-        {detail && <Text style={[styles.detail, { color }]}>{answersLabel(review)}</Text>}
+        {detail && <Text style={[styles.detail, { color }]}>Review until you level up</Text>}
       </View>
     </BusyTouchable>
   );
@@ -49,15 +49,16 @@ export function NextLevelAction({ next, onStart }: { next: NextLevel | undefined
 
 /** Over Review setup's start buttons: the nearest step of the languages there, the others close by named */
 export function NextLevelStrip({ reviews, source }: { reviews: LevelReview[]; source?: TextSource }) {
-  const [review, ...others] = reviews;
+  const [review, ...rest] = reviews;
   if (!review) return null;
+  const others = rest.filter((r) => r.answers <= CLOSE_ANSWERS);
   return (
     <View style={styles.strip}>
       <Text style={styles.flag}>{getFlagForLanguage(review.language)}</Text>
       <View style={styles.texts}>
-        <Text style={styles.stripTitle}>{`${answersLabel(review)} to ${review.goal}`}</Text>
+        <Text style={styles.stripTitle}>{wordsLeftLabel(review)}</Text>
         <Text style={styles.small}>
-          {`${nameOfLanguage(review.language)} ${levelSkillName(review.skill)}${others.length ? `. Also close: ${others.map((r) => nameOfLanguage(r.language)).join(', ')}` : ''}`}
+          {`${nameOfLanguage(review.language)} ${levelSkillName(review.skill)}. Review until you level up${others.length ? `. Also close: ${others.map((r) => nameOfLanguage(r.language)).join(', ')}` : ''}`}
         </Text>
       </View>
       <ReachButton review={review} source={source} />

@@ -1,8 +1,9 @@
 import { readFileSync } from 'fs';
 import { join } from 'path';
 import { cefrProgress, cefrSkills } from '../src/utils/cefr';
-import { answersLabel, answersToStep, isStepClose, nextLevel, offeredLevelReviews, restLabel, type LevelReview } from '../src/utils/levelReview';
-import { afterTypeAnswer } from '../src/utils/skills';
+import { answersToStep, isStepClose, nextLevel, offeredLevelReviews, restLabel, savedTarget, targetProgress, wordsLeftLabel, type LevelReview } from '../src/utils/levelReview';
+import { afterTypeAnswer, easyChanges } from '../src/utils/skills';
+import { reviewSnapshot } from '../src/utils/reviewProgress';
 import { dueTypes, QUIZ_RULES } from '../src/utils/wordQuiz';
 
 const now = new Date(2026, 11, 28, 12).getTime();
@@ -42,18 +43,35 @@ describe('Reach the next level (LYR-591)', () => {
     expect(isStepClose(speaking(known(54)))).toBe(false);
   });
 
-  it('asks just the words that are one right answer from counting, and as many as it takes', () => {
+  it('asks every due word that can count, the ones any right answer makes count first', () => {
     const words = [...far(5), ...known(62), ...near(10)];
     const review = nextLevel(speaking(words), words, now)!.review!;
     expect(review).toMatchObject({ language: 'de', skill: 'speaking', goal: 'A0.1' });
-    expect(review.wordIds).toEqual(['near0', 'near1', 'near2', 'near3', 'near4']);
-    expect(answersLabel(review)).toBe('5 right answers');
-    expect(answersLabel({ ...review, wordIds: ['a'] })).toBe('1 right answer');
+    expect(review).toMatchObject({ goalWords: 65, wordsLeft: 3, answers: 5 });
+    expect(review.wordIds).toHaveLength(15);
+    expect(review.wordIds.slice(0, 10).every((id) => id.startsWith('near'))).toBe(true);
+    expect(review.wordIds.slice(10).every((id) => id.startsWith('far'))).toBe(true);
+    expect(wordsLeftLabel(review)).toBe('3 words to A0.1');
+    expect(wordsLeftLabel({ goal: 'A0.1', wordsLeft: 1 })).toBe('1 word to A0.1');
   });
 
-  it('really reaches the step once each of its words is answered right', () => {
+  it("a word from 0 doesn't count at its first right answer, unless that one is quick", () => {
+    const words = [...known(64), ...far(1)];
+    const { review } = nextLevel(speaking(words), words, now)!;
+    expect(review!.wordIds).toEqual(['far0']);
+    const w = words[64];
+    const type = dueTypes(w, now, ['speaking'])[0].id;
+    const answered = { ...w, ...afterTypeAnswer(w, type, true, false, now) };
+    const quick = { ...answered, ...easyChanges(w, answered, type, now).changes };
+    const target = { language: 'de', skill: 'speaking' as const, goal: 'A0.1', goalWords: 65 };
+    expect(targetProgress(target, [...words.slice(0, 64), answered])).toEqual({ reached: false, wordsLeft: 1, answers: 1 });
+    expect(targetProgress(target, [...words.slice(0, 64), quick])).toEqual({ reached: true, wordsLeft: 0, answers: 0 });
+  });
+
+  it('really reaches the step once enough of its words are answered right', () => {
     const words = [...known(61), ...near(4), ...nearWhole(4)];
-    const { wordIds } = nextLevel(speaking(words), words, now)!.review!;
+    const { wordIds: every, answers } = nextLevel(speaking(words), words, now)!.review!;
+    const wordIds = every.slice(0, answers);
     const answered = words.map((w) => (wordIds.includes(w.id) ? { ...w, ...afterTypeAnswer(w, dueTypes(w, now, ['speaking'])[0].id, true, false, now) } : w));
     expect(speaking(words).step.label).toBe('A0');
     expect(speaking(answered).step.label).toBe('A0.1');
@@ -61,11 +79,13 @@ describe('Reach the next level (LYR-591)', () => {
     expect(speaking(short).step.label).toBe('A0');
   });
 
-  it('offers nothing when it is far, or too few words are that near', () => {
+  it('is offered however far the step is, once there are enough due words to reach it', () => {
     const farOff = [...known(40), ...near(60)];
-    expect(nextLevel(speaking(farOff), farOff, now)).toBeNull();
-    const few = [...known(62), ...near(2), ...far(20)];
+    expect(nextLevel(speaking(farOff), farOff, now)!.review).toMatchObject({ wordsLeft: 25, answers: 49 });
+    const few = [...known(40), ...near(10), ...far(5)];
     expect(nextLevel(speaking(few), few, now)).toBeNull();
+    const none = known(62);
+    expect(nextLevel(speaking(none), none, now)).toBeNull();
   });
 
   it("leaves out words whose skill is locked, and forms that don't count past their word", () => {
@@ -108,7 +128,7 @@ describe('Reach the next level (LYR-591)', () => {
   });
 
   it('Review setup offers the nearest of the ticked languages and skills, one for each language', () => {
-    const r = (language: string, skill: any, n: number): LevelReview => ({ language, skill, goal: 'A1', wordIds: Array.from({ length: n }, (_, i) => `${i}`) });
+    const r = (language: string, skill: any, n: number): LevelReview => ({ language, skill, goal: 'A1', goalWords: 9, wordsLeft: n, answers: n, wordIds: ['a'] });
     const reviews = [r('fr', 'speaking', 11), r('de', 'writing', 4), r('de', 'speaking', 1), r('pt', 'meaning', 3)];
     const every = ['meaning', 'listening', 'writing', 'speaking'] as const;
     const names = (list: LevelReview[]) => list.map((x) => `${x.language} ${x.skill}`);
@@ -116,6 +136,17 @@ describe('Reach the next level (LYR-591)', () => {
     expect(names(offeredLevelReviews(reviews, ['fr'], every))).toEqual(['fr speaking']);
     expect(names(offeredLevelReviews(reviews, [], ['writing']))).toEqual(['de writing']);
     expect(offeredLevelReviews(reviews, ['it'], every)).toEqual([]);
+  });
+
+  it('goes on until the step after a reload too', () => {
+    const until = { language: 'de', skill: 'speaking' as const, goal: 'A0.1', goalWords: 65 };
+    const snap = reviewSnapshot([{ entry: { id: 'a', language: 'de' } }], [], {}, 0, undefined, ['speaking'], undefined, until);
+    expect(savedTarget(JSON.parse(JSON.stringify(snap)).until)).toEqual(until);
+    expect(savedTarget({ ...until, skill: 'reading' })).toBeUndefined();
+    expect(savedTarget(undefined)).toBeUndefined();
+    expect(readFileSync(join(__dirname, '../App.tsx'), 'utf8')).toContain('past, skills, until, behind, resume: true');
+    expect(src('navigation/reviewHandoff.ts')).toContain('until: review.until, resume: true');
+    expect(src('components/HostedReviewPane.tsx')).toContain('until={review.until}');
   });
 
   it('is on the level card and over the start buttons, and goes back to the usual setup', () => {

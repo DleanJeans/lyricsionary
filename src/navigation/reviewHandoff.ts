@@ -3,6 +3,7 @@ import type { SyncedReviewChange } from '../services/sync/cloudSync';
 import { loadReviewState, restoreReviewItems, type ReviewPast } from '../utils/reviewProgress';
 import type { ReviewItem } from '../utils/reviewQuiz';
 import type { Skill } from '../utils/skills';
+import type { LevelTarget } from '../utils/levelReview';
 import { navigationRef } from './navigationRef';
 import { endReview, getHostedReview, startReview, type ReviewSetup } from './reviewHost';
 
@@ -11,6 +12,7 @@ export interface ResumedReview {
   items: ReviewItem[];
   past: ReviewPast;
   skills?: Skill[];
+  until?: LevelTarget;
 }
 
 export interface HandoffOptions {
@@ -48,10 +50,10 @@ export async function takeOverSyncedReview(change: SyncedReviewChange, { setup, 
     return;
   }
   if (!items.length) return;
-  const review: ResumedReview = { items, past: { results: saved.results, partials: saved.partials, languages: saved.languages }, skills: saved.skills };
+  const review: ResumedReview = { items, past: { results: saved.results, partials: saved.partials, languages: saved.languages }, skills: saved.skills, until: saved.until };
   if (!isReady()) {
     beforeReady(review);
     return;
   }
-  startReview({ dueItems: items, startSize: items.length, past: review.past, skills: review.skills, resume: true, setup }, { open: false });
+  startReview({ dueItems: items, startSize: items.length, past: review.past, skills: review.skills, until: review.until, resume: true, setup }, { open: false });
 }

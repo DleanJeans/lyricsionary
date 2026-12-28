@@ -37,6 +37,7 @@ export function HostedReviewSession({ review, onStatus, isWide, onClose = endRev
       resume={review.resume}
       toSetup={!!review.setup}
       source={reviewSourceOf(review)}
+      until={review.until}
       onDone={review.onDone}
       onClose={onClose}
       onStatus={onStatus}

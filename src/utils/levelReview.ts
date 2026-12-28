@@ -1,12 +1,13 @@
 import { languageKey } from '../constants/languages';
 import type { WordEntry } from '../types';
-import { levelSkills, skillWeight, type CefrProgress } from './cefr';
+import { cefrProgress, cefrSkills, levelSkills, skillWeight, type CefrProgress } from './cefr';
+import type { KnownLists } from './knownList';
 import { startOfDay } from './days';
 import { asksWord, canReview, dueWords } from './reviewQuiz';
-import { afterTypeAnswer, askableTypes, SKILL_NAMES, type Skill } from './skills';
+import { afterTypeAnswer, askableTypes, easyChanges, SKILL_NAMES, SKILLS, type Skill } from './skills';
 import { dueTypes, skillDueAt } from './wordQuiz';
 
-/** A step is close when this many right answers reach it: the longest of a review's usual sizes (LYR-591) */
+/** A step is close when this many right answers reach it (LYR-591): named in Review setup, and said when its words are ready */
 export const CLOSE_ANSWERS = 20;
 /** At this many or fewer the button is solid */
 export const VERY_CLOSE_ANSWERS = 5;
@@ -16,13 +17,22 @@ const EPSILON = 1e-9;
 
 type LevelSkill = Skill | 'average';
 
-/** A review of just enough words to reach a language's next tenth of a level (LYR-591) */
-export interface LevelReview {
+/** The next tenth of a level a review goes on until (LYR-591) */
+export interface LevelTarget {
   language: string;
   skill: LevelSkill;
   /** The step it reaches, e.g. "A0.1" */
   goal: string;
-  /** The words to ask, each one right answer from counting more; as many right answers as there are words */
+  /** The words known the step starts at */
+  goalWords: number;
+}
+
+/** A review that asks due words until a language's next tenth of a level is reached */
+export interface LevelReview extends LevelTarget {
+  /** The words still to know, as the level card counts them, and the fewest right answers they take */
+  wordsLeft: number;
+  answers: number;
+  /** The due words that can count, in the order they're asked: those any right answer makes count, then those a quick one does */
   wordIds: string[];
 }
 
@@ -38,7 +48,7 @@ export type NextLevel = { review: LevelReview; rest?: undefined } | { rest: Leve
 const skillsOf = (p: Pick<CefrProgress, 'language' | 'skill'>): readonly Skill[] => (p.skill === 'average' ? levelSkills(p.language) : [p.skill]);
 
 /** Words still to count for the step, summed over the skills it's for. Words are rounded, so it comes half a word before its goal */
-const wordsNeeded = (p: CefrProgress) => (p.step.goal - 0.5 - (p.parts.whole + p.parts.half)) * skillsOf(p).length;
+const wordsNeeded = (p: CefrProgress, goal = p.step.goal) => (goal - 0.5 - (p.parts.whole + p.parts.half)) * skillsOf(p).length;
 
 /** The fewest right answers the next step takes, or null at the top level */
 export const answersToStep = (p: CefrProgress): number | null => (p.step.goalLabel ? Math.max(1, Math.ceil(wordsNeeded(p) / HALF_WORD - EPSILON)) : null);
@@ -50,14 +60,15 @@ export const isStepClose = (p: CefrProgress): boolean => (answersToStep(p) ?? In
 // time the button is looked for would hold an older phone up (LYR-515). Speaking being switched changes `skills`
 const weightsKept = new WeakMap<WordEntry, Map<string, number[]>>();
 
-/** What the word adds to each skill's level once it's answered right */
-function weightsAfter(w: WordEntry, typeId: string, at: number, skills: readonly Skill[]): number[] {
+/** What the word adds to each skill's level once it's answered right, or right and quickly (easyChanges) */
+function weightsAfter(w: WordEntry, typeId: string, at: number, skills: readonly Skill[], quick = false): number[] {
   let kept = weightsKept.get(w);
   if (!kept) weightsKept.set(w, (kept = new Map()));
-  const key = `${typeId}|${skills.join()}`;
+  const key = `${typeId}|${skills.join()}|${quick}`;
   let weights = kept.get(key);
   if (!weights) {
-    const answered = { ...w, ...afterTypeAnswer(w, typeId, true, false, at) };
+    let answered = { ...w, ...afterTypeAnswer(w, typeId, true, false, at) };
+    if (quick) answered = { ...answered, ...easyChanges(w, answered, typeId, at).changes };
     kept.set(key, (weights = skills.map((s) => skillWeight(answered, s))));
   }
   return weights;
@@ -67,46 +78,66 @@ function weightsAfter(w: WordEntry, typeId: string, at: number, skills: readonly
 const tomorrow = (now: number) => startOfDay(startOfDay(now) + 36 * 60 * 60 * 1000);
 
 /**
- * How a language's next step can be reached in one review: with the words due now that are one right answer from
- * counting more, or when enough of them will have rested. Null when it isn't close, or too few words are that near.
+ * How a language's next step can be reached in one review (LYR-591): with the words due now, or, for a close step, when
+ * enough of them will have rested. A word takes 25 points for a right answer and counts at 50 and at 100, so the ones at
+ * 25 or 75 count whatever the time taken; the others only once answered quickly. Null when the due words can't reach it.
  * `pool` is the words a review may ask (Songs' or Books' only), every saved word unless given.
  */
 export function nextLevel(p: CefrProgress, words: WordEntry[], now: number, pool: WordEntry[] = words): NextLevel | null {
-  if (!p.step.goalLabel || !isStepClose(p)) return null;
+  if (!p.step.goalLabel) return null;
   const need = wordsNeeded(p);
   const skills = skillsOf(p);
   const only = p.skill === 'average' ? undefined : [p.skill];
   const key = languageKey(p.language);
-  const own = words.filter((w) => languageKey(w.language) === key);
+  const inPool = pool.filter((w) => languageKey(w.language) === key);
+  const due = dueWords(inPool, now, words, only).filter(canReview);
+  const close = isStepClose(p);
+  if (!due.length && !close) return null;
   // A word and the forms linked to it count once, at the best among them, so an answer counts only past that
   const ids = new Set(words.map((w) => w.id));
   const rootOf = (w: WordEntry) => (w.baseId && ids.has(w.baseId) ? w.baseId : w.id);
   const best = new Map<string, number[]>();
-  for (const w of own) {
+  for (const w of words) {
+    if (languageKey(w.language) !== key) continue;
     const root = rootOf(w);
     const had = best.get(root);
     best.set(root, skills.map((s, i) => Math.max(had?.[i] ?? 0, skillWeight(w, s))));
   }
-  const gain = (w: WordEntry, weights: number[]) => {
-    const had = best.get(rootOf(w))!;
+  const gain = (w: WordEntry, weights: number[], from = best) => {
+    const had = from.get(rootOf(w))!;
     return weights.reduce((sum, weight, i) => sum + Math.max(0, weight - had[i]), 0);
   };
-  const count = (w: WordEntry, weights: number[]) => best.set(rootOf(w), best.get(rootOf(w))!.map((had, i) => Math.max(had, weights[i])));
+  const count = (w: WordEntry, weights: number[], to = best) => to.set(rootOf(w), to.get(rootOf(w))!.map((had, i) => Math.max(had, weights[i])));
 
-  const inPool = pool.filter((w) => languageKey(w.language) === key);
-  const due = dueWords(inPool, now, words, only).filter(canReview);
+  // With each due word answered right, and with each answered quickly too
+  const quickBest = new Map(best);
   const wordIds: string[] = [];
+  const quickIds: string[] = [];
   let gained = 0;
+  let quickGained = 0;
   for (const w of due) {
     const type = dueTypes(w, now, only)[0];
-    const weights = type && weightsAfter(w, type.id, now, skills);
-    const more = weights ? gain(w, weights) : 0;
-    if (!more) continue;
-    count(w, weights!);
-    wordIds.push(w.id);
-    gained += more;
-    if (gained >= need - EPSILON) return { review: { language: p.language, skill: p.skill, goal: p.step.goalLabel, wordIds } };
+    if (!type) continue;
+    const plain = weightsAfter(w, type.id, now, skills);
+    const quick = weightsAfter(w, type.id, now, skills, true);
+    const more = gain(w, plain);
+    const most = gain(w, quick, quickBest);
+    if (more) {
+      count(w, plain);
+      gained += more;
+    }
+    if (most) {
+      count(w, quick, quickBest);
+      quickGained += most;
+    }
+    if (more) wordIds.push(w.id);
+    else if (most) quickIds.push(w.id);
   }
+  if (quickGained >= need - EPSILON) {
+    const target = { language: p.language, skill: p.skill, goal: p.step.goalLabel, goalWords: p.step.goal };
+    return { review: { ...target, wordsLeft: p.step.goal - p.mastered, answers: answersToStep(p)!, wordIds: [...wordIds, ...quickIds] } };
+  }
+  if (!close) return null;
 
   // Too few now: the ones resting after a quiz, soonest first
   const dueIds = new Set(due.map((w) => w.id));
@@ -136,8 +167,8 @@ export function nextLevel(p: CefrProgress, words: WordEntry[], now: number, pool
   return null;
 }
 
-/** "1 right answer", what the button says is left */
-export const answersLabel = (review: LevelReview) => `${review.wordIds.length} right ${review.wordIds.length === 1 ? 'answer' : 'answers'}`;
+/** "1 word to A0.1", what's left as the level card says it */
+export const wordsLeftLabel = (left: { goal: string; wordsLeft: number }) => `${left.wordsLeft.toLocaleString('en-US')} ${left.wordsLeft === 1 ? 'word' : 'words'} to ${left.goal}`;
 
 export const levelSkillName = (skill: LevelSkill) => (skill === 'average' ? 'average' : SKILL_NAMES[skill]);
 
@@ -158,6 +189,22 @@ export function offeredLevelReviews(reviews: LevelReview[], picked: string[], sk
   const seen = new Set<string>();
   return reviews
     .filter((r) => (!picked.length || picked.includes(r.language)) && r.skill !== 'average' && skillsPicked.includes(r.skill))
-    .sort((a, b) => a.wordIds.length - b.wordIds.length)
+    .sort((a, b) => a.answers - b.answers)
     .filter((r) => !seen.has(r.language) && !!seen.add(r.language));
+}
+
+/** Where a review stands on the way to its step */
+export function targetProgress(target: LevelTarget, words: WordEntry[], lists?: KnownLists): { reached: boolean; wordsLeft: number; answers: number } {
+  const p = target.skill === 'average' ? cefrSkills(words, target.language, lists).average : cefrProgress(words, target.language, target.skill, lists);
+  const wordsLeft = Math.max(0, target.goalWords - p.mastered);
+  if (!wordsLeft) return { reached: true, wordsLeft, answers: 0 };
+  // Counted to its own step, which isn't the next one any more if words were lost on the way
+  return { reached: false, wordsLeft, answers: Math.max(1, Math.ceil(wordsNeeded(p, target.goalWords) / HALF_WORD - EPSILON)) };
+}
+
+/** A target as it was kept with a review left half way, or undefined when it can't be read */
+export function savedTarget(v: any): LevelTarget | undefined {
+  if (!v || typeof v !== 'object' || typeof v.language !== 'string' || typeof v.goal !== 'string' || !(v.goalWords > 0)) return undefined;
+  if (v.skill !== 'average' && !SKILLS.includes(v.skill)) return undefined;
+  return { language: v.language, skill: v.skill, goal: v.goal, goalWords: v.goalWords };
 }

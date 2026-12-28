@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import type { WordEntry } from '../types';
 import { afterPaint } from '../utils/afterPaint';
 import type { CefrProgress } from '../utils/cefr';
-import { isStepClose, nextLevel, type NextLevel } from '../utils/levelReview';
+import { nextLevel, type NextLevel } from '../utils/levelReview';
 
 const NONE: Record<string, NextLevel> = {};
 /** Words come due while the levels stay on screen, so they're looked for again this often */
@@ -11,19 +11,27 @@ const AGAIN_MS = 60_000;
 export const nextLevelKey = (p: Pick<CefrProgress, 'language' | 'skill'>) => `${p.language}|${p.skill}`;
 
 /**
- * How each language's next step can be reached (nextLevel), by nextLevelKey, for the steps that are close. Worked out
+ * How each language's next step can be reached (nextLevel), by nextLevelKey, for the steps due words can reach. Worked out
  * once the levels are drawn, since it goes through the language's words; none until then, or with no `levels`.
  */
 export function useNextLevels(levels: CefrProgress[] | null, words: WordEntry[], pool?: WordEntry[]): Record<string, NextLevel> {
   const [found, setFound] = useState<{ levels: CefrProgress[]; next: Record<string, NextLevel> } | null>(null);
   useEffect(() => {
-    if (!levels?.some(isStepClose)) return;
+    if (!levels?.length) return;
     let live = true;
     const look = () =>
       void afterPaint(() => {
-        if (!live) return;
         const now = Date.now();
-        setFound({ levels, next: Object.fromEntries(levels.flatMap((p) => { const n = nextLevel(p, words, now, pool); return n ? [[nextLevelKey(p), n]] : []; })) });
+        const next: Record<string, NextLevel> = {};
+        // One level at a time, so taps get through between them on an older phone
+        const step = (i: number) => {
+          if (!live) return;
+          if (i === levels.length) return setFound({ levels, next });
+          const reach = nextLevel(levels[i], words, now, pool);
+          if (reach) next[nextLevelKey(levels[i])] = reach;
+          setTimeout(() => step(i + 1), 0);
+        };
+        step(0);
       });
     look();
     const timer = setInterval(look, AGAIN_MS);

@@ -608,7 +608,7 @@ def test_step():
         time.sleep(5)
         press('progress', r'Progress', 5)
         device.screenshot(f'{name}-progress')
-        wait(r'French vocabulary A0\.2.*1 to A0\.3', 30)
+        wait(r'French vocabulary A0\.2.*1 to A0\.3.*', 30)
         press('french', r'French vocabulary A0\.2.*', 6)
         device.screenshot(f'{name}-sheet')
         device.swipe(width // 2, height * 3 // 4, width // 2, height // 3, 600)
@@ -617,7 +617,7 @@ def test_step():
         alive(name)
 
     def reach(name, _):
-        # The button to the next step (LYR-591), in Review setup and on the sidebar's level card; each starts its one word
+        # The button to the next step (LYR-591), in Review setup and on the sidebar's level card; each starts a review that goes on until it
         start(storage=fixtures.reach_storage())
         press('reach review', r'Review mode.*', 10)
         wait(r'Reach A0\.3 in French.*', 30)

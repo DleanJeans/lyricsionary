@@ -11,6 +11,7 @@ import LibraryBody from '../components/LibraryBody';
 import LibraryHeader from '../components/LibraryHeader';
 import ProgressRing from '../components/ProgressRing';
 import ScreenWrapper from '../components/ScreenWrapper';
+import SongCoverArt, { COVER_SIZE, CoverSourceLink } from '../components/SongCoverArt';
 import { Text } from '../components/Text';
 import { getFlagForLanguage } from '../constants/languages';
 import { Colors } from '../constants/theme';
@@ -22,19 +23,23 @@ import { useStoreWhileShown } from '../hooks/useStoreWhileShown';
 import { useWordProgress, type WordProgress } from '../hooks/useWordProgress';
 import { openBookCard, openSnippetCard, openSongCard } from '../navigation/openText';
 import { bookProgress, useBooks } from '../store/useBooks';
-import type { Book } from '../types';
+import type { Book, CoverArt, Song } from '../types';
 import { useDriveBooks } from '../services/driveBooks';
 import { useLastTexts } from '../store/useLastTexts';
 import { useLibrary } from '../store/useLibrary';
 import { useReimports } from '../store/useReimports';
 import { useSnippets } from '../store/useSnippets';
+import { useSongCovers } from '../store/useSongCovers';
 import { libraryItems, matchesItem, type LibraryItem } from '../utils/libraryItems';
 import { libraryRouteOf } from '../utils/navTabs';
 import { TEXT_KIND_ICONS, TEXT_KIND_LABELS } from '../utils/textKinds';
 import { snippetDate } from '../utils/snippets/snippets';
+import { coverKeyOf, shownCover } from '../utils/songCover';
 
 /** Songs counted at a time before the screen gets to draw */
 const STATS_CHUNK = 6;
+/** Songs past the last one on screen whose covers are looked up ahead */
+const COVERS_AHEAD = 6;
 
 /** What a book is up to, e.g. "Downloading… 40%" */
 const bookState = (book: Book, reimporting: Record<string, number>, downloading: Record<string, number>): string | undefined =>
@@ -47,11 +52,13 @@ const bookState = (book: Book, reimporting: Record<string, number>, downloading:
         : undefined;
 
 /** A card of the list, drawn again only when something it shows changes: every few songs counted drew them all again (LYR-515) */
-const LibraryCard = React.memo(function LibraryCard({ item, half, locked, progress, state, onOpen, onHold }: {
+const LibraryCard = React.memo(function LibraryCard({ item, half, locked, progress, cover, state, onOpen, onHold }: {
   item: LibraryItem;
   half: boolean;
   locked: boolean;
   progress?: WordProgress;
+  /** A song's: null for none, undefined while it's still to be found */
+  cover?: CoverArt | null;
   state?: string;
   onOpen: (item: LibraryItem) => void;
   onHold: (item: LibraryItem) => void;
@@ -68,15 +75,22 @@ const LibraryCard = React.memo(function LibraryCard({ item, half, locked, progre
       accessibilityState={{ disabled: locked }}
       accessibilityHint="Opens it. Hold for its menu."
     >
-      {book ? (
-        <BookCover book={book} width={46} />
-      ) : progress && progress.total > 0 ? (
-        <ProgressRing percent={progress.percent} size={46} />
-      ) : (
-        <View style={styles.icon}>
-          <Ionicons name={TEXT_KIND_ICONS[item.kind]} size={20} color={Colors.textMuted} />
-        </View>
-      )}
+      {/* One width for every kind, so the titles line up */}
+      <View style={styles.lead}>
+        {item.kind === 'song' ? (
+          // As in Library > Songs: the cover whole with nothing on it, and its service's link under it
+          <>
+            <SongCoverArt art={cover} />
+            {cover && <CoverSourceLink art={cover} />}
+          </>
+        ) : book ? (
+          <BookCover book={book} width={46} />
+        ) : (
+          <View style={styles.icon}>
+            <Ionicons name={TEXT_KIND_ICONS[item.kind]} size={20} color={Colors.textMuted} />
+          </View>
+        )}
+      </View>
       <View style={styles.cardText}>
         <Text style={item.kind === 'snippet' ? styles.snippet : styles.title}>{item.title}</Text>
         <View style={styles.meta}>
@@ -97,6 +111,7 @@ const LibraryCard = React.memo(function LibraryCard({ item, half, locked, progre
           </View>
         )}
       </View>
+      {item.kind === 'song' && progress && progress.total > 0 && <ProgressRing percent={progress.percent} size={46} />}
     </Pressable>
   );
 });
@@ -142,6 +157,24 @@ export default function LibraryScreen() {
   const countedSongs = useMemo(() => songs.filter((s) => countedIds.has(s.id)), [songs, countedIds]);
   const progress = useWordProgress(countedSongs);
 
+  const coverEntries = useSongCovers((s) => s.entries);
+  const coversFailed = useSongCovers((s) => s.failed);
+  const findCovers = useSongCovers((s) => s.find);
+  // Covers of the songs on screen and the next few, only while All shows
+  useEffect(() => {
+    if (!focused || !onScreen.length) return;
+    const listed = shown.flatMap((item) => (item.kind === 'song' ? [item.song] : []));
+    const from = listed.findIndex((song) => song.id === onScreen[0]);
+    if (from >= 0) findCovers(listed.slice(from, from + onScreen.length + COVERS_AHEAD));
+  }, [focused, onScreen, shown, findCovers]);
+  const coverOf = useCallback(
+    (song: Song) => {
+      const art = shownCover(song, coverEntries[song.id]);
+      return art === undefined && coversFailed[song.id] === coverKeyOf(song) ? null : art;
+    },
+    [coverEntries, coversFailed],
+  );
+
   const open = useCallback(
     (item: LibraryItem) => {
       if (item.kind === 'song') openSongCard(item.song, navigation);
@@ -169,7 +202,7 @@ export default function LibraryScreen() {
         numColumns={columns}
         columnWrapperStyle={columns > 1 ? styles.columns : undefined}
         contentContainerStyle={[styles.list, { paddingTop: hiding.top, paddingBottom: 40 + bottomInset }]}
-        extraData={progress}
+        extraData={[progress, coverOf]}
         onViewableItemsChanged={onViewableItemsChanged}
         windowSize={7}
         renderItem={({ item }) => (
@@ -178,6 +211,7 @@ export default function LibraryScreen() {
             half={columns > 1}
             locked={item.kind === 'song' && quizLockedSong === item.id}
             progress={item.kind === 'song' ? progress.get(item.id) : undefined}
+            cover={item.kind === 'song' ? coverOf(item.song) : undefined}
             state={item.kind === 'book' ? bookState(item.group[0], reimporting, downloading) : undefined}
             onOpen={open}
             onHold={hold}
@@ -185,7 +219,7 @@ export default function LibraryScreen() {
         )}
       />
     ),
-    [shown, columns, bottomInset, hiding.top, hiding.listProps, progress, quizLockedSong, downloading, reimporting, open, hold, onViewableItemsChanged],
+    [shown, columns, bottomInset, hiding.top, hiding.listProps, progress, quizLockedSong, downloading, reimporting, open, hold, onViewableItemsChanged, coverOf],
   );
 
   const toggleSearch = () => {
@@ -222,6 +256,7 @@ const styles = StyleSheet.create({
   half: { flex: 1, maxWidth: '50%' },
   pressed: { opacity: 0.8 },
   locked: { opacity: 0.55 },
+  lead: { width: COVER_SIZE, alignItems: 'center', gap: 4 },
   icon: { width: 46, height: 46, borderRadius: 23, backgroundColor: Colors.surfaceLight, alignItems: 'center', justifyContent: 'center' },
   cardText: { flex: 1, minWidth: 0, gap: 4 },
   title: { fontSize: 16, fontWeight: '600', color: Colors.text },

@@ -54,3 +54,13 @@ describe('LYR-550: song covers in Library > Songs', () => {
     expect(screen).toContain('<CoverSourceLink art={cover} />');
   });
 });
+
+describe('LYR-601: song covers in Library > All', () => {
+  it('shows a song cover as Songs does, looked up for the songs on screen, with the ring still there', () => {
+    const screen = read('src/screens/LibraryScreen.tsx');
+    expect(screen).toContain('<SongCoverArt art={cover} />');
+    expect(screen).toContain('<CoverSourceLink art={cover} />');
+    expect(screen).toContain('findCovers(listed.slice(from, from + onScreen.length + COVERS_AHEAD))');
+    expect(screen).toContain("item.kind === 'song' && progress && progress.total > 0 && <ProgressRing");
+  });
+});

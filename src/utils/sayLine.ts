@@ -195,6 +195,10 @@ export function liveSaid(words: { text: string }[], heardSoFar: string, said: Re
   return found;
 }
 
+/** Whether a word of the line can be tapped to be said on its own: one a try missed that still has points to earn (LYR-596) */
+export const saysAlone = (word: SayLineWord, said: boolean, tries: number, practice: boolean): boolean =>
+  !practice && tries > 0 && !said && word.earn === 'points';
+
 /** "in 3 h" or "in 40 min": how long a resting word's Speaking still rests */
 export function restsIn(until: number, now: number): string {
   const minutes = Math.max(1, Math.ceil((until - now) / 60000));

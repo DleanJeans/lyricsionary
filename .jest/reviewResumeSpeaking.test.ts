@@ -80,8 +80,10 @@ describe('a reload keeps the bonus Speaking quiz and Say the whole line as they 
     expect(review).toMatch(/onOpen=\{\(open\) => setSayIt\(\(was\) => \(was \? \{ \.\.\.was, lineOpen: open, line: undefined \} : was\)\)\}/);
     const panel = read('SayLine.tsx');
     expect(panel).toMatch(/new Set<number>\(resumed\?\.earned\)/);
-    // The only start by itself is for the press that opened the panel (LYR-595), never a restored one
-    expect(panel.match(/speech\.listen\(/g)).toHaveLength(1);
+    // It starts only for a press: the one that opened the panel (LYR-595) or a tap on a missed word (LYR-596), never a restored one
+    expect(panel.match(/speech\.listen\(/g)).toHaveLength(2);
+    expect(panel).toMatch(/if \(solo\?\.on\) speech\.listen\(\)/);
+    expect(panel).toMatch(/useState<\{ i: number; on: boolean \} \| null>\(null\)/);
     expect(panel).toMatch(/takeStart\?\.\(\) && speech\.mode === 'recognizer'\) speech\.listen\(\)/);
     expect(read('SayItRow.tsx')).not.toMatch(/speech\.listen\(/);
   });

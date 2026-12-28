@@ -3,7 +3,7 @@ import { join } from 'path';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { listenOptions, listenWith } from '../src/services/speechRecognition';
 import type { WordEntry } from '../src/types';
-import { heardWord, linePoints, liveSaid, newlySaid, restsIn, SAY_LINE_TYPE, sayLineEarn, sayLineWords } from '../src/utils/sayLine';
+import { heardWord, linePoints, liveSaid, newlySaid, restsIn, SAY_LINE_TYPE, sayLineEarn, sayLineWords, saysAlone } from '../src/utils/sayLine';
 import { afterTypeAnswer, setSpeakingOff, skillPoints, skillType, type SkillWord } from '../src/utils/skills';
 import { lineAnswerChanges } from '../src/utils/wordQuiz';
 
@@ -132,7 +132,7 @@ describe('Say the line (LYR-211)', () => {
       expect(panel).toMatch(/said=\{said\.has\(i\) \|\| live\.has\(i\)\}/);
       // Added to, never taken from, while listening; then counted when the try ends
       expect(panel).toMatch(/new Set\(\[\.\.\.liveRef\.current, \.\.\.fresh\]\)/);
-      expect(panel).toMatch(/newlySaid\(words, alternatives, saidRef\.current\), \.\.\.liveRef\.current/);
+      expect(panel).toMatch(/newlySaid\(words, alternatives, saidRef\.current\) :[^;]+;\s+const fresh = \[\.\.\.new Set\(\[\.\.\.got, \.\.\.liveRef\.current\]\)/);
     });
   });
 
@@ -184,7 +184,7 @@ describe('Say the line (LYR-211)', () => {
     // What was heard shows above the mic
     const panel = src('components/SayLine.tsx');
     expect(panel.indexOf('<HeardTry')).toBeLessThan(panel.indexOf('<MicButton'));
-    expect(panel).toMatch(/<MicButton speech=\{speech\} what="line" \/>/);
+    expect(panel).toMatch(/<MicButton speech=\{speech\} what=\{alone === null \? 'line' : 'word'\} \/>/);
   });
 
   it('starts the mic with the press that opens it, not when the panel only comes back (LYR-595)', () => {
@@ -192,5 +192,21 @@ describe('Say the line (LYR-211)', () => {
     expect(panel).toMatch(/if \(takeStart\?\.\(\) && speech\.mode === 'recognizer'\) speech\.listen\(\)/);
     expect(src('components/SayMore.tsx')).toMatch(/pressed\.current = true;\s+onOpen\(true\)/);
     expect(src('screens/LearnScreen.tsx')).toMatch(/sayLinePressed\.current = lineIndex !== sayLineIndex;\s+setSayLineIndex\(lineIndex\)/);
+  });
+
+  it('lets a missed word with points left be tapped and said on its own (LYR-596)', () => {
+    const words = sayLineWords('steh im Regen', (t) => (t === 'Regen' ? word('regen') : undefined), now);
+    const regen = words[2];
+    expect(saysAlone(regen, false, 1, false)).toBe(true);
+    // Not before a try, once said, in practice, or with nothing to earn
+    expect(saysAlone(regen, false, 0, false)).toBe(false);
+    expect(saysAlone(regen, true, 1, false)).toBe(false);
+    expect(saysAlone(regen, false, 1, true)).toBe(false);
+    expect(saysAlone(words[0], false, 1, false)).toBe(false);
+    const panel = src('components/SayLine.tsx');
+    // The tap starts the mic on that word alone, and only that word can count from it
+    expect(panel).toMatch(/word: alone === null \? line : words\[alone\]\.text[^\n]+line: alone === null/);
+    expect(panel).toMatch(/if \(solo\?\.on\) speech\.listen\(\);/);
+    expect(panel).toMatch(/heardWord\(alternatives, words\[alone\]\.text\) \? \[alone\] : \[\]/);
   });
 });

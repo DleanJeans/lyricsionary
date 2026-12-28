@@ -4,7 +4,7 @@ import { StyleSheet, TouchableOpacity, View, type StyleProp, type ViewStyle } fr
 import { Colors, Radius, ui } from '../constants/theme';
 import { speechDeviceWord } from '../services/speechRecognition';
 import type { WordEntry } from '../types';
-import { liveSaid, newlySaid, restsIn, resumedLineWords, sayLineWords, type SavedSayLine, type SayLineWord } from '../utils/sayLine';
+import { heardWord, liveSaid, newlySaid, restsIn, saysAlone, resumedLineWords, sayLineWords, type SavedSayLine, type SayLineWord } from '../utils/sayLine';
 import LinePanel from './LinePanel';
 import { HeardTry, MicButton, SpeakDictation, speakStatus, useSpeakWord } from './SpeakWord';
 import { LevelStepRow } from './LevelStep';
@@ -37,7 +37,8 @@ interface Props {
 /**
  * Learn's Say the line (LYR-211): the whole lyric line said into the mic. Each of its words turns green
  * as it's heard, while the line is still being said (LYR-411), and once the try ends each saved word earns its Speaking points the first time; missed words stay open
- * for the next try, so saying just those is enough. Opens where Dictate's panel does. The mic, the
+ * for the next try, so saying just those is enough, and a missed word with points left can be tapped to be
+ * said on its own (LYR-596). Opens where Dictate's panel does. The mic, the
  * "Heard" box and Dictation for a browser without a recognizer are Say the word's (SpeakWord.tsx).
  */
 export default function SayLine({ line, language, findEntry, onPlay, onClose, onSaid, takeStart, review, kept, onProgress, style }: Props) {
@@ -53,11 +54,16 @@ export default function SayLine({ line, language, findEntry, onPlay, onClose, on
   // Green so far in the try going on. A word stays green even if the recognizer changes its mind about it, and counts when the try ends
   const [live, setLive] = useState<ReadonlySet<number>>(new Set());
   const liveRef = useRef(live);
+  // The missed word tapped to be said on its own (LYR-596): `on` while the mic listens for it, kept after for why it didn't count
+  const [solo, setSolo] = useState<{ i: number; on: boolean } | null>(null);
+  const alone = solo?.on ? solo.i : null;
   const setLiveSaid = (next: ReadonlySet<number>) => {
     liveRef.current = next;
     setLive(next);
   };
   const onLive = (text: string) => {
+    // A word said on its own counts once the try ends: nothing else of the line turns green on the way
+    if (alone !== null) return;
     if (!text) return setLiveSaid(new Set());
     const fresh = liveSaid(words, text, saidRef.current).filter((i) => !saidRef.current.has(i) && !liveRef.current.has(i));
     if (fresh.length) setLiveSaid(new Set([...liveRef.current, ...fresh]));
@@ -77,7 +83,8 @@ export default function SayLine({ line, language, findEntry, onPlay, onClose, on
 
   const done = words.length > 0 && said.size === words.length;
   const onHeard = (alternatives: string[]) => {
-    const fresh = [...new Set([...newlySaid(words, alternatives, saidRef.current), ...liveRef.current])].filter((i) => !saidRef.current.has(i));
+    const got = alone === null ? newlySaid(words, alternatives, saidRef.current) : heardWord(alternatives, words[alone].text) ? [alone] : [];
+    const fresh = [...new Set([...got, ...liveRef.current])].filter((i) => !saidRef.current.has(i));
     setLiveSaid(new Set());
     const next = new Set([...saidRef.current, ...fresh]);
     saidRef.current = next;
@@ -94,7 +101,19 @@ export default function SayLine({ line, language, findEntry, onPlay, onClose, on
     }
     return next.size === words.length;
   };
-  const speech = useSpeakWord({ word: line, language, active: true, done, onRight: () => {}, line: true, onHeard, onLive });
+  const speech = useSpeakWord({ word: alone === null ? line : words[alone].text, language, active: true, done, onRight: () => {}, line: alone === null, onHeard, onLive });
+  // The tap starts the mic, once the recognizer has been handed the tapped word
+  useEffect(() => {
+    if (solo?.on) speech.listen();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [solo]);
+  // Once the try ends, the big mic is for the line again
+  const wasListening = useRef(false);
+  useEffect(() => {
+    if (wasListening.current && !speech.listening) setSolo((s) => (s?.on ? { i: s.i, on: false } : s));
+    wasListening.current = speech.listening;
+  }, [speech.listening]);
+  const tappable = (i: number) => speech.mode === 'recognizer' && !speech.listening && !solo?.on && saysAlone(words[i], said.has(i), tries, practice);
   // Opened by a press: no second tap on the mic. Not when the panel only comes back (a reload, a tab switch)
   useEffect(() => {
     if (takeStart?.() && speech.mode === 'recognizer') speech.listen();
@@ -110,12 +129,18 @@ export default function SayLine({ line, language, findEntry, onPlay, onClose, on
     saidRef.current = new Set();
     setSaid(new Set());
     setTries(0);
+    setSolo(null);
   };
 
+  // Why the last word said on its own didn't count, pointing back at it
+  const soloNote = solo && !said.has(solo.i) ? speech.note?.replace('Tap the mic and try again.', `Tap “${words[solo.i].text}” to try again.`) : undefined;
+  const missedOne = words.some((_, i) => tappable(i));
   const status = speech.off
     ? `This ${speechDeviceWord()} can't recognize speech`
     : speech.listening
-      ? speech.hearing ? 'Listening… say the line now' : 'Getting ready…'
+      ? speech.hearing ? (alone === null ? 'Listening… say the line now' : `Listening… say “${words[alone].text}” now`) : 'Getting ready…'
+      : soloNote ? soloNote
+      : missedOne ? `${said.size} of ${words.length} words. Tap the mic for the rest, or a missed word to say it alone`
       : tries > 0 && said.size > 0
         ? `${said.size} of ${words.length} words. Tap the mic for the rest`
         : speakStatus(speech, 'Tap the mic and say the whole line');
@@ -124,7 +149,7 @@ export default function SayLine({ line, language, findEntry, onPlay, onClose, on
     <LinePanel title={review ? 'Say the whole line' : 'Say the line'} onPlay={onPlay} onClose={onClose} closeLabel="Close Say the line" style={style}>
       <View style={styles.chips}>
         {words.map((word, i) => (
-          <WordChip key={i} word={word} said={said.has(i) || live.has(i)} missed={tries > 0 && !said.has(i) && !live.has(i)} practice={practice} now={opened} />
+          <WordChip key={i} word={word} said={said.has(i) || live.has(i)} missed={tries > 0 && !said.has(i) && !live.has(i)} practice={practice} now={opened} speaking={alone === i} onPress={tappable(i) ? () => setSolo({ i, on: true }) : undefined} />
         ))}
       </View>
       {done ? (
@@ -143,9 +168,9 @@ export default function SayLine({ line, language, findEntry, onPlay, onClose, on
         <View style={styles.middle}>
           <HeardTry speech={speech} />
           <SpeakDictation speech={speech} />
-          {speech.mode !== 'dictation' && <MicButton speech={speech} what="line" />}
+          {speech.mode !== 'dictation' && <MicButton speech={speech} what={alone === null ? 'line' : 'word'} />}
           <Text style={styles.status}>{status}</Text>
-          {speech.listening && speech.live ? <Text style={styles.live}>{speech.live}</Text> : null}
+          {speech.listening && alone === null && speech.live ? <Text style={styles.live}>{speech.live}</Text> : null}
         </View>
       )}
       {!done && (
@@ -167,10 +192,17 @@ export default function SayLine({ line, language, findEntry, onPlay, onClose, on
   );
 }
 
-/** One word of the line: green once said, dashed red when a try missed it, with what saying it earns */
-function WordChip({ word, said, missed, practice, now }: { word: SayLineWord; said: boolean; missed: boolean; practice: boolean; now: number }) {
+/** One word of the line: green once said, dashed red when a try missed it, with what saying it earns; a mic on it when it can be tapped and said alone */
+function WordChip({ word, said, missed, practice, now, speaking, onPress }: { word: SayLineWord; said: boolean; missed: boolean; practice: boolean; now: number; speaking: boolean; onPress?: () => void }) {
   let tag: React.ReactNode = null;
-  if (!practice && word.earn === 'points') tag = <Text style={styles.tagPoints}>+{word.points}</Text>;
+  if (!practice && word.earn === 'points') {
+    tag = (
+      <View style={styles.tagRow}>
+        {onPress || speaking ? <Ionicons name="mic" size={11} color={Colors.primaryLight} /> : null}
+        <Text style={styles.tagPoints}>+{word.points}</Text>
+      </View>
+    );
+  }
   else if (!practice && word.earn === 'resting' && word.restsUntil) {
     tag = (
       <View style={styles.tagRow}>
@@ -189,10 +221,20 @@ function WordChip({ word, said, missed, practice, now }: { word: SayLineWord; sa
   const label = [word.text, said ? 'said' : missed ? 'missed' : '', !practice && word.earn === 'points' ? `${word.points} Speaking points` : '', !practice && word.earn === 'resting' ? 'Speaking resting' : '', !practice && word.earn === 'full' ? 'Speaking full' : '']
     .filter(Boolean)
     .join(', ');
-  return (
-    <View style={[styles.chip, said && styles.chipSaid, missed && styles.chipMissed]} accessible accessibilityLabel={label}>
+  const style = [styles.chip, said && styles.chipSaid, missed && styles.chipMissed, speaking && styles.chipSpeaking];
+  const inside = (
+    <>
       <Text style={[styles.chipWord, said && { color: Colors.success }]}>{word.text}</Text>
       {tag}
+    </>
+  );
+  return onPress ? (
+    <TouchableOpacity style={style} onPress={onPress} accessibilityRole="button" accessibilityLabel={`Say ${label}`}>
+      {inside}
+    </TouchableOpacity>
+  ) : (
+    <View style={style} accessible accessibilityLabel={label}>
+      {inside}
     </View>
   );
 }
@@ -202,6 +244,7 @@ const styles = StyleSheet.create({
   chip: { minWidth: 46, alignItems: 'center', paddingHorizontal: 8, paddingTop: 4, paddingBottom: 3, borderRadius: 10, borderWidth: 1, borderColor: Colors.border },
   chipSaid: { borderColor: Colors.success, backgroundColor: 'rgba(0, 184, 148, 0.1)' },
   chipMissed: { borderStyle: 'dashed', borderColor: Colors.danger },
+  chipSpeaking: { borderStyle: 'solid', borderColor: Colors.primary, backgroundColor: 'rgba(108, 92, 231, 0.15)' },
   chipWord: { fontSize: 17, fontWeight: '600', color: Colors.text },
   tagPoints: { fontSize: 11, fontWeight: '700', color: Colors.primaryLight },
   tagRow: { flexDirection: 'row', alignItems: 'center', gap: 3 },

@@ -18,7 +18,7 @@ describe('press-buttons: the screens a change can touch', () => {
 
   it('presses everything for a file no screen imports, and nothing for docs and tests', () => {
     expect(affectedEntries(['App.tsx'], graph)).toEqual(['a', 'b']);
-    expect(affectedEntries(['docs/workflow.md', '.jest/x.test.ts'], graph)).toEqual([]);
+    expect(affectedEntries(['docs/workflow.md', '.jest/x.test.ts', 'e2e/android/run.py'], graph)).toEqual([]);
   });
 
   it('starts every entry from a file that exists', () => {

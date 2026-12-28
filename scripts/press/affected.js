@@ -60,7 +60,7 @@ const onDisk = (file) => {
 const readDisk = (file) => fs.readFileSync(path.join(ROOT, file), 'utf8');
 
 // Changes that can't alter what a button does in the web app
-const HARMLESS = /^(\.jest|\.maestro|\.eas|docs|extension|ticket-screenshots)\/|\.md$|\.native\.tsx?$|\.android\.tsx?$|\.ios\.tsx?$/;
+const HARMLESS = /^(\.jest|\.maestro|e2e|\.eas|docs|extension|ticket-screenshots)\/|\.md$|\.native\.tsx?$|\.android\.tsx?$|\.ios\.tsx?$/;
 
 /** The entries to press for these changed files: all of them when a file isn't traced to particular screens */
 function affectedEntries(changed, { read = readDisk, exists = onDisk, entries = ENTRIES } = {}) {

@@ -14,6 +14,10 @@ describe('picking a language', () => {
     }
   });
 
+  it("ends the list over Android's system buttons", () => {
+    expect(read('components/LanguageDropdown.tsx')).toContain('height - insets.bottom');
+  });
+
   it('tells the dropdown when it was opened from inside a Modal, where no status bar is to be added', () => {
     for (const file of ['components/Dialog.tsx', 'components/ActionSheet.tsx', 'components/ReviewSession.tsx']) {
       expect(read(file)).toContain('<InModal.Provider value>');

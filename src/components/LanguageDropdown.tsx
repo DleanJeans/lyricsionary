@@ -1,5 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import React, { useState } from 'react';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FlatList, Platform, Pressable, StatusBar, StyleSheet, TouchableOpacity, View, useWindowDimensions } from 'react-native';
 import AppModal from './AppModal';
 import { searchLanguages } from '../constants/languages';
@@ -43,10 +44,11 @@ export default function LanguageDropdown({ anchor, width, align, value, multiple
   // The Modal's own height: on Android the window's leaves out the system bars
   const [height, setHeight] = useState(screen.height);
   const keyboardTop = useKeyboardTop();
+  const insets = useSafeAreaInsets();
   // On Android the translucent Modal starts above the status bar, but measureInWindow of the app's window doesn't count it
   const statusBar = Platform.OS === 'android' && !inModal ? StatusBar.currentHeight ?? 0 : 0;
   // A browser's keyboard or toolbars shrink the window but not the Modal
-  const floor = keyboardTop ?? (Platform.OS === 'web' ? Math.min(height, screen.height) : height);
+  const floor = keyboardTop ?? (Platform.OS === 'web' ? Math.min(height, screen.height) : height - insets.bottom);
   const place = placeDropdown({ ...anchor, y: anchor.y + statusBar }, { width: screen.width, height }, floor, width, align);
 
   const { top, rest } = languageSections(languages, likely);

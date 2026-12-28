@@ -70,7 +70,7 @@ export default function ProgressPanel({ onOpenWord, onLeave, inset }: { onOpenWo
         <ScrollView style={styles.scroll} contentContainerStyle={content} showsVerticalScrollIndicator={false}>
           {ready && (
             <>
-              <ProgressStats />
+              <ProgressStats onLeave={onLeave} />
               <UsageTime />
             </>
           )}

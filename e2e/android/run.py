@@ -616,13 +616,36 @@ def test_step():
         device.screenshot(f'{name}-sheet-down')
         alive(name)
 
+    def reach(name, _):
+        # The button to the next step (LYR-591), in Review setup and on the sidebar's level card; each starts its one word
+        start(review=True)
+        press('reach review', r'Review mode.*', 10)
+        wait(r'Reach A0\.3 in French.*', 30)
+        device.screenshot(f'{name}-setup')
+        press('reach setup', r'Reach A0\.3 in French.*', 6)
+        device.screenshot(f'{name}-setup-started')
+        alive(name)
+        start(review=True)
+        device.launch('lyricsionary://songs')
+        time.sleep(8)
+        width, height = device.size()
+        device.swipe(width - 110, height // 2, width // 4, height // 2, 300)
+        time.sleep(5)
+        press('progress', r'Progress', 6)
+        device.screenshot(f'{name}-card')
+        press('reach card', r'Reach A0\.3 in French.*', 6)
+        device.screenshot(f'{name}-card-started')
+        quiz = json.loads(device.read_storage()['@lyricsionary_review_progress'])
+        assert quiz.get('current'), f'no review started: {list(quiz)}'
+        alive(name)
+
     failed = []
     try:
         for motion in (0, 1):
             # The app reads reduced motion from this setting as it starts
             shell(f'settings put global transition_animation_scale {motion}')
             kind = 'moving' if motion else 'still'
-            for run, check, count in ((f'70-step-guess-{kind}', guess, 12 if motion else 9), (f'71-step-review-{kind}', review, 14 if motion else 16), *(() if motion else ((f'72-step-{kind}', places, 0),))):
+            for run, check, count in ((f'70-step-guess-{kind}', guess, 12 if motion else 9), (f'71-step-review-{kind}', review, 14 if motion else 16), *(() if motion else ((f'72-step-{kind}', places, 0), (f'73-reach-{kind}', reach, 0)))):
                 try:
                     check(run, count)
                 except Exception as error:

@@ -2077,7 +2077,7 @@ export default function LearnScreen() {
     // A review needs no song open; the Song | Quiz | Write switch stays on top, Song off
     if (hostedReview) {
       const reviewSwitch = (
-        <ReviewSwitches source={writing ? undefined : reviewSourceOf(hostedReview)} started={isReviewStarted(reviewStatus, !!hostedReview.resume)}>
+        <ReviewSwitches source={writing ? undefined : reviewSourceOf(hostedReview)} started={isReviewStarted(reviewStatus, !!(hostedReview.resume || hostedReview.startSize))}>
           <LearnModeSwitch
             mode={writing ? 'write' : 'quiz'}
             disabledModes={['song']}
@@ -2570,7 +2570,7 @@ export default function LearnScreen() {
   const reviewPicking = !reviewStatus || (reviewStatus.label === 'Review' && !reviewStatus.counting);
   const namesHidden = !!hostedReview && (placeholderSong === song?.id ? !reviewStatus?.item : inQuiz && reviewPicking);
   // A line-by-line quiz is a review under way too
-  const reviewStarted = hostedReview ? isReviewStarted(reviewStatus, !!hostedReview.resume) : !!quizMode;
+  const reviewStarted = hostedReview ? isReviewStarted(reviewStatus, !!(hostedReview.resume || hostedReview.startSize)) : !!quizMode;
   const reviewPosition = reviewBadgePosition(reviewStatus);
   const quizBadge = hostedReview ? reviewPosition : 0; // no due count outside a review (it was capped at 8, so it looked the same for every song)
   const quizTotal = hostedReview && reviewPosition > 0 ? reviewStatus?.total : undefined;

@@ -241,9 +241,12 @@ export function cefrProgress(words: WordEntry[], language: string, skill: Skill 
   return levelFor(language, skill, parts, extra / Math.max(1, best.size));
 }
 
+/** The skills a language's average is of: Speaking only when it's practiced there */
+export const levelSkills = (language: string): Skill[] => SKILLS.filter((s) => s !== 'speaking' || isSpeakingOn(language));
+
 /** Each skill's level for a language, Speaking only when it's practiced there, and their average */
 export function cefrSkills(words: WordEntry[], language: string, lists?: KnownLists): { skills: CefrProgress[]; average: CefrProgress } {
-  const skills = SKILLS.filter((s) => s !== 'speaking' || isSpeakingOn(language)).map((s) => cefrProgress(words, language, s, lists));
+  const skills = levelSkills(language).map((s) => cefrProgress(words, language, s, lists));
   const mean = (part: CefrPart) => skills.reduce((sum, p) => sum + p.parts[part], 0) / Math.max(1, skills.length);
   const extra = skills.find((p) => p.skill === 'meaning')?.extraMeanings ?? 0;
   return { skills, average: levelFor(language, 'average', { whole: mean('whole'), half: mean('half') }, extra, skills.length) };

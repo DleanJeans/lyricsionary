@@ -856,6 +856,12 @@ export function askedAlone(all: WordEntry[]): (w: WordEntry) => boolean {
   return (w) => isCjkWord(w.word) || /\s/.test(w.word.trim()) || !inPhrases.get(w.language)?.has(phraseWordKey(w.word));
 }
 
+/** Whether Review asks a word on its own at all, due or not: not one ignored in lines, or part of a saved phrase */
+export const asksWord = (all: WordEntry[]) => {
+  const alone = askedAlone(all);
+  return (w: WordEntry) => !isIgnoredForLines(w.word, w.language) && alone(w);
+};
+
 /**
  * The words due for review. A single word that is part of a saved phrase of the same language
  * (`all` is every saved word, by default `words`) isn't asked on its own: the phrase is.

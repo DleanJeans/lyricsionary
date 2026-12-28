@@ -17,7 +17,7 @@ describe('sidebar tabs', () => {
 
   it('Today has the streaks and word of the day, Progress the stats and time', () => {
     expect(pane('today')).toMatch(/<SidebarStreaks \/>[\s\S]*<WordOfTheDay /);
-    expect(pane('progress')).toMatch(/<ProgressStats \/>[\s\S]*<UsageTime \/>/);
+    expect(pane('progress')).toMatch(/<ProgressStats onLeave=\{onLeave\} \/>[\s\S]*<UsageTime \/>/);
   });
 
   it('Songs has what plays songs, its switches and the browser extension (LYR-368, LYR-164)', () => {

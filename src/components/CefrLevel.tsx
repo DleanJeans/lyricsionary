@@ -163,7 +163,7 @@ export function CefrCard({ progress, onOpen }: { progress: CefrProgress; onOpen:
 }
 
 /** Each language's level in a row: flag, level, bar to the next level; tapping one picks it */
-export function CefrLanguageRows({ all, onPress }: { all: CefrProgress[]; onPress: (p: CefrProgress) => void }) {
+export function CefrLanguageRows({ all, onPress, action }: { all: CefrProgress[]; onPress: (p: CefrProgress) => void; /** Right of a row's numbers, e.g. the button that reaches the next step (LYR-591) */ action?: (p: CefrProgress) => React.ReactNode }) {
   return (
     <>
       {all.map((p, i) => (
@@ -183,10 +183,15 @@ export function CefrLanguageRows({ all, onPress }: { all: CefrProgress[]; onPres
             <View style={{ marginVertical: 6 }}>
               <CefrMiniBar progress={p} />
             </View>
-            <Text style={styles.langSub}>
-              {n(p.mastered)} words · {toNextLabel(p)}
-            </Text>
-            {p.pointsLeft ? <Text style={styles.langSub}>{pointsLabel(p)} to go</Text> : null}
+            <View style={styles.langBottom}>
+              <View style={styles.langNumbers}>
+                <Text style={styles.langSub}>
+                  {n(p.mastered)} words · {toNextLabel(p)}
+                </Text>
+                {p.pointsLeft ? <Text style={styles.langSub}>{pointsLabel(p)} to go</Text> : null}
+              </View>
+              {action?.(p)}
+            </View>
           </View>
         </TouchableOpacity>
       ))}
@@ -461,6 +466,9 @@ const styles = StyleSheet.create({
   langFlag: { fontSize: 20 },
   langTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   langName: { fontSize: 14, fontWeight: '700', color: Colors.text, flexShrink: 1 },
+  // In the phone's drawer the button goes under the numbers
+  langBottom: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: 8, rowGap: 6 },
+  langNumbers: { flexShrink: 1 },
   langSub: { fontSize: 12, color: Colors.textSecondary },
   overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.55)', justifyContent: 'flex-end' },
   sheet: {

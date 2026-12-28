@@ -8,6 +8,8 @@ import { useStoreWhileShown } from '../hooks/useStoreWhileShown';
 import { weekCaption, weekDays, weekTotals } from '../utils/activity';
 import { Text } from './Text';
 import { CefrLanguageRows, CefrSheet } from './CefrLevel';
+import { NextLevelAction } from './ReachLevel';
+import { nextLevelKey, useNextLevels } from '../hooks/useNextLevels';
 import { LEVEL_RANGES } from '../utils/skills';
 import { cefrByLanguage, type CefrProgress } from '../utils/cefr';
 import { SKILL_ICONS, SKILL_NAMES, SKILLS, type Skill } from '../utils/skills';
@@ -77,7 +79,7 @@ function WeekChart({ days }: { days: { day: string; label: string; answers: numb
 }
 
 /** The sidebar's Progress tab: the 7-day chart with the week's answers and saved words, words by score and vocabulary level */
-export default function ProgressStats() {
+export default function ProgressStats({ onLeave }: { /** The phone's drawer closes before a review opens */ onLeave?: () => void }) {
   const activity = useStore((s) => s.activity);
   const now = Date.now();
   const week = weekTotals(activity, now);
@@ -92,6 +94,8 @@ export default function ProgressStats() {
   // The skill the vocabulary level shows: Meaning, the other skills, then their average
   const [levelSkill, setLevelSkill] = React.useState<Skill | 'average'>('meaning');
   const cefrLevels = React.useMemo(() => cefrByLanguage(words.filter((w) => !isLanguageExcluded(excludedLanguages, w.language)), knownLists, (l) => isLanguageExcluded(excludedLanguages, l), levelSkill), [words, excludedLanguages, knownLists, levelSkill]);
+  // The next step of each language that a review could reach now (LYR-591)
+  const nextLevels = useNextLevels(cefrLevels, words);
   const rotateSkill = () => setLevelSkill((cur) => { const order = [...SKILLS, 'average' as const]; return order[(order.indexOf(cur) + 1) % order.length]; });
   const [cefrSheet, setCefrSheet] = React.useState<CefrProgress | null>(null);
   return (
@@ -111,7 +115,7 @@ export default function ProgressStats() {
               <Ionicons name="sync-outline" size={14} color={Colors.textSecondary} />
             </TouchableOpacity>
           </View>
-          <CefrLanguageRows all={cefrLevels} onPress={setCefrSheet} />
+          <CefrLanguageRows all={cefrLevels} onPress={setCefrSheet} action={(p) => <NextLevelAction next={nextLevels[nextLevelKey(p)]} onStart={onLeave} />} />
           <CefrSheet progress={cefrSheet} onClose={() => setCefrSheet(null)} />
         </View>
       )}

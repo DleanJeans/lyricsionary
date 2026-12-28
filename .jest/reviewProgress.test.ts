@@ -146,7 +146,7 @@ describe('LYR-72: a finished or new round does not come back after a restart', (
     expect(src()).toMatch(/const chooseAgain = \(\) => \{\n\s*\/\/[^\n]*\n\s*if \(inline && !preview\) clearReviewProgress\(\);/);
   });
   it('a review carried on after a restart goes back to the usual setup', () => {
-    expect(src()).toMatch(/if \(props\.resume\) return <LanguageReview \{\.\.\.props\} skills=\{getHostedReview\(\)\?\.skills\} onChoose=\{setupAfterResume\} \/>/);
+    expect(src()).toMatch(/if \(props\.resume \|\| props\.toSetup\) return <LanguageReview \{\.\.\.props\} skills=\{getHostedReview\(\)\?\.skills\} onChoose=\{setupAfterResume\} \/>/);
   });
   it('the tab badge total matches the header: a missed word queued for a retry does not add to it, even during the retry round', () => {
     expect(src()).toMatch(/total: plannedTotal \+ doneBefore, finished/);

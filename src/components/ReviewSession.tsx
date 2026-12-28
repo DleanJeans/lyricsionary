@@ -77,13 +77,16 @@ import { perfMark, perfMarkPainted, perfTime, usePerfRender } from '../utils/per
 import SwitchQuizButton from './SwitchQuizButton';
 import { enterGoesNext } from '../utils/quizKeys';
 import WordQuiz, { AnswerAudio, ListenAudio, flushPendingQuizSaves, PickCheckButton, QUIZ_GAP, type AnsweredVerdict, type PickCheck } from './WordQuiz';
-import { type AnswerDetails, type Song, type WordEntry } from '../types';
+import { type AnswerDetails, type Song, type TextSource, type WordEntry } from '../types';
 import { QuizAwayContext, QuizResumedContext } from '../hooks/useAnswerTimer';
 import { holdLevelsForReview } from '../utils/earnedPoints';
 import { useAnswerIpa } from '../hooks/useAnswerIpa';
 import QuickBonusBar from './QuickBonusBar';
 import { dueCountAt } from '../utils/reviewReminder';
-import { cefrProgress } from '../utils/cefr';
+import { cefrProgress, cefrSkills, type CefrProgress } from '../utils/cefr';
+import { offeredLevelReviews } from '../utils/levelReview';
+import { useNextLevels } from '../hooks/useNextLevels';
+import { NextLevelStrip } from './ReachLevel';
 import { compactLevelGains, reviewLevelGains } from '../utils/reviewLevels';
 import { cancelReviewLabel, retryColumns, segmentTone, showsCancelReview } from '../utils/reviewBar';
 import { CefrFlagRing, CefrMiniBar, CefrPill, pointsToNextLabel, toNextLabel } from './CefrLevel';
@@ -130,6 +133,10 @@ interface ReviewSessionProps {
   onChoose?: () => void;
   /** A review carried on after a reload: goes straight to its words, whatever their languages */
   resume?: boolean;
+  /** It has a setup of its own to go back to (HostedReview's `setup`): one carried on after a reload, or one to the next level (LYR-591) */
+  toSetup?: boolean;
+  /** Which of All | Songs | Books | Snippets it asks, for the next level's review started from its setup */
+  source?: TextSource;
   /** A warm-up before a song or chapter (LYR-370): goes back there once its words are asked, or when cancelled, with no Review done */
   onDone?: () => void;
   /** Only these words are asked: counts, "more words" and swaps leave the rest out (Books' Learn, LYR-267) */
@@ -385,7 +392,7 @@ function interleaveLanguages(items: ReviewItem[], languages: string[]): ReviewIt
   return out;
 }
 
-/** Back to setup from a review carried on after a reload: the setup the app opens with, for the words due now */
+/** Back to setup from a review carried on after a reload, or to the next level: the setup the app opens with, for the words due now */
 function setupAfterResume() {
   const setup = getHostedReview()?.setup?.();
   if (setup) startReview(setup);
@@ -505,17 +512,30 @@ export default function ReviewSession(props: ReviewSessionProps) {
     () => answeredDueCounts(answeredToday, languages, skills, Date.now()),
     [answeredToday, languages, skillsPicked] // eslint-disable-line react-hooks/exhaustive-deps
   );
+  // The next step of each language and skill, once the picker shows: the nearest one a review could reach is offered (LYR-591)
+  const [stepLevels, setStepLevels] = useState<CefrProgress[] | null>(null);
+  useEffect(() => {
+    if (!choosing || !props.dueTotals || !languages.length) return;
+    let live = true;
+    void afterPaint(() => {
+      if (live) setStepLevels(languages.flatMap((l) => cefrSkills(allWords, l, knownLists).skills));
+    });
+    return () => {
+      live = false;
+    };
+  }, [choosing, props.dueTotals, languages, allWords, knownLists]);
+  const nextLevels = useNextLevels(choosing ? stepLevels : null, allWords, poolWords);
   // Which of the two buttons is building its review
   const [startingGoal, setStartingGoal] = useState(false);
   const insets = useSafeAreaInsets();
   // The choice shows again (first time or back from the done screen): Learn hides the song header for it
   useEffect(() => {
     // Not for a review carried on after a reload: it shows its quiz at once, and this would hide its song's names
-    if (!started && askSetup && !props.resume && !props.onDone) props.onStatus?.({ index: 0, total: 0, finished: false, label: 'Review' });
+    if (!started && askSetup && !props.resume && !props.toSetup && !props.onDone) props.onStatus?.({ index: 0, total: 0, finished: false, label: 'Review' });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [started]);
-  // A review carried on after a reload goes back to the usual setup (the one the app opens with), not to a count of its own words
-  if (props.resume) return <LanguageReview {...props} skills={getHostedReview()?.skills} onChoose={setupAfterResume} />;
+  // A review carried on after a reload, or to the next level, goes back to the usual setup (the one the app opens with), not to a count of its own words
+  if (props.resume || props.toSetup) return <LanguageReview {...props} skills={getHostedReview()?.skills} onChoose={setupAfterResume} />;
   if (props.onDone) return <LanguageReview {...props} onChoose={props.onDone} />;
   if (!askSetup) return <LanguageReview {...props} />;
   if (started) {
@@ -565,6 +585,7 @@ export default function ReviewSession(props: ReviewSessionProps) {
     setPicked(pickedSel.includes(lang) ? pickedSel.filter((l) => l !== lang) : [...pickedSel, lang]);
   };
   const goalWords = goals && skillsPicked.length ? goalRound(languages, picked, goals, counts, answeredDue) : null;
+  const levelReviews = Object.values(nextLevels).flatMap((next) => next.review ?? []);
   // Start review asks the count picked; the goal button only what's left of today's goals, in words not answered yet today
   const confirm = async (goal?: GoalRound) => {
     const langs = goal ? Object.keys(goal.words) : picked;
@@ -775,6 +796,7 @@ export default function ReviewSession(props: ReviewSessionProps) {
                 />
               </View>
             </View>
+            <NextLevelStrip reviews={offeredLevelReviews(levelReviews, picked, skillsPicked)} source={props.source} />
             {/* With a goal left to finish, that is the main button: over Start review, or beside it once a language is ticked (LYR-370) */}
             <View style={goalWords && canStart ? styles.startRow : styles.startColumn}>
               {goalWords && (

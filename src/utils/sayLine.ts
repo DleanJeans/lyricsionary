@@ -42,6 +42,8 @@ export interface SavedSayLine {
   /** Which words were said, and which of them earned their points already, by position */
   said: number[];
   earned: number[];
+  /** Which words were said right on their own, which show their IPA (LYR-597) */
+  alone?: number[];
   tries: number;
   /** Saying it again after the whole line was said: nothing more to earn */
   practice?: boolean;

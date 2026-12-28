@@ -209,4 +209,12 @@ describe('Say the line (LYR-211)', () => {
     expect(panel).toMatch(/if \(solo\?\.on\) speech\.listen\(\);/);
     expect(panel).toMatch(/heardWord\(alternatives, words\[alone\]\.text\) \? \[alone\] : \[\]/);
   });
+
+  it("shows a word's IPA only once it's been said right on its own, also after a reload (LYR-597)", () => {
+    const panel = src('components/SayLine.tsx');
+    expect(panel).toMatch(/if \(alone !== null && got\.length\) saidAlone\.current\.add\(alone\);/);
+    expect(panel).toMatch(/ipa=\{saidAlone\.current\.has\(i\) \? words\[i\]\.entry\?\.pronunciation : undefined\}/);
+    expect(panel).toMatch(/new Set<number>\(resumed\?\.alone\)/);
+    expect(panel).toMatch(/alone: \[\.\.\.saidAlone\.current\]/);
+  });
 });

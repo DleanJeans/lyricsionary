@@ -3,6 +3,7 @@ import { PanResponder, Platform, StyleSheet, View, type AccessibilityActionEvent
 import { Colors } from '../constants/theme';
 import { dayLabel, dragRange, gainBars, spanLabel, type DayRange, type RangePart } from '../utils/levelHistory';
 import { Text } from './Text';
+import { sidewaysTouch } from '../utils/sidewaysTouch';
 
 const HEIGHT = 52;
 /** The handles sit outside the window, so they never cover each other however short it is */
@@ -52,7 +53,7 @@ export default function DayRangeBar({ days, lines, range, live, onChange }: { da
       <View
         style={[styles.bar, Platform.OS === 'web' && ({ touchAction: 'none', userSelect: 'none', cursor: 'ew-resize' } as object)]}
         onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
-        {...pan.panHandlers}
+        {...pan.panHandlers} {...sidewaysTouch}
         pointerEvents="box-only"
         accessibilityRole="adjustable"
         accessibilityLabel="Days shown in the graphs"

@@ -52,6 +52,7 @@ import EditorColumns from '../components/EditorColumns';
 import { hasSongTitle } from '../utils/songTitle';
 import { findSavedSong, pickTranslationLanguage } from '../utils/nowPlaying';
 import { detectSongLanguages } from '../utils/detectSongLanguages';
+import { sidewaysTouch } from '../utils/sidewaysTouch';
 
 
 export default function EditorScreen() {
@@ -1162,7 +1163,7 @@ export default function EditorScreen() {
           )}
         </View>
       )}
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.tabBar}>
+      <ScrollView horizontal {...sidewaysTouch} showsHorizontalScrollIndicator={false} style={styles.tabBar}>
         <TouchableOpacity
           style={[styles.tab, styles.originalTab, activeTab === 0 && styles.tabActive]}
           onPress={() => {
@@ -1223,7 +1224,7 @@ export default function EditorScreen() {
         {addTranslationButton}
       </ScrollView>
       {activeTab === 0 && (extraOriginals.length > 0 || !!originalLyrics.trim()) && (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.versionRow} contentContainerStyle={styles.versionRowContent}>
+        <ScrollView horizontal {...sidewaysTouch} showsHorizontalScrollIndicator={false} style={styles.versionRow} contentContainerStyle={styles.versionRowContent}>
           {versionChips}
         </ScrollView>
       )}

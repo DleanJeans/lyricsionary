@@ -4,6 +4,7 @@ import { Text } from './Text';
 import { ui } from '../constants/theme';
 import { LANGUAGES } from '../constants/languages';
 import { SCREEN_PADDING } from '../utils/sheetInset';
+import { sidewaysTouch } from '../utils/sidewaysTouch';
 
 interface LanguageTabButtonsProps {
   selectedLanguages: string[];
@@ -80,6 +81,7 @@ export default function LanguageTabButtons({
   return (
     <ScrollView
       horizontal
+      {...sidewaysTouch}
       showsHorizontalScrollIndicator={false}
       style={styles.container}
       contentContainerStyle={styles.contentContainer}

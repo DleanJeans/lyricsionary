@@ -6,6 +6,7 @@ import { Colors } from '../constants/theme';
 import { autoGrowWeb } from '../utils/autoGrowInput';
 import { lineInputRows } from '../utils/lineInputRows';
 import { columnRowCount, editCell, mergeCellUp } from '../utils/columnLines';
+import { sidewaysTouch } from '../utils/sidewaysTouch';
 
 const GUTTER = 44;
 const MIN_COLUMN = 300;
@@ -140,7 +141,7 @@ export default function EditorColumns({ columns, headers, activeColumn, onActiva
 
   return (
     <View style={styles.frame}>
-      <ScrollView horizontal style={styles.horizontal} contentContainerStyle={styles.horizontalContent} showsHorizontalScrollIndicator={false}>
+      <ScrollView horizontal {...sidewaysTouch} style={styles.horizontal} contentContainerStyle={styles.horizontalContent} showsHorizontalScrollIndicator={false}>
         <View style={styles.grid}>
           <View style={styles.headerRow}>
             <View style={styles.gutter} />

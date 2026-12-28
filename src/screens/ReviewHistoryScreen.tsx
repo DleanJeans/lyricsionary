@@ -43,6 +43,7 @@ import { settingsBackTarget } from '../utils/settingsNav';
 import { currentLastText } from '../hooks/useLiveTexts';
 import { learnTarget } from '../utils/lastTexts';
 import { useBooks } from '../store/useBooks';
+import { sidewaysTouch } from '../utils/sidewaysTouch';
 
 /** Word chips a card measures to fill its row; more than this never fit one row */
 const CHIPS_MEASURED = 16;
@@ -210,7 +211,7 @@ function ReviewList({ reviews, onOpen }: { reviews: ReviewLog[]; onOpen: (id: st
     <>
       <Text style={styles.subtitle}>{`${lastMonth.length} ${lastMonth.length === 1 ? 'review' : 'reviews'} · ${wordsLastMonth} words in the last 30 days`}</Text>
       {languages.length > 1 && (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips} style={styles.chipScroll}>
+        <ScrollView horizontal {...sidewaysTouch} showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips} style={styles.chipScroll}>
           <Chip label="All" on={!language} onPress={() => setLanguage(null)} />
           {languages.map((l) => (
             <Chip key={l} label={`${getFlagForLanguage(l)} ${languageName(l)}`} on={language === l} onPress={() => setLanguage(l)} />

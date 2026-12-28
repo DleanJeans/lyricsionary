@@ -1,6 +1,7 @@
 import { useRef } from 'react';
 import { PanResponder, View, type StyleProp, type ViewStyle } from 'react-native';
 import { Colors } from '../constants/theme';
+import { sidewaysTouch } from '../utils/sidewaysTouch';
 
 const HANDLE = 22;
 
@@ -44,6 +45,7 @@ export default function SliderTrack({ position, onSlide, onRelease, label, min, 
       style={[{ height: 28, justifyContent: 'center' }, style]}
       onLayout={(e) => { width.current = Math.max(1, e.nativeEvent.layout.width); }}
       {...pan.panHandlers}
+      {...sidewaysTouch}
       accessibilityRole="adjustable"
       accessibilityLabel={label}
       accessibilityValue={{ min, max, now: value }}

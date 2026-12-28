@@ -11,6 +11,8 @@ import { useSynonyms } from '../utils/meaningSynonyms';
 import { splitDashedWords } from '../utils/cleanLyrics';
 import { partWordRect, solidRunBoxes } from '../utils/solidRunBoxes';
 import { liveRects, measuredRect, type MeasuredRect } from '../utils/liveRects';
+import { useSwipeBack } from './SwipeBack';
+import { isOnWords, isSwipeBack } from '../utils/swipeBack';
 
 interface SelectableTranslationProps {
   translation: string;
@@ -73,6 +75,8 @@ export default function SelectableTranslation({ translation, onSelect, value, va
   // Words split at spaces and dashes, so "desk chair" can be picked from "desk chair—even"
   const tokens = useMemo(() => splitDashedWords(translation), [translation]);
   const rects = useRef<(MeasuredRect | undefined)[]>([]);
+  const swipeBack = useSwipeBack();
+  const fromEmpty = useRef(false);
   // Where the words are drawn now: on web a reflow moves them without a new onLayout (utils/liveRects)
   const placed = (at: Parameters<typeof liveRects>[1]) => (rects.current = liveRects(rects.current, at));
   // Where the highlighted piece of a partly highlighted word is drawn inside it
@@ -146,7 +150,11 @@ export default function SelectableTranslation({ translation, onSelect, value, va
     .activeOffsetX([-8, 8])
     .failOffsetY([-12, 12])
     .onStart((event) => {
-      const index = findWordIndex(placed(event), event.x - event.translationX, event.y - event.translationY);
+      const x = event.x - event.translationX;
+      const y = event.y - event.translationY;
+      const rectsNow = placed(event);
+      fromEmpty.current = Platform.OS === 'ios' && !isOnWords(rectsNow, x, y);
+      const index = fromEmpty.current ? -1 : findWordIndex(rectsNow, x, y);
       dragStart.current = index;
       if (index >= 0) setDragging(true);
       if (index >= 0) setSelection([index, Math.max(findWordIndex(placed(event), event.x, event.y), 0)]);
@@ -157,6 +165,7 @@ export default function SelectableTranslation({ translation, onSelect, value, va
       if (index >= 0) setSelection([dragStart.current, index]);
     })
     .onEnd((event) => {
+      if (fromEmpty.current && isSwipeBack(event.translationX, event.velocityX)) swipeBack();
       if (dragStart.current < 0) return;
       const index = findWordIndex(placed(event), event.x, event.y);
       commit(dragStart.current, index >= 0 ? index : dragStart.current);

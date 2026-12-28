@@ -147,6 +147,8 @@ import { mapKey, noteRowLookups, readRowSig, rowLookupsVersion, rowPreloadsVersi
 import { chapterSections, sectionAt } from '../utils/books/chapterSections';
 import { bookChapterFor, bookParagraphFor, panelReplacesVersion, draggedSplitRatio, pairedBeside, quickToggle, pageCentred, pageFillsWidth, panelKept, readerLayout, rowOfBeside, splitBarParts, versionPickChanges } from '../utils/books/splitView';
 import { useTappedSynonyms, withSynonymsOf } from '../utils/meaningSynonyms';
+import { useSwipeBack } from '../components/SwipeBack';
+import { isOnWords, isSwipeBack } from '../utils/swipeBack';
 
 const NO_PARAGRAPHS: string[][] = [];
 /** The side panels' width; with its margins the right one takes this much off the page */
@@ -975,6 +977,8 @@ export default function ReadScreen() {
   // out (in the paragraph) and how they were split; the words the finger is over light up by themselves (picks.drag)
   const wordRects = useRef<Record<string, (MeasuredRect | undefined)[]>>({});
   const dragStart = useRef<{ sentence: number; token: number } | null>(null);
+  const fromEmpty = useRef(false);
+  const swipeBack = useSwipeBack();
   // Web clicks the word a drag started on as it ends, which would take a long phrase's place with that word
   const justDragged = useRef(false);
 
@@ -1034,7 +1038,10 @@ export default function ReadScreen() {
       .activeOffsetX([-8, 8])
       .failOffsetY([-12, 12])
       .onStart((event) => {
-        const hit = wordAt(event.x - event.translationX, event.y - event.translationY, event);
+        const x = event.x - event.translationX;
+        const y = event.y - event.translationY;
+        fromEmpty.current = Platform.OS === 'ios' && !sentences.some((_, s) => isOnWords(usable(s, event), x, y));
+        const hit = fromEmpty.current ? null : wordAt(x, y, event);
         dragStart.current = hit ? { sentence: hit.sentence, token: hit.token } : null;
         const r = rangeTo(event);
         if (r && dragStart.current) {
@@ -1049,6 +1056,7 @@ export default function ReadScreen() {
         picks.drag({ line: bookLineIndex(index, r.sentence), from: p.from, to: p.to });
       })
       .onEnd((event) => {
+        if (fromEmpty.current && isSwipeBack(event.translationX, event.velocityX)) swipeBack();
         const start = dragStart.current;
         const r = rangeTo(event);
         if (!start) return;

@@ -6,6 +6,7 @@ import { cefrColor, cefrScale, CEFR_LEVELS, stepsBetween } from '../utils/cefr';
 import { dayLabel, graphScale } from '../utils/levelHistory';
 import { Piece } from './Celebration';
 import { Text } from './Text';
+import { sidewaysTouch } from '../utils/sidewaysTouch';
 
 const TOP = 10;
 const AXIS = 20;
@@ -131,6 +132,7 @@ export default function LevelGraph({ language, days, points, height, marks = 2, 
       onResponderRelease={() => setReading(null)}
       onResponderTerminate={() => setReading(null)}
       {...hover}
+      {...sidewaysTouch}
     >
       {width > 0 && (
         <>

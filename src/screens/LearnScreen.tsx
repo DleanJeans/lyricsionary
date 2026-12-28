@@ -166,6 +166,8 @@ import { isSplitPhrase, joinLineWords, phraseOccurrenceAt, splitPhraseParts } fr
 import { isSelectedPhrase, phraseWordAt, toggleWord, TRIM_WORDS, trimPhrase, type TrimPhrase } from '../utils/phraseTrim';
 import { germanSeparableVerb } from '../languages/german/separableVerbs';
 import { SongRating, useLyricLevels } from '../features/cefrlex';
+import { useSwipeBack } from '../components/SwipeBack';
+import { isOnWords, isSwipeBack } from '../utils/swipeBack';
 
 const PREVIEW_MAX_WORDS = 8;
 // Words looked up together while preloading, and the delay before the next one starts, so each one's spinner pops up in turn and Wiktionary isn't hammered
@@ -1253,6 +1255,8 @@ export default function LearnScreen() {
   const wordRectsRef = useRef<Record<number, (MeasuredRect | undefined)[]>>({});
   // The words being dragged across show selected until the finger lifts (picks.drag)
   const dragStartRef = useRef(-1);
+  const fromEmptyRef = useRef(false);
+  const swipeBack = useSwipeBack();
   // Characters of the word a drag started on that it leaves out, e.g. 2 for a drag starting on aurai of j'aurai
   const dragCutRef = useRef(0);
 
@@ -1625,7 +1629,10 @@ export default function LearnScreen() {
           .activeOffsetX([-8, 8])
           .failOffsetY([-12, 12])
           .onStart((event) => {
-            dragStartRef.current = wordAt(event.x - event.translationX, event.y - event.translationY, event);
+            const x = event.x - event.translationX;
+            const y = event.y - event.translationY;
+            fromEmptyRef.current = Platform.OS === 'ios' && !isOnWords(liveRects(rects, event), x, y);
+            dragStartRef.current = fromEmptyRef.current ? -1 : wordAt(x, y, event);
             if (dragStartRef.current < 0) return;
             // A drag starting on the rest of an elided word, e.g. aurai of j'aurai, leaves the start out
             dragCutRef.current = 0;
@@ -1645,6 +1652,7 @@ export default function LearnScreen() {
             if (range) picks.drag({ line: lineIndex, from: range.from, to: range.to });
           })
           .onEnd((event) => {
+            if (fromEmptyRef.current && isSwipeBack(event.translationX, event.velocityX)) swipeBack();
             if (dragStartRef.current < 0) return;
             const range = dragTo(event) ?? draggedPhrase(textWords, dragStartRef.current, dragStartRef.current);
             if (range.from === range.to) handleWordPress(picks.isActive() ? lineCtx.pickTargetOf(textWords[range.from]) : textWords[range.from], text, lineIndex, occurrenceMap[range.from] || 1);

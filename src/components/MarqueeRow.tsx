@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Animated, Easing, ScrollView, StyleProp, StyleSheet, ViewStyle } from 'react-native';
 import { USE_NATIVE_DRIVER } from '../utils/nativeDriver';
+import { sidewaysTouch } from '../utils/sidewaysTouch';
 
 /**
  * A row that keeps its content on one line: when it's wider than the room it has, it slowly scrolls to
@@ -34,6 +35,7 @@ export default function MarqueeRow({ children, style }: { children: React.ReactN
     <ScrollView
       horizontal
       scrollEnabled={false}
+      {...(overflow > 1 ? sidewaysTouch : {})}
       showsHorizontalScrollIndicator={false}
       style={[styles.scroll, style]}
       contentContainerStyle={styles.contentBox}

@@ -19,6 +19,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 import { ROLL, nextRollDelay, rollGlideMs, rollOverflow } from '../utils/rolling';
+import { sidewaysTouch } from '../utils/sidewaysTouch';
 
 // Opacity steps of the fade, outside edge first (no gradient library in the app)
 const FADE_STEPS = [1, 0.82, 0.62, 0.42, 0.24, 0.1];
@@ -138,7 +139,7 @@ export default function RollingText({ children, style, gap = 8, rounds = ROLL.ro
 
   return (
     <GestureDetector gesture={drag}>
-      <View style={[styles.box, style]} collapsable={false} onLayout={(e) => setRoom(e.nativeEvent.layout.width)}>
+      <View style={[styles.box, style]} {...(over > 0 ? sidewaysTouch : {})} collapsable={false} onLayout={(e) => setRoom(e.nativeEvent.layout.width)}>
         <Animated.ScrollView
           ref={ref}
           horizontal

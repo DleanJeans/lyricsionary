@@ -6,7 +6,7 @@ const system = vi.fn(() => ({ remove: vi.fn() }));
 vi.mock('react-native', () => ({ Platform: platform, BackHandler: { addEventListener: system } }));
 
 const { appBack, pressBack } = await import('../src/utils/appBack');
-const { isSwipeBack } = await import('../src/utils/swipeBack');
+const { isSwipeBack, swipeBackMove, isOnWords } = await import('../src/utils/swipeBack');
 
 describe('iPhone swipe back (LYR-536)', () => {
   it('asks the newest listener first, and stops at the one that closes something', () => {
@@ -34,6 +34,23 @@ describe('iPhone swipe back (LYR-536)', () => {
     expect(isSwipeBack(40, 900)).toBe(true);
     expect(isSwipeBack(40, 100)).toBe(false);
     expect(isSwipeBack(120, -600)).toBe(false);
+  });
+
+  it('starts anywhere with nothing that drags sideways, and always at the left edge (LYR-613)', () => {
+    expect(swipeBackMove(200, false, 14, 3)).toBe('take');
+    expect(swipeBackMove(200, false, 8, 3)).toBe('wait');
+    expect(swipeBackMove(200, false, 14, 20)).toBe('leave');
+    expect(swipeBackMove(200, false, -14, 0)).toBe('leave');
+    expect(swipeBackMove(200, true, 14, 0)).toBe('leave');
+    expect(swipeBackMove(10, true, 14, 0)).toBe('take');
+  });
+
+  it('tells a drag on the words from one on empty space beside them', () => {
+    const rects = [{ x: 20, y: 0, width: 40, height: 20 }, undefined];
+    expect(isOnWords(rects, 30, 10)).toBe(true);
+    expect(isOnWords(rects, 70, 10)).toBe(true);
+    expect(isOnWords(rects, 200, 10)).toBe(false);
+    expect(isOnWords(rects, 30, 60)).toBe(false);
   });
 
   // A listener on BackHandler itself never hears an iPhone's swipe

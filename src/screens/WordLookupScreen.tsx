@@ -117,6 +117,7 @@ import { SettleFirst, useCardAnchor } from '../hooks/useCardAnchor';
 import type { CardAnchor } from '../utils/cardAnchor';
 import RollingText from '../components/RollingText';
 import { WordLevelPill } from '../features/cefrlex';
+import { sidewaysTouch } from '../utils/sidewaysTouch';
 
 type WordLookupRouteProp = RouteProp<RootTabParamList, 'WordLookup'>;
 
@@ -1528,6 +1529,7 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
       <View style={styles.webViewWrapper}>
         {currentUrl ? (
           <WebView
+            {...sidewaysTouch}
             key={reloadKey}
             ref={webViewRef}
             source={{ uri: currentUrl }}

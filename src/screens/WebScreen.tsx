@@ -45,6 +45,7 @@ import { canOpenInNewTab, openInNewTab } from '../utils/openInNewTab';
 import { pasteIntoDeepLJS } from '../utils/pasteIntoDeepLJS';
 import { scrapeLyricsJS } from '../utils/scrapeLyricsJS';
 import { scrapeTranslationJS } from '../utils/scrapeTranslationJS';
+import { sidewaysTouch } from '../utils/sidewaysTouch';
 
 export default function WebScreen() {
   const navigation = useNavigation<any>();
@@ -529,6 +530,7 @@ export default function WebScreen() {
         )}
       </View>
       <WebView
+        {...sidewaysTouch}
         key={webViewKey}
         ref={webViewRef}
         source={{

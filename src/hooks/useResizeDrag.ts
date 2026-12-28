@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { PanResponder, Platform } from 'react-native';
 import { PointerDragHandlers, startPointerDrag } from '../utils/pointerDrag';
+import { sidewaysTouch } from '../utils/sidewaysTouch';
 
 /**
  * Props for a View that resizes something when dragged (sideways, or any way for a box's edges). Web uses pointer events (works in
@@ -33,13 +34,14 @@ export function useResizeDrag(handlers: PointerDragHandlers): object {
         },
       };
     }
-    return PanResponder.create({
+    const { panHandlers } = PanResponder.create({
       onStartShouldSetPanResponder: () => true,
       onPanResponderTerminationRequest: () => false,
       onPanResponderGrant: () => ref.current.onStart?.(),
       onPanResponderMove: (_e, g) => ref.current.onMove(g.dx, g.dy),
       onPanResponderRelease: (_e, g) => ref.current.onEnd(g.dx, g.dy),
       onPanResponderTerminate: (_e, g) => ref.current.onEnd(g.dx, g.dy),
-    }).panHandlers;
+    });
+    return { ...panHandlers, ...sidewaysTouch };
   }, []);
 }

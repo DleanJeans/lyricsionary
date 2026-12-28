@@ -19,6 +19,8 @@ interface Props {
   /** Plays the line first, for a synced song */
   onPlay?: () => void;
   onClose: () => void;
+  /** True once, right after the press that opened the panel: the mic starts listening with it (LYR-595) */
+  takeStart?: () => boolean;
   /** Saved words said right that earn Speaking points (each once): their ids */
   onSaid: (ids: string[]) => void;
   /**
@@ -38,7 +40,7 @@ interface Props {
  * for the next try, so saying just those is enough. Opens where Dictate's panel does. The mic, the
  * "Heard" box and Dictation for a browser without a recognizer are Say the word's (SpeakWord.tsx).
  */
-export default function SayLine({ line, language, findEntry, onPlay, onClose, onSaid, review, kept, onProgress, style }: Props) {
+export default function SayLine({ line, language, findEntry, onPlay, onClose, onSaid, takeStart, review, kept, onProgress, style }: Props) {
   // Worked out once when the panel opens: a word said here rests its Speaking, which shouldn't turn its own chip grey
   const [opened] = useState(() => kept?.opened ?? Date.now());
   const { words, resumed } = useMemo(() => {
@@ -93,6 +95,11 @@ export default function SayLine({ line, language, findEntry, onPlay, onClose, on
     return next.size === words.length;
   };
   const speech = useSpeakWord({ word: line, language, active: true, done, onRight: () => {}, line: true, onHeard, onLive });
+  // Opened by a press: no second tap on the mic. Not when the panel only comes back (a reload, a tab switch)
+  useEffect(() => {
+    if (takeStart?.() && speech.mode === 'recognizer') speech.listen();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const toEarn = words.reduce((sum, w) => sum + (w.earn === 'points' ? w.points : 0), 0);
   // The bonus comes only with the whole line, so until then only each word's own points count as earned

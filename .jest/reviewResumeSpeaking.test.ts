@@ -68,7 +68,7 @@ describe('a reload keeps the bonus Speaking quiz and Say the whole line as they 
     await writesDone();
   });
 
-  it('is wired up, and the mic waits for a tap', () => {
+  it('is wired up, and a restored panel waits for a tap', () => {
     const read = (f: string) => fs.readFileSync(path.join(__dirname, '../src/components', f), 'utf8');
     const review = read('ReviewSession.tsx');
     expect(review).toMatch(/pickSwitched: !!resumed\.answer\.pickSwitched, sayIt: resumed\.answer\.sayIt, sayItSaved: resumed\.answer\.sayIt/);
@@ -80,7 +80,9 @@ describe('a reload keeps the bonus Speaking quiz and Say the whole line as they 
     expect(review).toMatch(/onOpen=\{\(open\) => setSayIt\(\(was\) => \(was \? \{ \.\.\.was, lineOpen: open, line: undefined \} : was\)\)\}/);
     const panel = read('SayLine.tsx');
     expect(panel).toMatch(/new Set<number>\(resumed\?\.earned\)/);
-    expect(panel).not.toMatch(/speech\.listen\(/);
+    // The only start by itself is for the press that opened the panel (LYR-595), never a restored one
+    expect(panel.match(/speech\.listen\(/g)).toHaveLength(1);
+    expect(panel).toMatch(/takeStart\?\.\(\) && speech\.mode === 'recognizer'\) speech\.listen\(\)/);
     expect(read('SayItRow.tsx')).not.toMatch(/speech\.listen\(/);
   });
 });

@@ -186,4 +186,11 @@ describe('Say the line (LYR-211)', () => {
     expect(panel.indexOf('<HeardTry')).toBeLessThan(panel.indexOf('<MicButton'));
     expect(panel).toMatch(/<MicButton speech=\{speech\} what="line" \/>/);
   });
+
+  it('starts the mic with the press that opens it, not when the panel only comes back (LYR-595)', () => {
+    const panel = src('components/SayLine.tsx');
+    expect(panel).toMatch(/if \(takeStart\?\.\(\) && speech\.mode === 'recognizer'\) speech\.listen\(\)/);
+    expect(src('components/SayMore.tsx')).toMatch(/pressed\.current = true;\s+onOpen\(true\)/);
+    expect(src('screens/LearnScreen.tsx')).toMatch(/sayLinePressed\.current = lineIndex !== sayLineIndex;\s+setSayLineIndex\(lineIndex\)/);
+  });
 });

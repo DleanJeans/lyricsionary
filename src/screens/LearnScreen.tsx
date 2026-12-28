@@ -722,11 +722,15 @@ export default function LearnScreen() {
   // Say the line (LYR-211): the line said into the mic for Speaking points, in the same panel spot as Dictation
   const [sayLineIndex, setSayLineIndex] = useState<number | null>(null);
   useEffect(() => setSayLineIndex(null), [song?.id]);
+  // The press that opens the panel also starts its mic; the panel coming back by itself doesn't
+  const sayLinePressed = useRef(false);
   const openSayLine = (lineIndex: number) => {
     setSelectedWord(null);
     // Word Details would cover the panel in the wide layout's right side
     useEmbeddedLookup.getState().close();
     setDictation(null);
+    // Already open for this line: nothing new mounts to take the press
+    sayLinePressed.current = lineIndex !== sayLineIndex;
     setSayLineIndex(lineIndex);
   };
   // Quiz mode: one quiz on each line in turn, or on the line Spotify plays, in place of the lyrics
@@ -2427,6 +2431,11 @@ export default function LearnScreen() {
       onPlay={musicOn && spotify.timings === 'ready' ? () => void spotify.playLine(sayLineIndex) : undefined}
       onSaid={(ids) => void recordLineAnswer(SAY_LINE_TYPE, ids.map((id) => ({ id, correct: true })), sayLineText)}
       onClose={() => setSayLineIndex(null)}
+      takeStart={() => {
+        const start = sayLinePressed.current;
+        sayLinePressed.current = false;
+        return start;
+      }}
     />
   ) : null;
 

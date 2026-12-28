@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Colors, Radius } from '../constants/theme';
 import { useStore } from '../store/useStore';
@@ -43,6 +43,8 @@ export default function SayMore({ entry, line, song, open, onOpen, progress, onP
   const recordLineAnswer = useStore((s) => s.recordLineAnswer);
   const boostLineSpeaking = useStore((s) => s.boostLineSpeaking);
   const { play, ready } = useLinePlayback(song, line);
+  // Set by the press on Say the whole line, so the panel it opens starts the mic
+  const pressed = useRef(false);
   const [picked, setPicked] = useState<WordEntry | null>(null);
   // A line with no song behind it is read in the word's language
   const findEntry = song ? lineWordFinder(song, line, words, ctxForWords(words)).findEntry : ctxForWords(words)([entry.language]).findSavedEntry;
@@ -61,6 +63,11 @@ export default function SayMore({ entry, line, song, open, onOpen, progress, onP
         findEntry={findEntry}
         onPlay={ready ? () => void play() : undefined}
         onClose={() => onOpen(false)}
+        takeStart={() => {
+          const start = pressed.current;
+          pressed.current = false;
+          return start;
+        }}
         onSaid={(ids) => void recordLineAnswer(SAY_LINE_TYPE, ids.map((id) => ({ id, correct: true })), line)}
         review={{
           said,
@@ -118,6 +125,7 @@ export default function SayMore({ entry, line, song, open, onOpen, progress, onP
           style={styles.whole}
           onPress={() => {
             setPicked(null);
+            pressed.current = true;
             onOpen(true);
           }}
           accessibilityRole="button"

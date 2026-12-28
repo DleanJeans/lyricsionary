@@ -28,6 +28,7 @@ export const SPOTIFY_TEXTS = {
     connected: 'Connected. Learn follows the song and seeks by line.',
     autoplay: 'Autoplay a song when opening it from Songs',
     songMode: "Song mode: play a quiz's song from the start (listening quizzes pause it)",
+    follow: 'Learn opens each song as the player moves on to it',
   },
 };
 

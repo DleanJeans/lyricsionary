@@ -130,6 +130,8 @@ import WordLookupScreen from './WordLookupScreen';
 import { hostLookupWhile, onLookupDismissed, openWordDetails, useEmbeddedLookup } from '../navigation/embeddedLookup';
 import { fixedSplitWidth, headerButtonsBesideSwitch, headerButtonsCollapse, HEADER_BUTTON_GAP, HEADER_SWITCH_GAP, lookupEffectAction, opensLookupDirectly, quizHeaderRowWidth } from '../utils/splitWidth';
 import { useSpotifyLyricsSync } from '../hooks/useSpotifyLyricsSync';
+import { useFollowPlayer } from '../hooks/useFollowPlayer';
+import { canFollowPlayer, FOLLOW_PLAYER_KEY } from '../utils/followPlayer';
 import { normalizePartOfSpeech, type PartOfSpeech } from '../utils/partOfSpeech';
 import { clippedFormIpa } from '../languages/german/ipa';
 import { getWiktionaryDefinitions, getWiktionaryPronunciation, peekWiktionaryDefinitions } from '../utils/wiktionary';
@@ -678,7 +680,10 @@ export default function LearnScreen() {
   const toggleAutoSave = useStore((s) => s.toggleAutoSave);
   const toggleWideWordSpacing = useStore((s) => s.toggleWideWordSpacing);
   const originalLines = useMemo(() => lines.map((line) => line.original), [lines]);
-  const spotify = useSpotifyLyricsSync(song, originalLines, musicOn);
+  // Follow Spotify (LYR-612): Learn opens each song as the player moves to it
+  const [followSet] = usePersistedState(FOLLOW_PLAYER_KEY, false, (v): v is boolean => typeof v === 'boolean');
+  const following = followSet && musicOn && canFollowPlayer(musicSource);
+  const spotify = useSpotifyLyricsSync(song, originalLines, musicOn, following);
   const nextLine = useNextLineToLearn(song, originalLines);
   const [followSpotify, setFollowSpotify] = usePersistedState('@lyricsionary_follow_spotify', true, (v): v is boolean => typeof v === 'boolean');
   // A long press on a line's word copies the line with its translations, to share it
@@ -1060,6 +1065,25 @@ export default function LearnScreen() {
   // Mark mode: tapping or dragging across words picks them, to mark them all Known at once. Picked by
   // the word in lower case, so each of its occurrences shows picked
   const [markMode, setMarkMode] = useState(false);
+  // Following waits while something on this song is in use, then opens what plays
+  const followBusy =
+    inQuiz || writing || lyricQuiz || (!!hostedReview && !hostedReview.behind) || selectedWord !== null || heldLine !== null ||
+    !!dictation || sayLineIndex !== null || settingsOpen || searchOpen || markMode || !!lookupParams;
+  const unsavedTrack = useFollowPlayer({
+    on: following,
+    busy: followBusy,
+    track: spotify.track,
+    song,
+    openKey,
+    focus,
+    focusedRef: learnFocusedRef,
+    focusCount: learnFocusCount,
+    onOpen: (next) => {
+      reviewDrivenSong.current = undefined;
+      void useStore.getState().trackSongOpen(next.id);
+      navigation.setParams({ songId: next.id, focus: undefined, fillIn: false, byReview: undefined } as any);
+    },
+  });
   // Kept out of the screen's state, so a tap draws only the word it picks (LYR-330)
   const [picks] = useState(() => createWordPicks<{ word: string; line: string; lineIndex: number; occurrence: number }>());
   const [markedToast, setMarkedToast] = useState<string | null>(null);
@@ -2657,6 +2681,16 @@ export default function LearnScreen() {
               // Opens like a song from Songs: in Song mode, the review left running ended
               navigation.setParams({ songId: opened.id, focus: undefined, fillIn: false, openKey: Date.now() } as any);
             }}
+            onFetch={(songName, artistName) => navigation.navigate('Editor', { autoFetchSong: { songName, artistName } })}
+          />
+        </View>
+      )}
+      {following && !!unsavedTrack && !namesHidden && !inQuiz && !(Platform.OS === 'web' && isWide) && (
+        // Followed to a track that isn't saved: its lyrics to get. The wide web layout offers it in the sidebar
+        <View style={styles.nowPlayingWrap}>
+          <SpotifyNowPlaying
+            key={unsavedTrack}
+            onOpen={(opened) => navigation.setParams({ songId: opened.id, focus: undefined, fillIn: false, openKey: Date.now() } as any)}
             onFetch={(songName, artistName) => navigation.navigate('Editor', { autoFetchSong: { songName, artistName } })}
           />
         </View>

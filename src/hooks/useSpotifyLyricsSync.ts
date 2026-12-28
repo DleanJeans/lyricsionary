@@ -27,6 +27,8 @@ export interface SpotifyLyricsSync {
   source: MusicSourceInfo;
   /** The app playing on the phone, with Phone's player */
   appName?: string;
+  /** The track playing now, whichever song is open; null while nothing plays */
+  track: { trackName: string; artists: string } | null;
   /** This song is on, playing or paused */
   isThisSong: boolean;
   isPlaying: boolean;
@@ -70,7 +72,7 @@ export interface SpotifyLyricsSync {
 }
 
 /** Follows what plays songs (Spotify, or the source picked in the sidebar) while it plays the song open in Learn, and seeks it by lyric line */
-export function useSpotifyLyricsSync(song: Song | undefined, lines: string[], enabled: boolean): SpotifyLyricsSync {
+export function useSpotifyLyricsSync(song: Song | undefined, lines: string[], enabled: boolean, follow = false): SpotifyLyricsSync {
   // Whether Learn shows, told by focus events into a ref: the focus hook drew the whole of Learn again on
   // leaving it, right as the next screen opened
   const navigation = useContext(NavigationContext);
@@ -79,7 +81,8 @@ export function useSpotifyLyricsSync(song: Song | undefined, lines: string[], en
   const [lrc, setLrc] = useState<string | null | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
   const [now, setNow] = useState(Date.now());
-  const active = enabled && !!song;
+  // Following the player asks what plays even before a song is open
+  const active = enabled && (!!song || follow);
   const source = MUSIC_SOURCES[useStore((s) => s.musicSource)];
 
   const isThisSong = !!song && !!playback && isSameTrack(song.songName, song.artistName ?? '', playback.trackName, playback.artists);
@@ -298,6 +301,7 @@ export function useSpotifyLyricsSync(song: Song | undefined, lines: string[], en
   return {
     source,
     appName: playback?.appName,
+    track: playback?.isPlaying && playback.trackName ? { trackName: playback.trackName, artists: playback.artists } : null,
     isThisSong,
     isPlaying: isThisSong && !!playback?.isPlaying,
     timings: lrc === undefined ? 'loading' : lrc && times.some((t) => t !== null) ? 'ready' : 'none',

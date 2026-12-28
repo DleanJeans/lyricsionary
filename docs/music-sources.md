@@ -8,6 +8,13 @@ Phone's player (Android) or YouTube. The choice is per device: not synced, not i
 - "Can play now" is `musicReady(state)`: signed in to Spotify, notification access for the phone, always for YouTube.
 - `useSpotifyLyricsSync`, `SpotifyBar`, `SpotifyMenu` and `SpotifyNowPlaying` serve every source; the names are from when there was only one.
 
+## Follow Spotify (LYR-612)
+- A switch beside Autoplay and Song mode (`FOLLOW_PLAYER_KEY`, off at first, per device); "Follow the player" with the phone's
+  player, hidden with YouTube. While on, Learn opens each saved song as the player moves to it (`useFollowPlayer`,
+  `followTrack`), and offers to get the lyrics of a track that isn't saved.
+- Only another track opens a song, so one picked by hand stays. It waits while a word, Dictate, Say line, search or a
+  quiz is open.
+
 ## Phone's player
 - `modules/phone-player` (local Expo module, Kotlin) reads and controls the playing music app through Android's media
   sessions. Android allows that to apps with notification access, so it reuses the listener of `plugins/withNotificationListener.js`.

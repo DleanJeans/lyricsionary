@@ -140,24 +140,25 @@ export function stepsBetween(scale: CefrScale, lo: number, hi: number): { words:
   return steps;
 }
 
-/** How much a word counts toward a skill's level: a whole word at 100 points, half a word from 50 */
-export const SKILL_WEIGHTS = { whole: 1, half: 0.5 } as const;
-export type CefrPart = keyof typeof SKILL_WEIGHTS;
+/** A level bar's two shades: words at 100 points, and the points of the words still under it */
+export type CefrPart = 'whole' | 'partial';
 
-/** What a word adds to a skill's level; nothing when the skill isn't one the word is scored on */
+/**
+ * What a word adds to a skill's level: its points as a share of 100, so 25 points are a quarter of a word
+ * (LYR-593); nothing when the skill isn't one the word is scored on
+ */
 export function skillWeight(word: WordEntry, skill: Skill): number {
   if (!countsSkill(word, skill)) return 0;
-  const points = skillPoints(word, skill) ?? 0;
-  return points >= 100 ? SKILL_WEIGHTS.whole : points >= 50 ? SKILL_WEIGHTS.half : 0;
+  return Math.max(0, Math.min(FULL_POINTS, skillPoints(word, skill) ?? 0)) / FULL_POINTS;
 }
 
 export interface CefrProgress {
   language: string;
   /** The skill it's for, or 'average' for the mean of the skills */
   skill: Skill | 'average';
-  /** The words known, weighted (SKILL_WEIGHTS) and rounded; merged forms count once with their word */
+  /** The words known, weighted (skillWeight) and rounded; merged forms count once with their word */
   mastered: number;
-  /** What whole and half words add to `mastered`, before rounding */
+  /** What whole words and part words add to `mastered`, before rounding */
   parts: Record<CefrPart, number>;
   /** The level reached, or A0 */
   level: CefrLevel | typeof PRE_A1;
@@ -184,7 +185,7 @@ const POINTS_ROUND = 50;
 /**
  * Roughly the points from here to the next step. A word takes 100 in each skill the level counts, so 400 for the
  * average of four, and 100 for each meaning past its first. Counted from the unrounded words, so it goes down with
- * every word that gets to 50 or 100 points in a skill.
+ * every point a word gains.
  */
 function pointsToStep(known: number, step: CefrStep, skills: number, extraMeanings: number): number | null {
   if (!step.goalLabel) return null;
@@ -203,7 +204,7 @@ function extraMeaningsOf(word: WordEntry): number {
 
 /** `skills` is how many the level is the average of */
 function levelFor(language: string, skill: Skill | 'average', parts: Record<CefrPart, number>, extraMeanings: number, skills = 1): CefrProgress {
-  const mastered = Math.round(parts.whole + parts.half);
+  const mastered = Math.round(parts.whole + parts.partial);
   const scale = cefrScale(language);
   const reached = scale.words.filter((n) => mastered >= n).length;
   const level = reached ? CEFR_LEVELS[reached - 1] : PRE_A1;
@@ -212,7 +213,7 @@ function levelFor(language: string, skill: Skill | 'average', parts: Record<Cefr
   const to = next ? scale.words[reached] : from;
   const fraction = next ? (mastered - from) / (to - from) : 1;
   const step = cefrStep(scale, mastered);
-  const pointsLeft = pointsToStep(parts.whole + parts.half, step, skills, extraMeanings);
+  const pointsLeft = pointsToStep(parts.whole + parts.partial, step, skills, extraMeanings);
   return { language, skill, mastered, parts, level, next, from, to, fraction, scale, step, extraMeanings, pointsLeft };
 }
 
@@ -223,7 +224,7 @@ function levelFor(language: string, skill: Skill | 'average', parts: Record<Cefr
  */
 export function cefrProgress(words: WordEntry[], language: string, skill: Skill = 'meaning', lists?: KnownLists): CefrProgress {
   const key = languageKey(language);
-  const parts: Record<CefrPart, number> = { whole: lists && skill === 'meaning' ? knownListCount(lists, language) : 0, half: 0 };
+  const parts: Record<CefrPart, number> = { whole: lists && skill === 'meaning' ? knownListCount(lists, language) : 0, partial: 0 };
   // A base word and the forms linked to it count once, at the best among them
   const ids = new Set(words.map((w) => w.id));
   const best = new Map<string, number>();
@@ -234,10 +235,13 @@ export function cefrProgress(words: WordEntry[], language: string, skill: Skill 
     best.set(root, Math.max(best.get(root) ?? 0, skillWeight(w, skill)));
     if (skill === 'meaning' && root === w.id) extra += extraMeaningsOf(w);
   }
+  // Added up in points, so fractions of a word don't drift
+  let points = 0;
   for (const weight of best.values()) {
-    if (weight >= SKILL_WEIGHTS.whole) parts.whole += weight;
-    else parts.half += weight;
+    if (weight >= 1) parts.whole += 1;
+    else points += Math.round(weight * FULL_POINTS);
   }
+  parts.partial = points / FULL_POINTS;
   return levelFor(language, skill, parts, extra / Math.max(1, best.size));
 }
 
@@ -257,9 +261,9 @@ export function languagesBelowA1(words: WordEntry[], lists?: KnownLists): Set<st
   }
   const below = new Set<string>();
   for (const [key, best] of byLanguage) {
-    let known = lists ? knownListCount(lists, key) : 0;
-    for (const weight of best.values()) known += weight;
-    if (Math.round(known) < cefrScale(key).words[0]) below.add(key);
+    let points = (lists ? knownListCount(lists, key) : 0) * FULL_POINTS;
+    for (const weight of best.values()) points += Math.round(weight * FULL_POINTS);
+    if (Math.round(points / FULL_POINTS) < cefrScale(key).words[0]) below.add(key);
   }
   return below;
 }
@@ -272,7 +276,7 @@ export function cefrSkills(words: WordEntry[], language: string, lists?: KnownLi
   const skills = levelSkills(language).map((s) => cefrProgress(words, language, s, lists));
   const mean = (part: CefrPart) => skills.reduce((sum, p) => sum + p.parts[part], 0) / Math.max(1, skills.length);
   const extra = skills.find((p) => p.skill === 'meaning')?.extraMeanings ?? 0;
-  return { skills, average: levelFor(language, 'average', { whole: mean('whole'), half: mean('half') }, extra, skills.length) };
+  return { skills, average: levelFor(language, 'average', { whole: mean('whole'), partial: mean('partial') }, extra, skills.length) };
 }
 
 /** Every language with saved words (or a known list), the one with the most mastered words first */

@@ -97,6 +97,6 @@ export function nearStep(stood: CefrProgress[], before: WordEntry[], after: Word
   const all = skills.reduce((sum, p) => sum + (gained.get(p.skill as Skill) ?? 0), 0) / Math.max(1, skills.length);
   return stood.some((p) => {
     const more = p.skill === 'average' ? all : gained.get(p.skill) ?? 0;
-    return more > 0 && !!p.step.goalLabel && Math.round(p.parts.whole + p.parts.half + more) >= p.step.goal;
+    return more > 0 && !!p.step.goalLabel && Math.round(p.parts.whole + p.parts.partial + more) >= p.step.goal;
   });
 }

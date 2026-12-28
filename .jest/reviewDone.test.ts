@@ -70,7 +70,7 @@ describe('Review done for past reviews (LYR-122)', () => {
   });
 
   it('keeps level rows small: only level, fraction and words of each', () => {
-    const p = (level: string, fraction: number) => ({ level, fraction, mastered: 9, parts: { whole: 8, half: 1 }, next: 'A2', from: 0, to: 10, language: 'fr', skill: 'meaning', scale: {} }) as any;
+    const p = (level: string, fraction: number) => ({ level, fraction, mastered: 9, parts: { whole: 8, partial: 1 }, next: 'A2', from: 0, to: 10, language: 'fr', skill: 'meaning', scale: {} }) as any;
     const [g] = compactLevelGains([{ language: 'fr', points: 50, words: 0.5, skills: [{ skill: 'meaning', before: p('A1', 0.12345), after: p('A1', 0.2), points: 50, words: 0.5 }], average: { skill: 'average', before: p('A0', 0), after: p('A0', 0.1), points: 0, words: 0 } }]);
     expect(g.skills[0].before).toEqual({ level: 'A1', fraction: 0.123, known: 9 });
     expect(g.average.after).toEqual({ level: 'A0', fraction: 0.1, known: 9 });

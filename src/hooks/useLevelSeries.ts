@@ -30,7 +30,7 @@ export function useLevelSeries(languages: string[], until?: number): (language: 
       if (!series) {
         const { current, totals } = counted.get(language)!;
         const parts = totals.find((p) => p.skill === skill)?.parts;
-        series = levelSeries(history, language, skill, { current, total: parts ? parts.whole + parts.half : 0, now, until });
+        series = levelSeries(history, language, skill, { current, total: parts ? parts.whole + parts.partial : 0, now, until });
         kept.set(id, series);
       }
       return series;

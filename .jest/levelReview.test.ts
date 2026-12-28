@@ -26,7 +26,7 @@ const word = (id: string, carry: Record<string, [number, number]> = {}, extra: a
 const heard = { audio: [{ url: 'a.mp3' }] };
 const full: [number, number] = [2, 2];
 const many = (n: number, name: string, carry: Record<string, [number, number]>, extra: any = {}) => Array.from({ length: n }, (_, i) => word(`${name}${i}`, carry, extra));
-// Speaking whole, or one right answer from half a word (25 points) or from a whole one (75)
+// Speaking whole, at a quarter of a word (25 points), at three quarters (75) or at nothing
 const known = (n: number) => many(n, 'known', { meaning: full, speaking: full });
 const near = (n: number, extra: any = {}) => many(n, 'near', { meaning: full, speaking: [1, 0] }, extra);
 const nearWhole = (n: number) => many(n, 'whole', { meaning: full, speaking: [2, 1] });
@@ -35,27 +35,25 @@ const speaking = (words: any[]) => cefrProgress(words, 'de', 'speaking');
 const answeredAt = (at: number, skill = 'speaking') => ({ quiz: { streak: 0, correct: 1, wrong: 0, lastAnsweredAt: at, skillAt: { [skill]: at } } });
 
 describe('Reach the next level (LYR-591)', () => {
-  it('counts right answers, half a word each, to the rounded step', () => {
+  it('counts right answers, a quarter of a word each, to the rounded step', () => {
     // German reaches A0.1 at 65 words
-    expect(answersToStep(speaking(known(64)))).toBe(1);
-    expect(answersToStep(speaking(known(62)))).toBe(5);
-    expect(isStepClose(speaking(known(55)))).toBe(true);
-    expect(isStepClose(speaking(known(54)))).toBe(false);
+    expect(answersToStep(speaking(known(64)))).toBe(2);
+    expect(answersToStep(speaking(known(62)))).toBe(10);
+    expect(isStepClose(speaking(known(60)))).toBe(true);
+    expect(isStepClose(speaking(known(59)))).toBe(false);
   });
 
-  it('asks every due word that can count, the ones any right answer makes count first', () => {
-    const words = [...far(5), ...known(62), ...near(10)];
+  it('asks every due word that can count', () => {
+    const words = [...far(5), ...known(60), ...near(10)];
     const review = nextLevel(speaking(words), words, now)!.review!;
     expect(review).toMatchObject({ language: 'de', skill: 'speaking', goal: 'A0.1' });
-    expect(review).toMatchObject({ goalWords: 65, wordsLeft: 3, answers: 5 });
+    expect(review).toMatchObject({ goalWords: 65, wordsLeft: 2, answers: 8 });
     expect(review.wordIds).toHaveLength(15);
-    expect(review.wordIds.slice(0, 10).every((id) => id.startsWith('near'))).toBe(true);
-    expect(review.wordIds.slice(10).every((id) => id.startsWith('far'))).toBe(true);
-    expect(wordsLeftLabel(review)).toBe('3 words to A0.1');
+    expect(wordsLeftLabel({ goal: 'A0.1', wordsLeft: 3 })).toBe('3 words to A0.1');
     expect(wordsLeftLabel({ goal: 'A0.1', wordsLeft: 1 })).toBe('1 word to A0.1');
   });
 
-  it("a word from 0 doesn't count at its first right answer, unless that one is quick", () => {
+  it("a word from 0 counts a quarter at its first right answer, and half if that one is quick", () => {
     const words = [...known(64), ...far(1)];
     const { review } = nextLevel(speaking(words), words, now)!;
     expect(review!.wordIds).toEqual(['far0']);
@@ -69,7 +67,7 @@ describe('Reach the next level (LYR-591)', () => {
   });
 
   it('really reaches the step once enough of its words are answered right', () => {
-    const words = [...known(61), ...near(4), ...nearWhole(4)];
+    const words = [...known(60), ...near(4), ...nearWhole(4)];
     const { wordIds: every, answers } = nextLevel(speaking(words), words, now)!.review!;
     const wordIds = every.slice(0, answers);
     const answered = words.map((w) => (wordIds.includes(w.id) ? { ...w, ...afterTypeAnswer(w, dueTypes(w, now, ['speaking'])[0].id, true, false, now) } : w));
@@ -81,7 +79,7 @@ describe('Reach the next level (LYR-591)', () => {
 
   it('is offered however far the step is, once there are enough due words to reach it', () => {
     const farOff = [...known(40), ...near(60)];
-    expect(nextLevel(speaking(farOff), farOff, now)!.review).toMatchObject({ wordsLeft: 25, answers: 49 });
+    expect(nextLevel(speaking(farOff), farOff, now)!.review).toMatchObject({ wordsLeft: 10, answers: 38 });
     const few = [...known(40), ...near(10), ...far(5)];
     expect(nextLevel(speaking(few), few, now)).toBeNull();
     const none = known(62);
@@ -89,7 +87,7 @@ describe('Reach the next level (LYR-591)', () => {
   });
 
   it("leaves out words whose skill is locked, and forms that don't count past their word", () => {
-    const locked = [...known(64), ...many(3, 'locked', { speaking: [1, 0] })];
+    const locked = [...known(62), ...many(3, 'locked', { speaking: [1, 0] })];
     expect(nextLevel(speaking(locked), locked, now)).toBeNull();
     const forms = [...known(64), ...many(3, 'form', { meaning: full, speaking: [1, 0] }, { baseId: 'known0' })];
     expect(nextLevel(speaking(forms), forms, now)).toBeNull();
@@ -113,17 +111,17 @@ describe('Reach the next level (LYR-591)', () => {
 
   it('for the average counts every skill, so it takes more answers', () => {
     const all = { meaning: full, listening: full, writing: full, speaking: full };
-    const words = [...many(64, 'known', all, heard), ...many(10, 'next', { meaning: [1, 0] }, heard)];
+    const words = [...many(64, 'known', all, heard), ...many(10, 'next', {}, heard)];
     const { average, skills } = cefrSkills(words, 'de');
-    expect(answersToStep(average)).toBe(skills.length);
+    expect(answersToStep(average)).toBe(2 * skills.length);
     const { wordIds } = nextLevel(average, words, now)!.review!;
     const answered = words.map((w) => (wordIds.includes(w.id) ? { ...w, ...afterTypeAnswer(w, dueTypes(w, now)[0].id, true, false, now) } : w));
     expect(cefrSkills(answered, 'de').average.step.label).toBe('A0.1');
   });
 
   it("asks only the pool's words", () => {
-    const words = [...known(64), ...near(3)];
-    expect(nextLevel(speaking(words), words, now, words.filter((w) => w.id === 'near2'))!.review!.wordIds).toEqual(['near2']);
+    const words = [...known(64), ...far(3)];
+    expect(nextLevel(speaking(words), words, now, words.filter((w) => w.id === 'far2'))!.review!.wordIds).toEqual(['far2']);
     expect(nextLevel(speaking(words), words, now, [])).toBeNull();
   });
 

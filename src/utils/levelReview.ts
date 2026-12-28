@@ -4,15 +4,15 @@ import { cefrProgress, cefrSkills, levelSkills, skillWeight, type CefrProgress }
 import type { KnownLists } from './knownList';
 import { startOfDay } from './days';
 import { asksWord, canReview, dueWords } from './reviewQuiz';
-import { afterTypeAnswer, askableTypes, easyChanges, SKILL_NAMES, SKILLS, type Skill } from './skills';
+import { afterTypeAnswer, askableTypes, easyChanges, SKILL_NAMES, SKILLS, TYPE_POINTS, type Skill } from './skills';
 import { dueTypes, skillDueAt } from './wordQuiz';
 
 /** A step is close when this many right answers reach it (LYR-591): named in Review setup, and said when its words are ready */
 export const CLOSE_ANSWERS = 20;
 /** At this many or fewer the button is solid */
 export const VERY_CLOSE_ANSWERS = 5;
-/** The least a right answer adds to a skill's words: half a word, at 50 points or at 100 (SKILL_WEIGHTS) */
-const HALF_WORD = 0.5;
+/** What a right answer adds to a skill's words: its 25 points are a quarter of a word */
+const ANSWER_WORDS = TYPE_POINTS / 100;
 const EPSILON = 1e-9;
 
 type LevelSkill = Skill | 'average';
@@ -48,10 +48,10 @@ export type NextLevel = { review: LevelReview; rest?: undefined } | { rest: Leve
 const skillsOf = (p: Pick<CefrProgress, 'language' | 'skill'>): readonly Skill[] => (p.skill === 'average' ? levelSkills(p.language) : [p.skill]);
 
 /** Words still to count for the step, summed over the skills it's for. Words are rounded, so it comes half a word before its goal */
-const wordsNeeded = (p: CefrProgress, goal = p.step.goal) => (goal - 0.5 - (p.parts.whole + p.parts.half)) * skillsOf(p).length;
+const wordsNeeded = (p: CefrProgress, goal = p.step.goal) => (goal - 0.5 - (p.parts.whole + p.parts.partial)) * skillsOf(p).length;
 
-/** The fewest right answers the next step takes, or null at the top level */
-export const answersToStep = (p: CefrProgress): number | null => (p.step.goalLabel ? Math.max(1, Math.ceil(wordsNeeded(p) / HALF_WORD - EPSILON)) : null);
+/** The right answers the next step takes, at a quarter of a word each, or null at the top level */
+export const answersToStep = (p: CefrProgress): number | null => (p.step.goalLabel ? Math.max(1, Math.ceil(wordsNeeded(p) / ANSWER_WORDS - EPSILON)) : null);
 
 /** Whether the next step is close enough to look for the words that reach it */
 export const isStepClose = (p: CefrProgress): boolean => (answersToStep(p) ?? Infinity) <= CLOSE_ANSWERS;
@@ -79,8 +79,8 @@ const tomorrow = (now: number) => startOfDay(startOfDay(now) + 36 * 60 * 60 * 10
 
 /**
  * How a language's next step can be reached in one review (LYR-591): with the words due now, or, for a close step, when
- * enough of them will have rested. A word takes 25 points for a right answer and counts at 50 and at 100, so the ones at
- * 25 or 75 count whatever the time taken; the others only once answered quickly. Null when the due words can't reach it.
+ * enough of them will have rested. A word takes 25 points for a right answer and each point counts, so any right answer
+ * that adds points does; a quick one adds more. Null when the due words can't reach it.
  * `pool` is the words a review may ask (Songs' or Books' only), every saved word unless given.
  */
 export function nextLevel(p: CefrProgress, words: WordEntry[], now: number, pool: WordEntry[] = words): NextLevel | null {
@@ -199,7 +199,7 @@ export function targetProgress(target: LevelTarget, words: WordEntry[], lists?: 
   const wordsLeft = Math.max(0, target.goalWords - p.mastered);
   if (!wordsLeft) return { reached: true, wordsLeft, answers: 0 };
   // Counted to its own step, which isn't the next one any more if words were lost on the way
-  return { reached: false, wordsLeft, answers: Math.max(1, Math.ceil(wordsNeeded(p, target.goalWords) / HALF_WORD - EPSILON)) };
+  return { reached: false, wordsLeft, answers: Math.max(1, Math.ceil(wordsNeeded(p, target.goalWords) / ANSWER_WORDS - EPSILON)) };
 }
 
 /** A target as it was kept with a review left half way, or undefined when it can't be read */

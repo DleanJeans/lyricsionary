@@ -2,8 +2,10 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { AppState } from 'react-native';
 import { setPersistedState } from '../hooks/usePersistedState';
 import { useStore } from '../store/useStore';
-import { isLevelHistory, LEVEL_HISTORY_KEY, recordLevelDay, rebuildLevelHistory, type LevelHistory } from '../utils/levelHistory';
+import { isLevelHistory, LEVEL_HISTORY_KEY, recordLevelDay, rebuildLevelHistory, restateLevelHistory, type LevelHistory } from '../utils/levelHistory';
 
+/** Set once this device has counted its kept days again with every point counting (LYR-593) */
+const RECOUNTED_KEY = '@lyricsionary_level_history_recounted';
 /** After the app has opened, so counting doesn't slow its start */
 const START_MS = 5000;
 /** How long after a word changes the day is counted again; changes meanwhile are counted together */
@@ -20,9 +22,13 @@ export async function recordLevels(now = Date.now()): Promise<void> {
     const json = await AsyncStorage.getItem(LEVEL_HISTORY_KEY);
     const saved: unknown = json ? JSON.parse(json) : {};
     const kept: LevelHistory = isLevelHistory(saved) ? saved : {};
-    const before = Object.keys(kept).length ? kept : rebuildLevelHistory(words, knownBatches, now);
+    const recounted = !!(await AsyncStorage.getItem(RECOUNTED_KEY));
+    let before = kept;
+    if (!Object.keys(kept).length) before = rebuildLevelHistory(words, knownBatches, now);
+    else if (!recounted) before = restateLevelHistory(kept, rebuildLevelHistory(words, knownBatches, now));
     const next = recordLevelDay(before, words, knownBatches, now);
     if (next !== kept) await setPersistedState(LEVEL_HISTORY_KEY, next);
+    if (!recounted) await AsyncStorage.setItem(RECOUNTED_KEY, '1');
   } catch (e) {
     console.error('Failed to keep the day\u2019s word counts', e);
   }

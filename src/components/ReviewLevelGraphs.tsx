@@ -309,8 +309,6 @@ function LanguageLevel({ rootRef, style, gain, name, rows, row, up, phase, step,
       </View>
       {/* Told once the badge has got there; its room is kept from the start. A past review didn't keep it */}
       {points ? <Text style={[styles.note, !isNew && styles.unseen]}>{`${(goal - Math.round(knownIn(row.after))).toLocaleString('en-US')} to ${goalLabel} · ${points}`}</Text> : null}
-      {/* The chips count points, the line whole and half words, so points alone can leave it level */}
-      {graph.gained === 0 && row.points > 0 && <Text style={styles.note}>A word lifts the line at 50 points and again at 100. These points are on their way there.</Text>}
       {up && phase === 'playing' ? <GraphLevelUp up={up} graph={box} line={line} pill={pill} /> : null}
     </View>
   );

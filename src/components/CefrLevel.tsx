@@ -8,7 +8,7 @@ import { getFlagForLanguage, getLanguageNameFromCode, languageKey } from '../con
 import { Colors, getMasteryLevelColor, Radius } from '../constants/theme';
 import { usePersistedState } from '../hooks/usePersistedState';
 import { useStore } from '../store/useStore';
-import { CEFR_LEVELS, cefrColor, cefrSkills, pointsLabel, PRE_A1, SKILL_WEIGHTS, type CefrPart, type CefrProgress } from '../utils/cefr';
+import { CEFR_LEVELS, cefrColor, cefrSkills, pointsLabel, PRE_A1, type CefrPart, type CefrProgress } from '../utils/cefr';
 import { isMarkedKnown, isSpeakingOn, SKILL_ICONS, SKILL_NAMES, type Skill } from '../utils/skills';
 import { knownListCount } from '../utils/knownList';
 import { hasVocabTest } from '../utils/vocabTest';
@@ -206,8 +206,8 @@ export function CefrSheet({ progress, onClose }: { progress: CefrProgress | null
   return <CefrSheetBody progress={progress} onClose={onClose} bottom={insets.bottom} />;
 }
 
-const PART_COLORS: Record<CefrPart, string> = { whole: getMasteryLevelColor('Known'), half: getMasteryLevelColor('Recalled') };
-const PART_LABELS: Record<CefrPart, string> = { whole: '100 points', half: '50 points or more' };
+const PART_COLORS: Record<CefrPart, string> = { whole: getMasteryLevelColor('Known'), partial: getMasteryLevelColor('Recalled') };
+const PART_LABELS: Record<CefrPart, string> = { whole: '100 points', partial: 'Under 100 points' };
 
 function CefrSheetBody({ progress: opened, onClose, bottom }: { progress: CefrProgress; onClose: () => void; bottom: number }) {
   const words = useStore((s) => s.words);
@@ -228,8 +228,8 @@ function CefrSheetBody({ progress: opened, onClose, bottom }: { progress: CefrPr
   const shownLevel = shownProgress.level;
   const top = scale.words[scale.words.length - 1];
   const barEnd = Math.max(progress.next ? progress.to : top, mastered, 1);
-  // Whole and half words' share of the bar, whole ones first
-  const shown = (['whole', 'half'] as CefrPart[]).filter((l) => parts[l] > 0);
+  // Whole and part words' share of the bar, whole ones first
+  const shown = (['whole', 'partial'] as CefrPart[]).filter((l) => parts[l] > 0);
   const filled = shown.reduce((sum, l) => sum + parts[l], 0) / barEnd;
   const reachedIndex = CEFR_LEVELS.indexOf(progress.level as never);
   return (
@@ -263,11 +263,10 @@ function CefrSheetBody({ progress: opened, onClose, bottom }: { progress: CefrPr
               <View style={{ flex: Math.max(0, 1 - filled) }} />
             </View>
             <View style={styles.legend}>
-              {(['whole', 'half'] as CefrPart[]).map((l) => (
+              {(['whole', 'partial'] as CefrPart[]).map((l) => (
                 <View key={l} style={styles.legendItem}>
                   <View style={[styles.legendDot, { backgroundColor: PART_COLORS[l] }]} />
                   <Text style={styles.legendText}>{PART_LABELS[l]}</Text>
-                  <Text style={styles.legendWeight}>×{SKILL_WEIGHTS[l]}</Text>
                 </View>
               ))}
             </View>
@@ -314,8 +313,8 @@ function CefrSheetBody({ progress: opened, onClose, bottom }: { progress: CefrPr
             <View style={styles.note}>
               <Ionicons name="information-circle-outline" size={16} color={Colors.textSecondary} />
               <Text style={styles.noteText}>
-                A rough estimate from vocabulary only, not grammar. Each skill counts a word as whole at 100 points and as half
-                from 50; forms count once with their word, a phrase counts as one word, and ignored words don't count. Points to
+                A rough estimate from vocabulary only, not grammar. Each skill counts a word by its points, so 100 is a whole
+                word and 25 a quarter of one; forms count once with their word, a phrase counts as one word, and ignored words don't count. Points to
                 the next step are rough too: 100 for a word in each skill, and 100 for each extra meaning. Listening
                 counts only words with a recording. {scale.source}.
               </Text>

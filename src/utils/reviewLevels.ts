@@ -37,7 +37,7 @@ export const signedWords = (words: number) => {
 
 /** Where a level bar stands: the level reached and how far toward the next one (0 to 1) */
 export type LevelPoint = Pick<CefrProgress, 'level' | 'fraction'> & {
-  /** Whole and half words, right after a review */
+  /** Whole and part words, right after a review */
   parts?: CefrProgress['parts'];
   /** Those added up, as a past review keeps them (LYR-432); older ones don't have it */
   known?: number;
@@ -46,8 +46,8 @@ export type LevelPoint = Pick<CefrProgress, 'level' | 'fraction'> & {
 };
 
 /** The words a level bar or graph stands at, unrounded */
-export const knownIn = (p: LevelPoint): number => p.known ?? (p.parts ? p.parts.whole + p.parts.half : 0);
-/** The words the review moved a skill's level by: half at 50 points, whole at 100 */
+export const knownIn = (p: LevelPoint): number => p.known ?? (p.parts ? p.parts.whole + p.parts.partial : 0);
+/** The words the review moved a skill's level by: each point is a hundredth of a word */
 export const knownGained = (r: Pick<LevelGainRow, 'before' | 'after'>): number => knownIn(r.after) - knownIn(r.before);
 /** Whether every row kept its words, so it can be drawn as graphs */
 export const hasKnown = (gains: LanguageLevelRows[]): boolean =>

@@ -1,7 +1,7 @@
 import { readFileSync } from 'fs';
 import { join } from 'path';
 import { mergeRecord, SYNCED_KEYS } from '../src/services/sync/records';
-import { countSkills, dragRange, gainBars, graphScale, lastDays, levelSeries, rebuildLevelHistory, recordLevelDay, spanLabel } from '../src/utils/levelHistory';
+import { countSkills, dragRange, gainBars, graphScale, lastDays, levelSeries, rebuildLevelHistory, recordLevelDay, restateLevelHistory, spanLabel } from '../src/utils/levelHistory';
 import { compactLevelGains, hasKnown, knownGained, reviewLevelGains } from '../src/utils/reviewLevels';
 import { afterTypeAnswer, setSpeakingOff } from '../src/utils/skills';
 
@@ -23,6 +23,19 @@ describe('growth history (LYR-432)', () => {
     expect(history['2026-12-05'].french.meaning).toBe(now.meaning / 2);
     expect(history['2026-12-09'].french.meaning).toBe(now.meaning);
     expect(history['2026-12-01']).toBeUndefined();
+  });
+
+  it('counts the kept days again after the rule changed, so it isn\u2019t a day\u2019s gain (LYR-593)', () => {
+    const words = [answered(word('a'), 5, 'meaning'), answered(word('b'), 9, 'meaning')];
+    const rebuilt = rebuildLevelHistory(words, [], NOW);
+    expect(rebuilt['2026-12-09'].french.meaning).toBe(0.5);
+    // Kept when a quarter of a word counted for nothing, with a word deleted since on the 12th
+    const kept = { '2026-12-05': { french: { meaning: 0 } }, '2026-12-12': { french: { meaning: 1 } } };
+    const restated = restateLevelHistory(kept, rebuilt);
+    expect(restated['2026-12-05'].french.meaning).toBe(0.25);
+    expect(restated['2026-12-09'].french.meaning).toBe(0.5);
+    expect(restated['2026-12-12'].french.meaning).toBe(1);
+    expect(restateLevelHistory(restated, rebuilt)).toEqual(restated);
   });
 
   it('keeps a day only when it changed, on the streak day from 4 AM', () => {

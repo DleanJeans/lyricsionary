@@ -49,8 +49,10 @@ export function countSkills(words: WordEntry[], batches: KnownBatch[], language:
   const tested = testedWords(batches, key);
   const counts: Record<Skill, number> = { meaning: 0, listening: 0, writing: 0, speaking: 0 };
   for (const family of wordFamilies(words, key)) {
-    for (const skill of SKILLS) counts[skill] += Math.max(0, ...family.map((w) => (grows(w, skill, tested) ? skillWeight(w, skill) : 0)));
+    // Added up in points, so the same words give the same number in any order
+    for (const skill of SKILLS) counts[skill] += Math.round(100 * Math.max(0, ...family.map((w) => (grows(w, skill, tested) ? skillWeight(w, skill) : 0))));
   }
+  for (const skill of SKILLS) counts[skill] /= 100;
   return counts;
 }
 
@@ -133,6 +135,33 @@ const sameCounts = (a: SkillCounts | undefined, b: SkillCounts) => !!a && SKILLS
 function countsOn(history: LevelHistory, days: string[], key: string, day: string): SkillCounts | undefined {
   for (let i = days.length - 1; i >= 0; i--) if (days[i] <= day && history[days[i]][key]) return history[days[i]][key];
   return undefined;
+}
+
+/**
+ * The kept days counted again now that every point counts (LYR-593), so the graphs don't show
+ * the recount as words gained on one day. `rebuilt` is rebuildLevelHistory under the new rule; each day keeps the
+ * larger of the two, as a word deleted since is only in the kept one. Counting it twice changes nothing.
+ */
+export function restateLevelHistory(kept: LevelHistory, rebuilt: LevelHistory): LevelHistory {
+  const days = [...new Set([...Object.keys(kept), ...Object.keys(rebuilt)])].sort();
+  const keys = [...new Set(Object.values(rebuilt).flatMap((day) => Object.keys(day)))];
+  const next: LevelHistory = { ...kept };
+  // Where each language stood on the day reached so far: as kept, as rebuilt, and as written
+  const was: Record<string, SkillCounts> = {};
+  const now: Record<string, SkillCounts> = {};
+  const written: Record<string, SkillCounts> = {};
+  for (const day of days) {
+    for (const [key, counts] of Object.entries(kept[day] ?? {})) written[key] = was[key] = counts;
+    for (const key of keys) {
+      if (rebuilt[day]?.[key]) now[key] = rebuilt[day][key];
+      if (!now[key]) continue;
+      const larger = Object.fromEntries(SKILLS.map((s) => [s, Math.max(was[key]?.[s] ?? 0, now[key][s] ?? 0)])) as Record<Skill, number>;
+      if (sameCounts(written[key], larger)) continue;
+      next[day] = { ...next[day], [key]: larger };
+      written[key] = larger;
+    }
+  }
+  return next;
 }
 
 /** The history with today's counts as they are now; the same object when nothing changed */

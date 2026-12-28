@@ -1,7 +1,7 @@
 import { readFileSync } from 'fs';
 import { join } from 'path';
 import { cefrOfSkills, cefrProgress, cefrSkills } from '../src/utils/cefr';
-import { answersToStep, closerLabel, nextLevel, nextLevelKind, offeredLevel, reachEndText, readyLabel, savedTarget, targetProgress, targetSkills, wordsLeftLabel, type NextLevel } from '../src/utils/levelReview';
+import { answersToStep, closerLabel, nextLevel, nextLevelKind, offeredLevel, reachEndText, readyLabel, savedTarget, pointsLeftLabel, targetProgress, targetSkills, wordsLeftLabel, type NextLevel } from '../src/utils/levelReview';
 import { afterTypeAnswer, easyChanges, type Skill } from '../src/utils/skills';
 import { reviewSnapshot } from '../src/utils/reviewProgress';
 import { dueTypes, QUIZ_RULES } from '../src/utils/wordQuiz';
@@ -61,8 +61,27 @@ describe('Reach the next level (LYR-591)', () => {
     const answered = { ...w, ...afterTypeAnswer(w, type, true, false, now) };
     const quick = { ...answered, ...easyChanges(w, answered, type, now).changes };
     const target = { language: 'de', skill: 'speaking' as const, goal: 'A0.1', goalWords: 65 };
-    expect(targetProgress(target, [...words.slice(0, 64), answered])).toEqual({ reached: false, wordsLeft: 1, answers: 1, known: 64.25 });
-    expect(targetProgress(target, [...words.slice(0, 64), quick])).toEqual({ reached: true, wordsLeft: 0, answers: 0, known: 64.5 });
+    expect(targetProgress(target, [...words.slice(0, 64), answered])).toEqual({ reached: false, wordsLeft: 1, answers: 1, known: 64.25, points: 25, fraction: 64.25 / 64.5 });
+    expect(targetProgress(target, [...words.slice(0, 64), quick])).toEqual({ reached: true, wordsLeft: 0, answers: 0, known: 64.5, points: 0, fraction: 1 });
+  });
+
+  it('counts the points left and fills the bar over the step alone', () => {
+    // German A0.1 starts at 0 words and is reached at 65; A0.2 at 130
+    const target = { language: 'de', skill: 'speaking' as const, goal: 'A0.2', goalWords: 130 };
+    expect(targetProgress(target, known(65))).toMatchObject({ points: 6450, fraction: 0.5 / 65 });
+    expect(targetProgress(target, known(97))).toMatchObject({ points: 3250, fraction: 0.5 });
+    expect(targetProgress(target, known(130))).toMatchObject({ points: 0, fraction: 1 });
+    // Words lost on the way leave the bar empty, not below it
+    expect(targetProgress(target, known(10)).fraction).toBe(0);
+    expect(pointsLeftLabel(6450)).toBe('6,450 points left');
+    expect(pointsLeftLabel(1)).toBe('1 point left');
+  });
+
+  it('shows the flag, the points and the step bar in the review header', () => {
+    const review = src('components/ReviewSession.tsx');
+    expect(review).toContain('getFlagForLanguage(until.language)');
+    expect(review).toContain('<ProgressFill fraction={toStep.fraction} />');
+    expect(review).toContain('pointsLeftLabel(toStep.points)');
   });
 
   it('really reaches the step once enough of its words are answered right', () => {

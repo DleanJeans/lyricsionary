@@ -85,7 +85,7 @@ import QuickBonusBar from './QuickBonusBar';
 import { seenInLines, seenLinesOf, type SeenLine } from '../utils/quickBonus';
 import { dueCountAt } from '../utils/reviewReminder';
 import { cefrOfSkills, type CefrProgress } from '../utils/cefr';
-import { levelNow, nextLevel, offeredLevel, targetProgress, wordsLeftLabel, type LevelTarget } from '../utils/levelReview';
+import { levelNow, nextLevel, offeredLevel, pointsLeftLabel, targetProgress, wordsLeftLabel, type LevelTarget } from '../utils/levelReview';
 import { levelQuizWords, levelQuizzes } from '../navigation/levelReview';
 import { useNextLevels } from '../hooks/useNextLevels';
 import { NextLevelStrip, ReachEnd } from './ReachLevel';
@@ -1231,6 +1231,8 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
   const reviewLabel = until && toStep
     ? toStep.reached ? `${until.goal} reached` : wordsLeftLabel({ goal: until.goal, wordsLeft: toStep.wordsLeft })
     : `Review ${index + 1 + doneBefore} of ${plannedTotal + doneBefore}`;
+  // The level's flag leads the header of a review that goes on until a step
+  const headerFlag = until && toStep && !isRetry ? `${getFlagForLanguage(until.language)} ` : '';
   // The last quiz built so far is answered while more are coming: Next waits for the next one
   const waitingForQuiz = (!!growing || (untilMore && !lastOne)) && index + 1 >= firstTries.length;
   const finished = !!session && index >= items.length && !growing && !untilMore;
@@ -1508,7 +1510,7 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
                   ? 'Review done'
                   : isRetry
                     ? `Once more: ${index - firstTries.length + 1} of ${retries.length}`
-                    : reviewLabel}
+                    : `${headerFlag}${reviewLabel}`}
             </Text>
             {typeTag && session && !finished && !typePicker ? (
               <View style={styles.typeTagRow}>
@@ -1565,7 +1567,15 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
               </TouchableOpacity>
             </ScrollView>
           )}
-          {session && !finished && !typePicker && (
+          {session && !finished && !typePicker && (until && toStep && !isRetry ? (
+            // A bar of the step itself, full once it's reached, with the points it still takes
+            <View style={styles.stepRow} accessibilityLabel={toStep.reached ? `${until.goal} reached` : `${pointsLeftLabel(toStep.points)} to ${until.goal}`}>
+              <View style={[styles.progressBar, styles.stepBar]}>
+                <ProgressFill fraction={toStep.fraction} />
+              </View>
+              <Text style={styles.stepPoints}>{pointsLeftLabel(toStep.points)}</Text>
+            </View>
+          ) : (
             <SegmentedProgress
               done={bar.results.length}
               answers={bar.results}
@@ -1574,7 +1584,7 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
               firstTotal={plannedTotal + doneBefore}
               retryCount={until && !isRetry ? 0 : retries.length}
             />
-          )}
+          ))}
           <MoreBelowScroll arrow={nextShown || (finished && !onDone)} handle={below} onCardsShown={setSayShown} wrapStyle={typePicker ? { display: 'none' } : inline ? styles.inlineBody : undefined} style={inline ? styles.inlineBody : undefined} contentContainerStyle={[styles.body, dockTouching && styles.bodyAboveDock]} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
             {!session && building ? (
               <View style={[styles.summary, { paddingBottom: 16 + insets.bottom }]}>
@@ -2867,6 +2877,9 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   segments: { flexDirection: 'row', gap: 3 },
+  stepRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  stepBar: { flex: 1 },
+  stepPoints: { fontSize: 12, fontWeight: '700', color: Colors.textSecondary },
   segment: { flex: 1, height: 4, borderRadius: 2, backgroundColor: Colors.surfaceLight, overflow: 'hidden' },
   progressFill: {
     height: '100%',

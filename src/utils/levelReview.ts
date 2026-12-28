@@ -1,6 +1,6 @@
 import { languageKey } from '../constants/languages';
 import type { WordEntry } from '../types';
-import { cefrOfSkills, levelSkills, skillWeight, type CefrProgress } from './cefr';
+import { cefrOfSkills, cefrScale, cefrStep, levelSkills, skillWeight, type CefrProgress } from './cefr';
 import type { KnownLists } from './knownList';
 import { startOfDay } from './days';
 import { asksWord, canReview, dueWords } from './reviewQuiz';
@@ -12,6 +12,8 @@ export const CLOSE_ANSWERS = 20;
 /** What a right answer adds to a skill's words: its 25 points are a quarter of a word */
 const ANSWER_WORDS = TYPE_POINTS / 100;
 const EPSILON = 1e-9;
+/** The points that make a whole word in one skill */
+const TYPE_POINTS_PER_WORD = 100;
 
 type LevelSkill = Skill | 'average';
 
@@ -172,6 +174,9 @@ export function nextLevel(p: CefrProgress, words: WordEntry[], now: number, pool
 /** "1 word to A0.1", what's left as the level card says it */
 export const wordsLeftLabel = (left: { goal: string; wordsLeft: number }) => `${left.wordsLeft.toLocaleString('en-US')} ${left.wordsLeft === 1 ? 'word' : 'words'} to ${left.goal}`;
 
+/** "350 points left", beside the bar of a review that goes on until a step */
+export const pointsLeftLabel = (points: number) => `${points.toLocaleString('en-US')} ${points === 1 ? 'point' : 'points'} left`;
+
 export const levelSkillName = (skill: LevelSkill) => (skill === 'average' ? 'average' : SKILL_NAMES[skill]);
 
 /** "3.5", as words get closer in quarters */
@@ -214,12 +219,22 @@ export const levelNow = (target: Pick<LevelTarget, 'language' | 'skill' | 'skill
   cefrOfSkills(words, target.language, targetSkills(target) ?? SKILLS, lists);
 
 /** Where a review stands on the way to its step */
-export function targetProgress(target: LevelTarget, words: WordEntry[], lists?: KnownLists): { reached: boolean; wordsLeft: number; answers: number; /** Unrounded */ known: number } {
+export function targetProgress(
+  target: LevelTarget,
+  words: WordEntry[],
+  lists?: KnownLists
+): { reached: boolean; wordsLeft: number; answers: number; /** Unrounded */ known: number; /** Quiz points still to get, 0 once reached */ points: number; /** How far through the step, 0 to 1 */ fraction: number } {
   const p = levelNow(target, words, lists);
   const wordsLeft = Math.max(0, target.goalWords - p.mastered);
-  if (!wordsLeft) return { reached: true, wordsLeft, answers: 0, known: knownWords(p) };
+  const known = knownWords(p);
+  if (!wordsLeft) return { reached: true, wordsLeft, answers: 0, known, points: 0, fraction: 1 };
   // Counted to its own step, which isn't the next one any more if words were lost on the way
-  return { reached: false, wordsLeft, answers: Math.max(1, Math.ceil(wordsNeeded(p, target.goalWords) / ANSWER_WORDS - EPSILON)), known: knownWords(p) };
+  const needed = wordsNeeded(p, target.goalWords);
+  // Words are rounded, so a step starts and is reached half a word before its number
+  const start = Math.max(0, cefrStep(cefrScale(target.language), target.goalWords - 1).start - 0.5);
+  const fraction = Math.max(0, Math.min(1, (known - start) / (target.goalWords - 0.5 - start)));
+  const points = Math.max(1, Math.ceil(needed * TYPE_POINTS_PER_WORD - EPSILON));
+  return { reached: false, wordsLeft, answers: Math.max(1, Math.ceil(needed / ANSWER_WORDS - EPSILON)), known, points, fraction };
 }
 
 /** A target as it was kept with a review left half way, or undefined when it can't be read */

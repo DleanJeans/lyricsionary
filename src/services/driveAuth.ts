@@ -1,4 +1,6 @@
+import { Platform } from 'react-native';
 import { googleSigninIfAny } from './cloudAuth';
+import { googleWebClientId } from './firebaseConfig';
 
 /**
  * Google Drive access tokens on the phone (LYR-219), from the Google sign-in module already in the APK: it adds
@@ -19,7 +21,7 @@ export async function prepareDriveAuth(): Promise<void> {}
  * An access token with these scopes, or null. Without `interactive`, it doesn't show Google's Allow screen: a
  * scope not allowed yet gives null, for the caller to show "Allow Drive".
  */
-export async function driveToken(scopes: string[], { interactive = false }: { interactive?: boolean; email?: string | null } = {}): Promise<string | null> {
+export async function driveToken(scopes: string[], { interactive = false, email }: { interactive?: boolean; email?: string | null } = {}): Promise<string | null> {
   const module = googleSigninIfAny();
   if (!module || !canUseDrive()) return null;
   const { GoogleSignin } = module;
@@ -27,6 +29,22 @@ export async function driveToken(scopes: string[], { interactive = false }: { in
   if (!user) {
     const silent = await GoogleSignin.signInSilently().catch(() => null);
     user = silent?.type === 'success' ? silent.data : null;
+  }
+  // The module holds one account for the whole app: after signing in on another profile it may not be this one's
+  // (LYR-602), and that account's Drive has another profile's books
+  if (email && (!user || !isAccount(user.user.email, email))) {
+    // Android can go back to an account that signed in before without asking
+    if (Platform.OS === 'android') {
+      GoogleSignin.configure({ webClientId: googleWebClientId, accountName: email });
+      const silent = await GoogleSignin.signInSilently().catch(() => null);
+      user = silent?.type === 'success' ? silent.data : null;
+    }
+    if ((!user || !isAccount(user.user.email, email)) && interactive) {
+      await GoogleSignin.signOut().catch(() => null);
+      const picked = await GoogleSignin.signIn({ loginHint: email }).catch(() => null);
+      user = picked?.type === 'success' ? picked.data : null;
+    }
+    if (user && !isAccount(user.user.email, email)) return null;
   }
   if (!user) return null;
   const missing = scopes.filter((s) => !(user.scopes ?? []).includes(s));
@@ -37,6 +55,8 @@ export async function driveToken(scopes: string[], { interactive = false }: { in
   }
   return (await GoogleSignin.getTokens()).accessToken;
 }
+
+const isAccount = (held: string, wanted: string | null | undefined) => !wanted || held.toLowerCase() === wanted.toLowerCase();
 
 /** Drops a token Drive turned down, so the next one is fresh */
 export async function forgetDriveToken(token: string): Promise<void> {

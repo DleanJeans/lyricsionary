@@ -3,8 +3,10 @@
 // of @react-native-async-storage/async-storage here.
 //
 // Everything is read into memory once, so reads are instant like on the phone; writes go to IndexedDB
-// in the background, in order.
+// in the background, in order. Each profile has a database of its own (LYR-602, webStore.ts).
 
+import { openProfile } from './profiles/openProfile';
+import { MAIN_PROFILE } from './profiles/types';
 import { createWebStore } from './webStore';
 
 const STORE = 'keyvalue';
@@ -61,8 +63,8 @@ function load(): Promise<Map<string, string>> {
       map = new Map();
       openDb = () => Promise.reject(e);
     }
-    // Data saved before the move to IndexedDB is in localStorage: bring it over once
-    try {
+    // Data saved before the move to IndexedDB is in localStorage: bring it over once. It's the first profile's
+    if ((await openProfile().catch(() => null)) === MAIN_PROFILE) try {
       const moved: [string, string][] = [];
       for (let i = 0; i < localStorage.length; i++) {
         const key = localStorage.key(i);
@@ -87,6 +89,8 @@ function load(): Promise<Map<string, string>> {
 type Callback<T = void> = (error?: Error | null, result?: T) => void;
 
 const AsyncStorage = {
+  /** Tells services/profiles that profiles are really kept apart in this build */
+  profileScoped: true,
   async getItem(key: string, callback?: Callback<string | null>): Promise<string | null> {
     const value = (await load()).get(key) ?? null;
     callback?.(null, value);

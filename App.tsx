@@ -56,6 +56,7 @@ import { markTouched, useUsageTracker } from './src/services/usageTime';
 import { flushWrites } from './src/services/storageWrites';
 import { onSyncedReview, startCloudSync } from './src/services/sync/cloudSync';
 import { adoptOrphanedContexts } from './src/services/adoptContexts';
+import { loadProfiles } from './src/services/profiles/list';
 import { startLevelRecorder } from './src/services/levelRecorder';
 import { startDriveBooks } from './src/services/driveBooks';
 import { refreshOldBooks } from './src/services/refreshOldBooks';
@@ -337,6 +338,8 @@ function AppContent() {
       if (safeStart === undefined) safeStart = Platform.OS === 'web' ? null : await loadUnfinishedStart();
       if (safeStart) console.warn(safeStartMessage(safeStart));
       markStartupStep('loading saved data');
+      // For the sidebar and Settings only: storage finds the open profile by itself (LYR-602)
+      void loadProfiles().catch((e) => console.error("The profiles couldn't be read", e));
       await Promise.all([
         track('songs', loadSongs),
         track('words', loadWords),

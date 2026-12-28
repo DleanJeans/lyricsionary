@@ -15,7 +15,7 @@ import { isWeb } from '../../utils/platformKeys';
  * here since the last sync is the one whose text no longer has the hash the last sync saw.
  */
 
-export type RecordKind = 'song' | 'word' | 'key' | 'book' | 'lookup' | 'snippet';
+export type RecordKind = 'song' | 'word' | 'key' | 'book' | 'lookup' | 'snippet' | 'profile';
 
 /**
  * The kinds this build reads from the cloud. Builds before LYR-219 skip 'book', so they never see synced books, and
@@ -23,6 +23,12 @@ export type RecordKind = 'song' | 'word' | 'key' | 'book' | 'lookup' | 'snippet'
  * before LYR-488 skip 'snippet'
  */
 export const RECORD_KINDS: readonly RecordKind[] = ['song', 'word', 'key', 'book', 'lookup', 'snippet'];
+
+/**
+ * In an added profile's account (LYR-602): says so to other devices, where the account can then only be linked with
+ * an added profile too. Not one of RECORD_KINDS, so no sync takes it for data or deletes it
+ */
+export const PROFILE_MARK: SyncRecord = { kind: 'profile', id: 'mark', data: '{"added":true}' };
 
 export interface SyncRecord {
   kind: RecordKind;

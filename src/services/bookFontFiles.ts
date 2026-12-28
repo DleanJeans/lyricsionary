@@ -5,15 +5,16 @@
 import { requireOptionalNativeModule } from 'expo';
 import * as Font from 'expo-font';
 import { faceName, facesOf, fontCssUrl, parseFontCss, sampleName, type BookFont } from '../utils/books/bookFonts';
+import { profileFolder } from './profiles/folder';
 
 function fileSystem(): typeof import('expo-file-system') {
   if (!requireOptionalNativeModule('FileSystem')) throw new Error("This build can't save font files.");
   return require('expo-file-system');
 }
 
-function folderOf(font: BookFont) {
-  const { Directory, Paths } = fileSystem();
-  return new Directory(Paths.document, 'fonts', font.family.replace(/[^\w-]/g, '_'));
+async function folderOf(font: BookFont) {
+  const { Directory } = fileSystem();
+  return new Directory(await profileFolder('fonts', { create: false }), font.family.replace(/[^\w-]/g, '_'));
 }
 
 async function cssFaces(font: BookFont, text?: string) {
@@ -25,7 +26,7 @@ async function cssFaces(font: BookFont, text?: string) {
 /** Downloads the font's files unless they're here, then registers them */
 export async function loadBookFontFiles(font: BookFont, onProgress?: (done: number, total: number) => void): Promise<void> {
   const { File } = fileSystem();
-  const folder = folderOf(font);
+  const folder = await folderOf(font);
   // Written last, so a download cut off half way is made again
   const done = new File(folder, 'done');
   if (!done.exists) {
@@ -61,6 +62,6 @@ export async function loadBookFontSample(font: BookFont, text: string): Promise<
 }
 
 export async function deleteBookFontFiles(font: BookFont): Promise<void> {
-  const folder = folderOf(font);
+  const folder = await folderOf(font);
   if (folder.exists) folder.delete();
 }

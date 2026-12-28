@@ -7,6 +7,7 @@ import { signIn, signOut, syncNow, useSyncStatus } from '../services/sync/cloudS
 import { Text } from './Text';
 import { describeSyncProgress } from '../utils/syncProgress';
 import { accountStatus, shownAccount } from '../utils/accountStatus';
+import { useProfileRows } from '../hooks/useProfileRows';
 
 export function timeAgo(at: number, now: number): string {
   const minutes = Math.floor((now - at) / 60_000);
@@ -21,6 +22,7 @@ export function timeAgo(at: number, now: number): string {
 export default function AccountCard() {
   const { user: confirmed, cachedUser, authReady, syncing, progress, lastSyncAt, lastResult, error } = useSyncStatus();
   const user = shownAccount(confirmed, cachedUser, authReady);
+  const profiles = useProfileRows();
   const [busy, setBusy] = useState(false);
   const [signInError, setSignInError] = useState<string | null>(null);
   const [now, setNow] = useState(Date.now());
@@ -51,7 +53,13 @@ export default function AccountCard() {
           <View style={styles.flex}>
             <Text style={styles.title}>Back up and sync</Text>
             <Text style={styles.subtitle}>
-              {canSignIn ? 'Keep your songs and words on every device' : 'Google sign-in comes with the next app update'}
+              {!canSignIn
+                ? 'Google sign-in comes with the next app update'
+                : profiles?.open.email
+                  ? `This profile is linked with ${profiles.open.email}`
+                  : profiles && profiles.rows.length > 1
+                    ? `The account you pick is linked with ${profiles.open.name} only`
+                    : 'Keep your songs and words on every device'}
             </Text>
           </View>
         </View>

@@ -11,6 +11,8 @@ export interface QuizData {
   typeId?: string;
   options: string[];
   answerIndex: number;
+  /** The profile whose word it is (LYR-602), so it's never counted in another. Missing on ones sent before profiles */
+  profile?: string;
 }
 
 export const TYPE_ACTION = 'type';

@@ -3,7 +3,7 @@ import { BOOK_SETTINGS_KEY, keepDeviceSettings, LEARN_SETTINGS_KEY } from '../pl
 import { useBookSettings } from '../../store/useBookSettings';
 import { AppState, Platform } from 'react-native';
 import {
-  collection, doc, getCountFromServer, getDoc, getDocs, limit, orderBy, query, serverTimestamp, startAfter, Timestamp, where, writeBatch,
+  collection, doc, getCountFromServer, getDoc, getDocFromServer, getDocs, getDocsFromServer, limit, orderBy, query, serverTimestamp, startAfter, Timestamp, where, writeBatch,
   type QueryConstraint, type QueryDocumentSnapshot, type QuerySnapshot,
 } from 'firebase/firestore';
 import { create } from 'zustand';
@@ -15,6 +15,8 @@ import type { Book, Snippet } from '../../types';
 import { flushWrites, hasLoaded, onPersist, persist } from '../storageWrites';
 import { forgetHashes, SYNC_STATE_KEY } from './wiped';
 import { firestore } from '../firebase';
+import { AccountRefused, claimAccount, mayUseAccount, type CloudMark } from '../profiles/accounts';
+import { openProfile } from '../profiles/openProfile';
 import { canSignIn, onCloudUser, signInWithGoogle, signOutCloud, type CloudUser } from '../cloudAuth';
 import { reloadUsage, saveTime } from '../usageTime';
 import { useReadingSession } from '../../store/useReadingSession';
@@ -22,8 +24,9 @@ import { reloadPersistedKeys } from '../../hooks/usePersistedState';
 import { BESIDE_PICKS_KEY, useBesideSentences } from '../../store/useBesideSentences';
 import { createBackup } from '../backup';
 import { saveSafetyCopy } from '../backupFile';
+import { isOfflineError } from '../../utils/accountStatus';
 import { CHANGE_DELAY_MS, syncOnAppState } from './schedule';
-import { docId, hashText, KEY_PREFIX, localRecords, planSync, RECORD_KINDS, recordDocId, SYNCED_KEYS, type RecordKind, type RemoteRecord, type SyncRecord } from './records';
+import { docId, hashText, KEY_PREFIX, localRecords, planSync, PROFILE_MARK, RECORD_KINDS, recordDocId, SYNCED_KEYS, type RecordKind, type RemoteRecord, type SyncRecord } from './records';
 import { applySyncedLookups, isKnownLookupKey, knownLookupTexts, loadKnownLookups } from '../../utils/knownLookups';
 import { loadReviewState, REVIEW_PROGRESS_SYNC_ID } from '../../utils/reviewProgress';
 
@@ -365,6 +368,17 @@ async function forgetWiped(state: SyncState): Promise<void> {
   if (forgot) state.cursor = 0;
 }
 
+/** What the cloud says of an account no profile here has yet (LYR-602). Asked of the server, never of what's cached */
+const cloudMark = (uid: string): CloudMark => ({
+  isAdded: async () => (await getDocFromServer(doc(firestore(), 'users', uid, 'records', recordDocId(PROFILE_MARK)))).exists(),
+  hasRecords: async () => !(await getDocsFromServer(query(recordsCollection(uid), limit(1)))).empty,
+  // Of a kind older builds skip, and never deleted, so another device knows whose account it is
+  markAdded: async () => {
+    await push(uid, [PROFILE_MARK]);
+    setProgress(null);
+  },
+});
+
 let running: Promise<SyncResult | null> | null = null;
 let again = false;
 
@@ -390,6 +404,12 @@ export function syncNow(): Promise<SyncResult | null> {
 async function syncOnce(): Promise<SyncResult | null> {
   const user = useSyncStatus.getState().user;
   if (!user) return null;
+  // Each account syncs one profile only (LYR-602): asked before every sync, since another tab may have changed it
+  if (!(await mayUseAccount(user.uid))) {
+    dirty = true;
+    useSyncStatus.setState({ error: "This account isn't linked with this profile, so nothing was synced." });
+    return null;
+  }
   useSyncStatus.setState({ syncing: true, error: null, progress: { phase: 'checking', done: 0, total: 0 } });
   try {
     dirty = false;
@@ -400,7 +420,7 @@ async function syncOnce(): Promise<SyncResult | null> {
     // The first sync on this device merges with the cloud; keep what was here, in case
     if (state.lastSyncAt === null && local.length > 0) {
       try {
-        saveSafetyCopy(JSON.stringify(await createBackup('Before first cloud sync')));
+        await saveSafetyCopy(JSON.stringify(await createBackup('Before first cloud sync')));
       } catch {
         // No file system (web): the merge keeps everything anyway
       }
@@ -491,6 +511,14 @@ let started = false;
 export function startCloudSync(): void {
   if (started || !canSignIn) return;
   started = true;
+  // The sign-in is the open profile's, so it waits until that's known
+  void openProfile().then(startSyncing, (e) => {
+    started = false;
+    console.warn('Cloud sync: the open profile is unknown', e);
+  });
+}
+
+function startSyncing(): void {
   void (async () => {
     const json = await AsyncStorage.getItem(SYNC_STATE_KEY).catch(() => null);
     const saved = json ? (JSON.parse(json) as SyncState) : null;
@@ -502,10 +530,18 @@ export function startCloudSync(): void {
       if (json && !useSyncStatus.getState().authReady) useSyncStatus.setState({ cachedUser: JSON.parse(json) as CloudUser });
     })
     .catch(() => {});
+  let restored = true;
   onCloudUser((user) => {
-    useSyncStatus.setState({ user, authReady: true, cachedUser: user });
-    rememberUser(user);
-    if (user) void syncNow();
+    // The first answer is the sign-in this profile had; later ones are new
+    const first = restored;
+    restored = false;
+    if (!user) {
+      useSyncStatus.setState({ user: null, authReady: true, cachedUser: null });
+      rememberUser(null);
+      return;
+    }
+    // A refusal is shown by whoever asked to sign in
+    void settleUser(user, first).catch(() => {});
   });
   useStore.subscribe((state, prev) => {
     if (!applying && (state.songs !== prev.songs || state.words !== prev.words)) syncSoon();
@@ -545,11 +581,50 @@ function rememberUser(user: CloudUser | null): void {
   void save.catch(() => {});
 }
 
-export async function signIn(): Promise<void> {
-  const user = await signInWithGoogle();
-  useSyncStatus.setState({ user, cachedUser: user, authReady: true });
-  rememberUser(user);
+let settling: { uid: string; done: Promise<void> } | null = null;
+
+/**
+ * Takes a signed-in account as the open profile's, once it's linked with it (LYR-602). Until then nobody counts as
+ * signed in, so nothing syncs. One that belongs to another profile, or can't be checked, is signed out again. Both
+ * Firebase and the Sign in button come here, so one check answers both.
+ */
+function settleUser(user: CloudUser, restored: boolean): Promise<void> {
+  if (settling?.uid === user.uid) return settling.done;
+  const done = (async () => {
+    try {
+      await claimAccount(user, cloudMark(user.uid), { restored });
+    } catch (e) {
+      const message = e instanceof Error ? e.message : String(e);
+      // The sign-in this profile already had stays: only a check that failed, tried again at the next start
+      if (restored && !(e instanceof AccountRefused)) {
+        useSyncStatus.setState({ user: null, authReady: true, error: message });
+        throw e;
+      }
+      await signOutCloud().catch(() => {});
+      useSyncStatus.setState({ user: null, cachedUser: null, authReady: true });
+      rememberUser(null);
+      throw e instanceof AccountRefused ? e : new Error(isOfflineError(`${message} ${(e as { code?: string }).code ?? ''}`) ? "This account couldn't be checked without internet. Try again when you're online." : message);
+    }
+    useSyncStatus.setState({ user, cachedUser: user, authReady: true, error: null });
+    rememberUser(user);
+    void syncNow();
+  })();
+  settling = { uid: user.uid, done };
+  const forget = () => {
+    if (settling?.done === done) settling = null;
+  };
+  done.then(forget, forget);
+  return done;
 }
+
+export async function signIn(): Promise<void> {
+  await settleUser(await signInWithGoogle(), false);
+}
+
+/** Resolves once no sync is running, e.g. before another profile is opened */
+export const syncDone = async (): Promise<void> => {
+  while (running) await running.catch(() => null);
+};
 
 /** Signs out, keeping this device's data; the next sign-in merges with the cloud again */
 export async function signOut(): Promise<void> {

@@ -26,6 +26,7 @@ export default function SayWordSheet({ word, language, entry, onClose }: { word:
   const recorded = useRef(false);
   const speech = useSpeakWord({
     word,
+    ipa: entry?.pronunciation,
     language,
     active: true,
     done: false,

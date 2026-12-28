@@ -3,6 +3,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Colors } from '../constants/theme';
 import { listenForWord, speechDeviceWord, speechFallbackMode, speechMode, type SpeechMode } from '../services/speechRecognition';
+import { findSaidBySound, heardToLookUp } from '../utils/soundsAlike';
 import { checkSpokenAnswer, closestHeard } from '../utils/wordQuiz';
 import DictationBox from './DictationBox';
 import { Text } from './Text';
@@ -40,6 +41,7 @@ export interface SpeakWord {
 
 export function useSpeakWord({
   word,
+  ipa,
   language,
   active,
   done,
@@ -51,6 +53,8 @@ export function useSpeakWord({
   onLive,
 }: {
   word: string;
+  /** The IPA saved for the word, compared with what was heard when the spelling doesn't match (LYR-600) */
+  ipa?: string;
   language: string;
   /** Speech is used at all here; off, the mode stays none and nothing listens */
   active: boolean;
@@ -81,13 +85,21 @@ export function useSpeakWord({
   const [live, setLive] = useState<string | null>(null);
   const liveRef = useRef('');
   const stopListening = useRef<(() => void) | null>(null);
-  useEffect(() => () => stopListening.current?.(), []);
+  // Goes up with each try and on leaving, so a sound check still running for an earlier one is dropped
+  const attempt = useRef(0);
+  useEffect(
+    () => () => {
+      attempt.current++;
+      stopListening.current?.();
+    },
+    []
+  );
   // Answered another way while the mic is on ("I can't say it"): it stops, so it isn't still on for what follows
   useEffect(() => {
     if (done) stopListening.current?.();
   }, [done]);
-  const latest = useRef({ word, done, onRight, onHeard, onLive });
-  latest.current = { word, done, onRight, onHeard, onLive };
+  const latest = useRef({ word, ipa, done, onRight, onHeard, onLive });
+  latest.current = { word, ipa, done, onRight, onHeard, onLive };
   const hearLive = (text: string) => {
     liveRef.current = text;
     setLive(text || null);
@@ -104,16 +116,26 @@ export function useSpeakWord({
       else setNote(wrongNote);
       return;
     }
-    if (checkSpokenAnswer(alternatives, now.word)) now.onRight();
-    else {
-      setNote(wrongNote);
-      setHeardTry(closestHeard(alternatives, now.word));
-    }
+    const mine = ++attempt.current;
+    if (checkSpokenAnswer(alternatives, now.word)) return now.onRight();
+    // Spelled another way may still be said the same: the IPA of each tells (LYR-600)
+    setNote('Checking how it sounds…');
+    setHeardTry(closestHeard(alternatives, now.word));
+    void findSaidBySound([{ text: now.word, ipa: now.ipa }], heardToLookUp(alternatives), language).then((found) => {
+      const then = latest.current;
+      if (mine !== attempt.current || then.done || then.word !== now.word) return;
+      const same = found.get(0);
+      if (same === undefined) return setNote(wrongNote);
+      setHeardTry(same);
+      setNote(null);
+      then.onRight();
+    });
   };
 
   const listen = () => {
     if (done || listening || off) return;
     onStart?.();
+    attempt.current++;
     setNote(null);
     setHeardTry(null);
     hearLive('');
@@ -154,7 +176,12 @@ export function useSpeakWord({
     if (soFar) heard([soFar], 'Not quite. Tap the mic and try again.');
   };
 
-  return { start: () => onStart?.(), mode, off, listening, hearing, note, heardTry, live, liveWord: line ? null : live, listen, stop, heard, hearLive };
+  const start = () => {
+    attempt.current++;
+    onStart?.();
+  };
+
+  return { start, mode, off, listening, hearing, note, heardTry, live, liveWord: line ? null : live, listen, stop, heard, hearLive };
 }
 
 /** The mic: purple to tap, red while it hears, grey where speech can't be recognized; small for a row */

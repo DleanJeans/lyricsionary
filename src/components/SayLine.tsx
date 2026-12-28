@@ -8,6 +8,8 @@ import type { WordEntry } from '../types';
 import { formatIpa } from '../utils/ipaDisplay';
 import { scoreColor } from '../utils/scoreColor';
 import { skillPoints } from '../utils/skills';
+import { isCjkWord } from '../utils/cjkWords';
+import { findSaidBySound, heardToLookUp } from '../utils/soundsAlike';
 import { heardWord, liveSaid, newlySaid, restsIn, saysAlone, resumedLineWords, sayLineWords, type SavedSayLine, type SayLineWord } from '../utils/sayLine';
 import LinePanel from './LinePanel';
 import { HeardTry, MicButton, SpeakDictation, speakStatus, useSpeakWord } from './SpeakWord';
@@ -69,6 +71,7 @@ export default function SayLine({ line, language, findEntry, onPlay, onClose, on
     setLive(next);
   };
   const onLive = (text: string) => {
+    if (!text) attempt.current++;
     // A word said on its own counts once the try ends: nothing else of the line turns green on the way
     if (alone !== null) return;
     if (!text) return setLiveSaid(new Set());
@@ -89,25 +92,46 @@ export default function SayLine({ line, language, findEntry, onPlay, onClose, on
   }, [said, tries, practice]);
 
   const done = words.length > 0 && said.size === words.length;
-  const onHeard = (alternatives: string[]) => {
-    const got = alone === null ? newlySaid(words, alternatives, saidRef.current) : heardWord(alternatives, words[alone].text) ? [alone] : [];
-    const fresh = [...new Set([...got, ...liveRef.current])].filter((i) => !saidRef.current.has(i));
-    setLiveSaid(new Set());
-    if (alone !== null && got.length) saidAlone.current.add(alone);
+  // Marks words said, earning what they're worth the first time
+  const markSaid = (got: number[], solo: number | null) => {
+    const fresh = [...new Set(got)].filter((i) => !saidRef.current.has(i));
+    if (solo !== null && got.length) saidAlone.current.add(solo);
     const next = new Set([...saidRef.current, ...fresh]);
     saidRef.current = next;
     setSaid(next);
-    setTries((t) => t + 1);
     if (!practice) {
       const earning = fresh.filter((i) => words[i].earn === 'points' && !words[i].noTick && words[i].entry && !earnedRef.current.has(i));
       earning.forEach((i) => earnedRef.current.add(i));
       if (earning.length) onSaid(earning.map((i) => words[i].entry!.id));
-      if (review && next.size === words.length) {
+      if (review && fresh.length && next.size === words.length) {
         const bonus = words.filter((w) => w.bonus && w.entry);
         review.onDone(bonus.map((w) => w.entry!.id), words.reduce((sum, w) => sum + (w.earn === 'points' ? w.points : 0), 0));
       }
     }
     return next.size === words.length;
+  };
+  // Goes up as a try starts or ends and on leaving, so an earlier try's sound check is dropped
+  const attempt = useRef(0);
+  useEffect(() => () => void attempt.current++, []);
+  // Words heard spelled another way still count when they're said the same, by their IPA (LYR-600)
+  const checkSounds = (alternatives: string[], solo: number | null) => {
+    const open = (solo === null ? words.map((_, i) => i) : [solo]).filter((i) => !saidRef.current.has(i) && !isCjkWord(words[i].text));
+    // What was heard as one of the line's own words isn't another one
+    const others = heardToLookUp(alternatives, Infinity).filter((heard) => solo !== null || !words.some((w) => heardWord([heard], w.text)));
+    if (!open.length || !others.length) return;
+    const mine = attempt.current;
+    void findSaidBySound(open.map((i) => ({ text: words[i].text, ipa: words[i].entry?.pronunciation })), others.slice(0, 4), language).then((found) => {
+      if (mine === attempt.current && found.size) markSaid([...found.keys()].map((n) => open[n]), solo);
+    });
+  };
+  const onHeard = (alternatives: string[]) => {
+    const got = alone === null ? newlySaid(words, alternatives, saidRef.current) : heardWord(alternatives, words[alone].text) ? [alone] : [];
+    attempt.current++;
+    const all = markSaid([...got, ...liveRef.current], got.length ? alone : null);
+    setLiveSaid(new Set());
+    setTries((t) => t + 1);
+    if (!all && !(alone !== null && got.length)) checkSounds(alternatives, alone);
+    return all;
   };
   const speech = useSpeakWord({ word: alone === null ? line : words[alone].text, language, active: true, done, onRight: () => {}, line: alone === null, onHeard, onLive });
   // The tap starts the mic, once the recognizer has been handed the tapped word

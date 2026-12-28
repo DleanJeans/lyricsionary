@@ -132,7 +132,7 @@ describe('Say the line (LYR-211)', () => {
       expect(panel).toMatch(/said=\{said\.has\(i\) \|\| live\.has\(i\)\}/);
       // Added to, never taken from, while listening; then counted when the try ends
       expect(panel).toMatch(/new Set\(\[\.\.\.liveRef\.current, \.\.\.fresh\]\)/);
-      expect(panel).toMatch(/newlySaid\(words, alternatives, saidRef\.current\) :[^;]+;\s+const fresh = \[\.\.\.new Set\(\[\.\.\.got, \.\.\.liveRef\.current\]\)/);
+      expect(panel).toMatch(/newlySaid\(words, alternatives, saidRef\.current\) :[^;]+;\s+attempt\.current\+\+;\s+const all = markSaid\(\[\.\.\.got, \.\.\.liveRef\.current\]/);
     });
   });
 
@@ -212,7 +212,7 @@ describe('Say the line (LYR-211)', () => {
 
   it("shows a word's IPA only once it's been said right on its own, also after a reload (LYR-597)", () => {
     const panel = src('components/SayLine.tsx');
-    expect(panel).toMatch(/if \(alone !== null && got\.length\) saidAlone\.current\.add\(alone\);/);
+    expect(panel).toMatch(/if \(solo !== null && got\.length\) saidAlone\.current\.add\(solo\);/);
     expect(panel).toMatch(/ipa=\{saidAlone\.current\.has\(i\) \? words\[i\]\.entry\?\.pronunciation : undefined\}/);
     expect(panel).toMatch(/new Set<number>\(resumed\?\.alone\)/);
     expect(panel).toMatch(/alone: \[\.\.\.saidAlone\.current\]/);

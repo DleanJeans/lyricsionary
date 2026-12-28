@@ -35,7 +35,7 @@ export default function SayItRow({ entry, ipa, state, lockedTaps = 0, onSkip, on
   onHint: (hint: SayItHint) => void;
   onSaid: () => void;
 }) {
-  const speech = useSpeakWord({ word: entry.word, language: entry.language, active: true, done: state.said || !!state.skipped, onRight: onSaid });
+  const speech = useSpeakWord({ word: entry.word, ipa: entry.pronunciation, language: entry.language, active: true, done: state.said || !!state.skipped, onRight: onSaid });
   const shift = useSharedValue(0);
   const still = useReducedMotion();
   useEffect(() => {

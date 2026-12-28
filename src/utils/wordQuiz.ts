@@ -5,6 +5,7 @@ import { editDistance } from './editDistance';
 import { shuffle } from './shuffle';
 import type { MasteryLevel, WordEntry } from '../types';
 import { isGermanLanguage } from '../languages/german';
+import { isLanguage } from '../languages';
 import { firstIpa, splitIpas } from './ipaList';
 import { peekSynonyms } from './meaningSynonyms';
 import { peekWiktionaryDefinitions } from './wiktionary';
@@ -373,6 +374,19 @@ const sameForm = (a: string, b: string) => a === b || (unstressed(a) === unstres
 
 /** Whether two words have an IPA in common, e.g. abîmé and abîmer, so hearing one can't tell them apart */
 const soundAlike = (a: string[], b: string[]) => a.some((x) => b.some((y) => sameForm(x, y)));
+
+// French "-er", "-é" and "-ais" at the end of a word: /e/ and /ɛ/ there are one sound to many speakers,
+// and a recognizer writes either, e.g. "quitter" for "quittais" (LYR-600)
+const spokenSound = (ipa: string, language: string) => {
+  const form = soundForm(ipa);
+  return isLanguage(language, 'French') ? form.replace(/ɛ$/, 'e') : form;
+};
+
+/** Whether two words, by their IPAs, are one and the same when said, so a recognizer can't tell them apart */
+export function saidTheSame(a: string[], b: string[], language: string): boolean {
+  const forms = (ipas: string[]) => ipas.map((ipa) => spokenSound(ipa, language)).filter(Boolean);
+  return soundAlike(forms(a), forms(b));
+}
 
 // Most a similar sound adds to an option's score: under a same-type match (8), over a look-alike spelling
 const IPA_WEIGHT = 6;

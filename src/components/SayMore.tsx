@@ -166,7 +166,7 @@ function Chip({ word, said, now, onPress }: { word: SayLineWord; said: boolean; 
 
 /** One other word of the line said into the mic, which starts listening as it opens */
 function SayOne({ entry, points, onSaid, onClose }: { entry: WordEntry; points: number; onSaid: () => void; onClose: () => void }) {
-  const speech = useSpeakWord({ word: entry.word, language: entry.language, active: true, done: false, onRight: onSaid });
+  const speech = useSpeakWord({ word: entry.word, ipa: entry.pronunciation, language: entry.language, active: true, done: false, onRight: onSaid });
   useEffect(() => {
     if (speech.mode === 'recognizer') speech.listen();
     // eslint-disable-next-line react-hooks/exhaustive-deps

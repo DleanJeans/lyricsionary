@@ -16,7 +16,7 @@ import { Text } from './Text';
  * Play and Queue (or Pause and On repeat once it plays a song with no synced lyrics) and a line
  * saying why the full controls aren't there.
  */
-export default function SpotifyMenu({ sync }: { sync: SpotifyLyricsSync }) {
+export default function SpotifyMenu({ sync, onShowControls }: { sync: SpotifyLyricsSync; onShowControls?: () => void }) {
   const { ref, anchor, open, close } = usePopover();
   const { source } = sync;
   const accent = musicAccent(source.id);
@@ -28,10 +28,10 @@ export default function SpotifyMenu({ sync }: { sync: SpotifyLyricsSync }) {
         {...shortcut('M')}
         ref={ref}
         style={[styles.icon, sync.isThisSong && { borderColor: `${accent}99`, backgroundColor: `${accent}24` }]}
-        onPress={open}
+        onPress={onShowControls ?? open}
         hitSlop={6}
         accessibilityRole="button"
-        accessibilityLabel={`${source.name}: play ${source.queue ? 'or queue ' : ''}this song`}
+        accessibilityLabel={onShowControls ? 'Show the music controls' : `${source.name}: play ${source.queue ? 'or queue ' : ''}this song`}
       >
         <MusicSourceIcon source={source.id} size={20} />
       </TouchableOpacity>

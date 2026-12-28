@@ -261,6 +261,15 @@ export async function searchSpotifyTracks(query: string): Promise<any[]> {
   return (await search.json())?.tracks?.items ?? [];
 }
 
+/** Tracks the app found for a song, so it knows the one it started even when Spotify names the artists another way */
+const foundTracks = new Set<string>();
+const foundKey = (songName: string, artistName: string, uri: string) => `${songName}\n${artistName}\n${uri}`.toLowerCase();
+
+/** Whether the playing track is the one the app found (and so started) for this song */
+export function isFoundTrack(songName: string, artistName: string, trackUri: string): boolean {
+  return !!trackUri && foundTracks.has(foundKey(songName, artistName, trackUri));
+}
+
 /** The song's Spotify track URI: by title and artist, then by a looser search */
 export async function findSpotifyTrack(songName: string, artistName: string): Promise<{ uri: string; durationMs: number }> {
   const queries = artistName ? [`track:${songName} artist:${artistName}`, `${songName} ${artistName}`] : [songName];
@@ -269,7 +278,11 @@ export async function findSpotifyTrack(songName: string, artistName: string): Pr
     // Skip live recordings (in the track or album title) so the studio version plays
     const isLive = (t: any) => /\b(live|en vivo|ao vivo|en direct|konzert|unplugged|concert)\b/i.test(`${t?.name ?? ''} ${t?.album?.name ?? ''}`);
     const track = items.find((t) => t?.uri && !isLive(t)) ?? items[0];
-    if (track?.uri) return { uri: track.uri, durationMs: track.duration_ms ?? 0 };
+    if (track?.uri) {
+      // The title has to fit: the looser search can answer with another song
+      if (isSameTrack(songName, '', track.name ?? '', '')) foundTracks.add(foundKey(songName, artistName, track.uri));
+      return { uri: track.uri, durationMs: track.duration_ms ?? 0 };
+    }
   }
   throw new SpotifyError('not-found', `Couldn't find ${songName} on Spotify.`);
 }
@@ -448,7 +461,7 @@ export async function autoPlaySpotifySong(songName: string, artistName: string):
     if (JSON.parse((await AsyncStorage.getItem(AUTOPLAY_KEY)) ?? 'true') === false) return;
     if (!(await isSpotifyConnected())) return;
     const playback = await getSpotifyPlayback();
-    if (playback && isSameTrack(songName, artistName, playback.trackName, playback.artists)) return;
+    if (playback && (isSameTrack(songName, artistName, playback.trackName, playback.artists) || isFoundTrack(songName, artistName, playback.trackUri))) return;
     await playQuizTrack(await findSpotifyTrackUri(songName, artistName), 0, playback);
   } catch {
     // No open Spotify, no Premium or no match: the Play button in Learn says why

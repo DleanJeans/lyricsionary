@@ -2874,12 +2874,12 @@ export default function LearnScreen() {
   );
 
   const headerMove = LinearTransition.duration(250);
-  // Song tab with no full controls bar: the icon of what plays songs opens Play / Queue. On YouTube, the button to
+  // Song tab with no full controls bar: the icon of what plays songs opens Play / Queue, or brings back a bar swiped away. On YouTube, the button to
   // pick the song's video (the right panel has it once there's one, on wide screens)
   const musicMenu =
     !musicOn || namesHidden || inQuiz ? null
     : musicSource === 'youtube' ? (videoShown && isWide ? null : <PickVideoButton song={song} />)
-    : showsSpotifyMenu(spotify) ? <SpotifyMenu sync={spotify} /> : null;
+    : showsSpotifyMenu(spotify, spotifyBarHidden) ? <SpotifyMenu sync={spotify} onShowControls={showsSpotifyBar(spotify) ? () => setSpotifyBarHidden(false) : undefined} /> : null;
   // With the compact header the names flow around the buttons, so the icon joins them
   const menuInButtons = headerCompact && !showSwitch;
   const toggleSettings = () => {

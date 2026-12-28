@@ -7,8 +7,9 @@ export function showsSpotifyBar(sync: Pick<SpotifyLyricsSync, 'timings' | 'isThi
   return sync.timings === 'ready' && sync.isThisSong;
 }
 
-export function showsSpotifyMenu(sync: Pick<SpotifyLyricsSync, 'timings' | 'isThisSong'>): boolean {
-  return !showsSpotifyBar(sync);
+/** The header's icon also stands in for a bar swiped away, as the way to bring it back (LYR-616) */
+export function showsSpotifyMenu(sync: Pick<SpotifyLyricsSync, 'timings' | 'isThisSong'>, barHidden = false): boolean {
+  return barHidden || !showsSpotifyBar(sync);
 }
 
 /** The line at the top of the music menu, or null when there is nothing to say */

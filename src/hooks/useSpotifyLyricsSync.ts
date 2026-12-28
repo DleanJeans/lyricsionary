@@ -4,6 +4,7 @@ import { getPlayback, musicErrorMessage, pauseMusic, playSong as playSongFrom, r
 import {
   findSpotifyTrackUri,
   getSpotifyDevices,
+  isFoundTrack,
   openSpotifyTrack,
   playQueuedTrackNow,
   playSpotifyTrack,
@@ -85,7 +86,10 @@ export function useSpotifyLyricsSync(song: Song | undefined, lines: string[], en
   const active = enabled && (!!song || follow);
   const source = MUSIC_SOURCES[useStore((s) => s.musicSource)];
 
-  const isThisSong = !!song && !!playback && isSameTrack(song.songName, song.artistName ?? '', playback.trackName, playback.artists);
+  const isThisSong =
+    !!song &&
+    !!playback &&
+    (isSameTrack(song.songName, song.artistName ?? '', playback.trackName, playback.artists) || isFoundTrack(song.songName, song.artistName ?? '', playback.trackUri));
 
   const refresh = useCallback(async () => {
     try {

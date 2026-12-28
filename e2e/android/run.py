@@ -667,6 +667,49 @@ def test_tabs():
     device.write_storage({key: kept.get(key, '[]') for key in ('@lyricsionary_books', '@lyricsionary_snippets')})
 
 
+def test_slides():
+    """LYR-584: films the Library's and the Word Editor's tabs sliding, to look for a frame with both at once in the same
+    place. Only runs when named."""
+    device.stop()
+    kept = device.read_storage()
+    device.write_storage({**fixtures.tab_storage(), **fixtures.shake_storage()})
+    shell('settings put global animator_duration_scale 1')
+
+    def pick(name):
+        # Looked up each time: the open pill is the only one with its name, so the others move
+        device.tap_at(*min(find(name), key=lambda n: n.center[1]).center)
+
+    def film(name, tabs, rounds):
+        recording = subprocess.Popen(['adb', 'shell', 'screenrecord', '--bit-rate', '12000000', f'/sdcard/{name}.mp4'])
+        time.sleep(3)
+        for tab in tabs * rounds:
+            pick(tab)
+            time.sleep(1)
+        shell('pkill -INT screenrecord', check=False)
+        recording.wait(timeout=60)
+        time.sleep(2)
+        device.adb('pull', f'/sdcard/{name}.mp4', os.path.join(device.OUT, f'{name}.mp4'))
+        alive(f'filming {name}')
+
+    open_library()
+    wait(r'.*Probebuch 0.*', 120)
+    # All are built once before each film
+    for name in ('All', 'Songs', 'Snippets', 'Books'):
+        pick(name)
+        time.sleep(6)
+    film('slides-library', ('Snippets', 'Books', 'Songs', 'All', 'Snippets', 'Songs', 'Books'), 4)
+
+    device.launch('lyricsionary://word/payons?lang=French')
+    time.sleep(25)
+    for name in ('Word', 'Skills', 'Meanings'):
+        pick(name)
+        time.sleep(6)
+    film('slides-word', ('Skills', 'Meanings', 'Word', 'Skills', 'Word', 'Meanings'), 4)
+    shell('settings put global animator_duration_scale 0')
+    device.stop()
+    device.write_storage({key: kept.get(key, '[]') for key in ('@lyricsionary_books', '@lyricsionary_snippets', '@lyricsionary_songs', '@lyricsionary_words')})
+
+
 def test_library():
     """LYR-553: the Library's pills and filter rows slide away down a list and back on the way up. Only runs when named."""
     device.stop()
@@ -1131,13 +1174,13 @@ def main():
     device.adb('logcat', '-G', '16M', check=False)
     device.adb('logcat', '-c', check=False)
     only = os.environ.get('E2E_TESTS', '').split()
-    tests = [('screens', test_screens), ('tabs', test_tabs), ('library', test_library), ('import', test_import), ('read header', test_read_header), ('phrase', test_phrase), ('frame', test_frame), ('drag', test_drag), ('bars', test_bars), ('panel', test_panel), ('reimport', test_reimport), ('load', test_load), ('base', test_base), ('suggest', test_suggest), ('shake', test_shake), ('synonyms', test_synonyms), ('streaks', test_streaks), ('linemenu', test_linemenu), ('press', test_press), ('level', test_level), ('step', test_step)]
+    tests = [('screens', test_screens), ('tabs', test_tabs), ('slides', test_slides), ('library', test_library), ('import', test_import), ('read header', test_read_header), ('phrase', test_phrase), ('frame', test_frame), ('drag', test_drag), ('bars', test_bars), ('panel', test_panel), ('reimport', test_reimport), ('load', test_load), ('base', test_base), ('suggest', test_suggest), ('shake', test_shake), ('synonyms', test_synonyms), ('streaks', test_streaks), ('linemenu', test_linemenu), ('press', test_press), ('level', test_level), ('step', test_step)]
     results, failed = [], False
     seed()
     for name, test in tests:
         if only and name.split()[-1] not in only and name != 'import':
             continue
-        if name in ('tabs', 'library', 'bars', 'load', 'base', 'suggest', 'shake', 'synonyms', 'streaks', 'linemenu', 'press', 'level', 'step') and name not in only:
+        if name in ('tabs', 'slides', 'library', 'bars', 'load', 'base', 'suggest', 'shake', 'synonyms', 'streaks', 'linemenu', 'press', 'level', 'step') and name not in only:
             continue
         notes.clear()
         started = time.time()

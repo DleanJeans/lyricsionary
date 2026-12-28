@@ -60,10 +60,20 @@ The patterns the app uses again and again, with the names designers and develope
 
 | Pattern | What it does | In the app | Learn more |
 |---|---|---|---|
-| **Enter and exit transitions** | Things slide, grow or fade in and out instead of popping. Every new panel or bar should. | `components/SidePanel.tsx`, `Collapse.tsx`, `AnimatedHeight.tsx`, `navigation/pullUp.tsx`, `hooks/useTabSlide.ts`. | [Material motion](https://m1.material.io/motion/material-motion.html) |
+| **Enter and exit transitions** | Things slide, grow or fade in and out instead of popping. Every new panel or bar should. | `components/SidePanel.tsx`, `Collapse.tsx`, `AnimatedHeight.tsx`, `navigation/pullUp.tsx`, `hooks/useTabSlide.ts`. Two things sliding past each other: see [below](#sliding-without-a-flicker). | [Material motion](https://m1.material.io/motion/material-motion.html) |
 | **Staggered reveal** | Pieces of a result come in one after another, to lead the eye. | Answered quizzes: `components/Reveal.tsx`. | [Material motion](https://m1.material.io/motion/material-motion.html) |
 | **Marquee** | A line too long for its space scrolls slowly so it can be read in full. | `components/MarqueeRow.tsx`. | [Android text styling](https://developer.android.com/develop/ui/compose/text/style-text) |
 | **Celebration** and **count up** (gamification) | A small animation and numbers that climb as you make progress. | `components/Celebration.tsx`, `CountUpText.tsx`, `SidebarStreaks.tsx` (streaks and goals). A new CEFR level: `LevelUpHost.tsx` (banner, or a staircase over the screen for the average) and `LevelUp.tsx` (Review done). | [NN/g animation in UX](https://www.nngroup.com/articles/animation-purpose-ux/) |
+
+### Sliding without a flicker
+
+What React draws (a view showing or hiding, its style) and what the phone's animation thread moves (`Animated` with the native driver, `setValue`, `start`) reach the screen on their own, in no fixed order. A view shown by one and put in place by the other is seen in the wrong place for a frame or two (LYR-584). So:
+
+- **Start:** make a new value for each slide with `slideFrom(place)` (`components/SlidingView.tsx`), in the same render that shows the view. Never show it and then `setValue` its start. Things that move together share one value, or one can start a frame before the other. Start it with `slideTo`, which waits a frame: started at once, the old view can move before the new one has been drawn.
+- **Middle:** put the content in a `SlidingView` with a kept `style`, not in an `Animated.View`. React knows only the place the slide started from, so drawing an `Animated.View` again puts it back there.
+- **End:** hide the view first and leave it where it slid to. Move it back only once it's hidden, or give it a new value the next time it's shown.
+
+`hooks/useTabSlide.ts` is the example for panes in one screen, `navigation/librarySlide.tsx` for whole screens. The emulator test `slides` films both ([emulator-test.md](emulator-test.md)).
 
 ## Looking for more
 

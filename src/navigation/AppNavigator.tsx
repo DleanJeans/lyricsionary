@@ -19,7 +19,7 @@ import { useWebShortcuts } from '../hooks/useWebShortcuts';
 import CustomTabBar from './CustomTabBar';
 import { TabScene } from './floatingTabBar';
 import { PullUpScene, useRaisedScreens } from './pullUp';
-import { useLibrarySlide } from './librarySlide';
+import { LibrarySlides, useLibraryLayers } from './librarySlide';
 import { PULL_UP_ROUTE } from '../utils/pullUp';
 import { currentLastText } from '../hooks/useLiveTexts';
 import { learnTarget } from '../utils/lastTexts';
@@ -38,7 +38,7 @@ const webScreen = <WebScreen />;
 const raisedScreens: object = {
   useRaisedScreens(state: Parameters<typeof useRaisedScreens>[0]) {
     const pulled = useRaisedScreens(state);
-    const slid = useLibrarySlide(state);
+    const slid = useLibraryLayers();
     return pulled ?? slid;
   },
 };
@@ -62,6 +62,7 @@ function TabNavigator() {
       screenOptions={{ headerShown: false }}
       // Tabs stay attached behind the one shown, so DeepL's page in Web keeps running while Learn is open
       detachInactiveScreens={false}
+      layout={({ state, children }) => <LibrarySlides state={state}>{children}</LibrarySlides>}
       screenLayout={({ children, route }) => {
         const scene = <TabScene name={route.name}>{children}</TabScene>;
         return route.name === PULL_UP_ROUTE ? <PullUpScene>{scene}</PullUpScene> : scene;

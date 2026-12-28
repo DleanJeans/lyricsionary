@@ -1,87 +1,108 @@
-import React, { useLayoutEffect, useRef, useState } from 'react';
-import { Animated, Easing, Platform, StyleSheet, View } from 'react-native';
-import { create } from 'zustand';
+import React, { createContext, useContext, useLayoutEffect, useState } from 'react';
+import { Platform, StyleSheet, View, type Animated } from 'react-native';
+import SlidingView, { slideFrom, slideTo } from '../components/SlidingView';
 import { SCREEN_PADDING } from '../utils/sheetInset';
 import { TAB_SLIDE_MS } from '../hooks/useTabSlide';
 import { librarySeeThrough, librarySlideBetween, libraryPlace, type LibrarySlide } from '../utils/librarySlide';
-import type { LibraryRoute } from '../utils/navTabs';
-import { USE_NATIVE_DRIVER } from '../utils/nativeDriver';
+import { isLibraryRoute, LIBRARY_ROUTES, type LibraryRoute } from '../utils/navTabs';
 import { tabSlideRange } from '../utils/tabSlide';
 
-const useSlide = create<{ slide: LibrarySlide | null; width: number }>(() => ({ slide: null, width: 0 }));
+interface Running extends LibrarySlide {
+  /** 0 to 1: one for both lists, or one can move a frame before the other */
+  progress: Animated.Value;
+  /** The lists that have it on the screen */
+  placed: Set<LibraryRoute>;
+}
 
 /** Longer than a slide takes: ends one whose list never said it had arrived */
 const GIVE_UP_MS = 1000;
 
-/** Set by the tabs, called by the picked list when it has arrived */
-let arrived = () => {};
+/** The four lists are the same size, so one width does: a screen not yet drawn has none */
+let width = 0;
 
 type TabsState = { index: number; routes: { key: string; name: string }[] };
 
+const CurrentSlide = createContext<Running | null>(null);
+/** The slide as each list sees it: null unless it is one of the two, so the others aren't drawn again */
+const ListSlides = Object.fromEntries(LIBRARY_ROUTES.map((route) => [route, createContext<Running | null>(null)])) as Record<LibraryRoute, React.Context<Running | null>>;
+const NoSlide = createContext<Running | null>(null);
+
 /**
- * Slides the Library's lists left and right when another pill is picked (LYR-549). The tabs call this as they draw
- * (our bottom-tabs patch, `useRaisedScreens`): while they move it returns the layers of the two screens to draw
+ * Slides the Library's lists left and right when another pill is picked (LYR-549). It is around the tabs, so the render
+ * that shows the picked list also draws it where it starts from; told a moment later, it was seen in its place first
+ * (LYR-584)
  */
-export function useLibrarySlide(state: TabsState): Record<string, number> | undefined {
+export function LibrarySlides({ state, children }: { state: TabsState; children: React.ReactNode }) {
   const focused = state.routes[state.index];
-  const [shown, setShown] = useState<{ route: TabsState['routes'][number]; slide: LibrarySlide | null }>({ route: focused, slide: null });
-  if (shown.route.key !== focused.key) setShown({ route: focused, slide: librarySlideBetween(shown.route, focused) });
+  const [shown, setShown] = useState<{ route: TabsState['routes'][number]; slide: Running | null }>({ route: focused, slide: null });
+  if (shown.route.key !== focused.key) {
+    const between = librarySlideBetween(shown.route, focused);
+    setShown({ route: focused, slide: between && { ...between, progress: slideFrom(0), placed: new Set() } });
+  }
 
   const slide = shown.slide;
-  // Before the screens are painted, so the picked list isn't seen in its place first
   useLayoutEffect(() => {
     if (!slide) return;
-    arrived = () => setShown((s) => ({ route: s.route, slide: null }));
-    useSlide.setState({ slide });
-    const timer = setTimeout(arrived, GIVE_UP_MS);
+    const end = () => setShown((s) => (s.slide === slide ? { route: s.route, slide: null } : s));
+    // After both lists' own effects, as this is around them. Started before they had the value, Android's native
+    // driver never moved them (LYR-549)
+    if (!width || slide.placed.size < 2) {
+      end();
+      return;
+    }
+    const stop = slideTo(slide.progress, 1, TAB_SLIDE_MS, end);
+    const timer = setTimeout(end, GIVE_UP_MS);
     return () => {
       clearTimeout(timer);
-      useSlide.setState({ slide: null });
+      stop();
     };
   }, [slide]);
 
+  return LIBRARY_ROUTES.reduce<React.ReactElement>((inside, route) => {
+    const { Provider } = ListSlides[route];
+    return <Provider value={slide?.from === route || slide?.to === route ? slide : null}>{inside}</Provider>;
+  }, <CurrentSlide.Provider value={slide}>{children}</CurrentSlide.Provider>);
+}
+
+/** While the lists slide, the layers of the two screens to draw (our bottom-tabs patch, `useRaisedScreens`) */
+export function useLibraryLayers(): Record<string, number> | undefined {
+  const slide = useContext(CurrentSlide);
   return slide ? { [slide.fromKey]: 0, [slide.toKey]: 1 } : undefined;
 }
 
 /** Whether this screen's background makes way for the list sliding under it */
-export const useLibrarySeeThrough = (route: string) => useSlide((s) => librarySeeThrough(s.slide, route, Platform.OS));
+export const useLibrarySeeThrough = (route: string) =>
+  librarySeeThrough(useContext(isLibraryRoute(route) ? ListSlides[route as LibraryRoute] : NoSlide), route, Platform.OS);
 
 /** Whether this list is sliding away: its header hides, as the picked list's stays put in the same place */
-export const useLibraryLeaving = (route: LibraryRoute) => useSlide((s) => s.slide?.from === route);
+export const useLibraryLeaving = (route: LibraryRoute) => useContext(ListSlides[route])?.from === route;
+
+/** Where a list is while `slide` runs, from its start, or its own place with no slide. A new value each time (slideFrom) */
+function placeIn(slide: Running | null, route: LibraryRoute) {
+  const translateX = slide
+    ? slide.progress.interpolate({ inputRange: [0, 1], outputRange: tabSlideRange(libraryPlace(slide.from), libraryPlace(slide.to), libraryPlace(route), width) })
+    : slideFrom(0);
+  return { slide, style: [styles.fill, { transform: [{ translateX }] }] };
+}
 
 /** What a Library screen shows under the header: the part that slides */
 export function LibrarySlideBody({ route, children }: { route: LibraryRoute; children: React.ReactNode }) {
-  const slide = useSlide((s) => (s.slide?.from === route || s.slide?.to === route ? s.slide : null));
-  // Each list moves a value of its own, started once it is on the screen: started by the tabs, before the lists had
-  // the value, Android's native driver never moved them
-  const x = useRef(new Animated.Value(0)).current;
+  const slide = useContext(ListSlides[route]);
+  const [at, setAt] = useState(() => placeIn(slide, route));
+  if (at.slide !== slide) setAt(placeIn(slide, route));
   useLayoutEffect(() => {
-    if (!slide) return;
-    const { width } = useSlide.getState();
-    if (!width) {
-      if (slide.to === route) arrived();
-      return;
-    }
-    const [start, end] = tabSlideRange(libraryPlace(slide.from), libraryPlace(slide.to), libraryPlace(route), width);
-    x.setValue(start);
-    const run = Animated.timing(x, { toValue: end, duration: TAB_SLIDE_MS, easing: Easing.out(Easing.cubic), useNativeDriver: USE_NATIVE_DRIVER });
-    run.start(({ finished }) => {
-      if (finished && slide.to === route) arrived();
-    });
-    return () => {
-      run.stop();
-      x.setValue(0);
-    };
-  }, [slide, route, x]);
+    slide?.placed.add(route);
+  }, [slide, route]);
   return (
     <View
       style={styles.body}
       collapsable={false}
       pointerEvents={slide?.from === route ? 'none' : 'auto'}
-      // The four are the same size, so one width does: a screen not yet drawn has none
-      onLayout={(e) => e.nativeEvent.layout.width > 0 && useSlide.setState({ width: e.nativeEvent.layout.width })}
+      onLayout={(e) => {
+        width = e.nativeEvent.layout.width || width;
+      }}
     >
-      <Animated.View style={[styles.fill, { transform: [{ translateX: x }] }]}>{children}</Animated.View>
+      <SlidingView style={at.style}>{children}</SlidingView>
     </View>
   );
 }

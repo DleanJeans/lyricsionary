@@ -21,10 +21,11 @@ declare const require: (id: string) => Omit<VocabList, 'source'>;
 // 2018, CC BY-SA 4.0; Brazilian for Portuguese) that the language's dictionary has, so names and English drop
 // out (English: the US and British ones); made-up words from a letter chain over the dictionary's words, none of them real. French:
 // scripts/build-vocab-test-list.py; the rest: scripts/build-vocab-test-lists.py, with the LibreOffice Hunspell
-// dictionaries (German nouns keep their capital)
+// dictionaries (German nouns keep their capital). English goes on for 10,000 more, from written sources too
+// (wordfreq) and with hyphenated words: scripts/extend-vocab-test-en.py
 const SUBTITLES = 'FrequencyWords (OpenSubtitles 2018, CC BY-SA 4.0)';
 const LISTS: Record<string, () => VocabList> = {
-  english: () => ({ ...require('../data/vocabTest/en.json'), source: SUBTITLES }),
+  english: () => ({ ...require('../data/vocabTest/en.json'), source: `${SUBTITLES}, and past 20,000 also wordfreq (CC BY-SA 4.0)` }),
   french: () => ({ ...require('../data/vocabTest/fr.json'), source: SUBTITLES }),
   german: () => ({ ...require('../data/vocabTest/de.json'), source: SUBTITLES }),
   italian: () => ({ ...require('../data/vocabTest/it.json'), source: SUBTITLES }),
@@ -198,16 +199,18 @@ export function isTestDone(answers: PageAnswer[], list: VocabList): boolean {
 
 /** The pages the lists had when they stopped at 15,000 words (LYR-605 and before) */
 export const FIRST_LIST_BANDS = 15;
+// Where the lists have ended before: a test that got there can go on, however its last page went
+const OLD_ENDS = [FIRST_LIST_BANDS, 20];
 
 /**
  * The band an earlier test can go on from, keeping its answers: the one after its last page, when the list has
- * one and that page was at least half known, or was the last of the old 15,000-word list. None when the test
+ * one and that page was at least half known, or was the last of a shorter list there was before. None when the test
  * stopped because the words got too hard.
  */
 export function continueBand(answers: PageAnswer[], list: VocabList): number | null {
   const last = answers[answers.length - 1];
   if (!last || last.band >= bandCount(list) - 1) return null;
-  const goesOn = last.band === FIRST_LIST_BANDS - 1 || knownShare(last, falseAlarmRate(answers)) >= STOP_BELOW;
+  const goesOn = OLD_ENDS.includes(last.band + 1) || knownShare(last, falseAlarmRate(answers)) >= STOP_BELOW;
   return goesOn ? last.band + 1 : null;
 }
 

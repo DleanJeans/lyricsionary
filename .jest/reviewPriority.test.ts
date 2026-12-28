@@ -66,17 +66,19 @@ describe('Review Prioritize: Most seen and Most common', () => {
     expect(frequencyRank(word('9', 'всё', 'Russian'))).toBeDefined();
   });
 
-  it.each(['English', 'German', 'Italian', 'Spanish', 'Portuguese', 'Russian'])('%s list: 20,000 words, no names, made-up words not real', (language) => {
+  it.each(['English', 'German', 'Italian', 'Spanish', 'Portuguese', 'Russian'])('%s list: 20,000 words or more, no names, made-up words not real', (language) => {
     expect(hasVocabTest(language)).toBe(true);
     const list = vocabList(language)!;
-    expect(list.words).toHaveLength(20000);
-    expect(new Set(list.words.map((w) => w.toLowerCase())).size).toBe(20000);
+    // English goes on to 30,000, with hyphenated words
+    const length = language === 'English' ? 30000 : 20000;
+    expect(list.words).toHaveLength(length);
+    expect(new Set(list.words.map((w) => w.toLowerCase())).size).toBe(length);
     expect(list.fakes.length).toBe(3000);
     const real = new Set(list.words.map((w) => w.toLowerCase()));
     expect(list.fakes.some((f) => real.has(f.toLowerCase()))).toBe(false);
     // English has john, peter and jack as words of their own
     const names = ['John', 'Peter', 'Paris', 'michael', 'Michael', ...(language === 'English' ? [] : ['john', 'peter', 'Jack'])];
     for (const name of names) expect(list.words).not.toContain(name);
-    expect(list.words.every((w) => /^[\p{L}']+$/u.test(w))).toBe(true);
+    expect(list.words.every((w) => (language === 'English' ? /^[\p{L}'-]+$/u : /^[\p{L}']+$/u).test(w))).toBe(true);
   });
 });

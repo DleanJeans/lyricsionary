@@ -94,6 +94,16 @@ describe('vocabulary test', () => {
     expect(answersFromMarked([list.words[17000]], list)).toEqual([]);
   });
 
+  it('has book words and hyphenated ones in English, after the 20,000 from subtitles', () => {
+    const english = vocabList('English')!;
+    for (const word of ['well-being', 'in-depth', 'connectivity', 'facets', 'simplistic', 'flourishing', 'riveting', 'addictions']) {
+      expect(english.words.indexOf(word)).toBeGreaterThanOrEqual(20000);
+    }
+    // A test finished on the 20,000-word list goes on
+    const answers = Array.from({ length: 20 }, (_, b) => answer(b, b === 19 ? 3 : 17));
+    expect(continueBand(answers, english)).toBe(20);
+  });
+
   it('rebuilds answers from the words a test marked', () => {
     const marked = [
       ...list.words.slice(0, 950),

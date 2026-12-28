@@ -152,10 +152,10 @@ export async function makeCheckedPage(
   let r = 0;
   let f = 0;
   let checking = true;
-  // A few spare words each round, as about 1 in 10 fail
+  // Spare words each round, as about 1 in 10 fail: enough that a second round is rare, since each is a wait
   for (let round = 0; round < 6 && (ranks.length < realCount || fakes.length < fakeCount); round++) {
-    const rankTry = rankPool.slice(r, r + (realCount - ranks.length ? realCount - ranks.length + 3 : 0));
-    const fakeTry = fakePool.slice(f, f + (fakeCount - fakes.length ? fakeCount - fakes.length + 1 : 0));
+    const rankTry = rankPool.slice(r, r + (realCount - ranks.length ? realCount - ranks.length + 6 : 0));
+    const fakeTry = fakePool.slice(f, f + (fakeCount - fakes.length ? fakeCount - fakes.length + 2 : 0));
     r += rankTry.length;
     f += fakeTry.length;
     if (!rankTry.length && !fakeTry.length) break;

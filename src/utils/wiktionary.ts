@@ -71,6 +71,18 @@ export interface WiktionaryWordCheck {
 const WORD_CATEGORY = /(nouns|verbs|adjectives|adverbs|pronouns|prepositions|conjunctions|interjections|determiners|articles|numerals|particles|contractions|forms|participles|phrases)$/;
 const NAME_CATEGORY = /proper noun|given name|surname|place name/;
 
+// The only categories the check asks for (the API takes up to 50). Asking for all of a page's categories,
+// in every language it has, took up to a dozen requests one after another for common words (LYR-606)
+const CHECKED_CATEGORIES = ['lemmas', 'non-lemma forms',
+  ...['nouns', 'verbs', 'adjectives', 'adverbs', 'pronouns', 'prepositions', 'conjunctions', 'interjections', 'determiners',
+    'articles', 'numerals', 'particles', 'contractions', 'phrases', 'participles'],
+  ...['noun', 'verb', 'adjective', 'adverb', 'pronoun', 'preposition', 'determiner', 'article', 'numeral', 'particle',
+    'interjection', 'phrasal verb', 'participle', 'past participle', 'plural'].map((part) => `${part} forms`),
+  'prepositional phrases', 'adverbial phrases', 'phrasal verbs', 'past participles', 'present participles',
+  'comparative adjectives', 'superlative adjectives', 'comparative adverbs', 'superlative adverbs',
+  'prepositional pronouns', 'modal verbs', 'auxiliary verbs',
+];
+
 /**
  * Whether a page's categories in a language make it a word there: a lemma or a form whose part of speech
  * isn't a name, so "Paris" (proper noun) and an English word with no French section don't count
@@ -99,8 +111,10 @@ export async function checkWiktionaryWords(words: string[], language: string): P
       const categories = new Map<string, string[] | null>();
       const normalized = new Map<string, string>();
       let next: Record<string, string> = {};
+      const prefix = `Category:${getWiktionaryLanguage(language)} `;
+      const clcategories = CHECKED_CATEGORIES.map((c) => prefix + c).join('|');
       for (let request = 0; request < 30; request++) {
-        const query = new URLSearchParams({ titles: batch.join('|'), ...next }).toString();
+        const query = new URLSearchParams({ titles: batch.join('|'), clcategories, ...next }).toString();
         const res = await wiktionaryFetch(`${WORD_CHECK_URL}&${query}`);
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const json = await res.json() as {

@@ -68,20 +68,12 @@ export default function VocabTest({ language, onClose }: { language: string; onC
   // Pages being made: each word is looked up on Wiktionary first, so the next page is made while this one is answered
   const upcoming = useRef(new Map<number, { size: number; page: Promise<Page> }>());
   const [loading, setLoading] = useState(false);
-  // Words looked up on Wiktionary so far, out of about a test's worth (15 pages of 20)
-  const [checked, setChecked] = useState(0);
-  // The first page asked this time: 0, or where an earlier test is gone on from
-  const [firstBand, setFirstBand] = useState(0);
   const showing = useRef(0);
   const prepare = useCallback((band: number, size: number) => {
     if (!list || band >= bandCount(list)) return;
     const made = upcoming.current.get(band);
     if (made && (made.size === size || pages.current[band])) return made.page;
-    const page = makeCheckedPage(list, band, size, usedFakes.current, async (words) => {
-      const found = await checkWiktionaryWords(words, name);
-      setChecked((n) => n + words.length);
-      return found;
-    });
+    const page = makeCheckedPage(list, band, size, usedFakes.current, (words) => checkWiktionaryWords(words, name));
     upcoming.current.set(band, { size, page });
     return page;
   }, [list, name]);
@@ -89,8 +81,6 @@ export default function VocabTest({ language, onClose }: { language: string; onC
     if (phase === 'test' && page) void prepare(page.band + 1, pageSize);
   }, [phase, page, pageSize, prepare]);
   if (!list) return null;
-  // About as many words as the pages left will look up
-  const toCheck = (bandCount(list) - firstBand) * 20;
 
   const startPage = async (band: number, pastAnswers: PageAnswer[]) => {
     const ticket = ++showing.current;
@@ -143,8 +133,6 @@ export default function VocabTest({ language, onClose }: { language: string; onC
     usedFakes.current = new Set(past.flatMap((a) => (a.items ?? []).filter((i) => i.fake).map((i) => i.word)));
     pages.current = [];
     upcoming.current = new Map();
-    setFirstBand(band);
-    setChecked(0);
     setPage(null);
     setPhase('test');
     void startPage(band, past);
@@ -183,7 +171,8 @@ export default function VocabTest({ language, onClose }: { language: string; onC
         )}
         {phase === 'test' && !page && (
           <View style={[styles.body, { alignItems: 'center', justifyContent: 'center', gap: 10 }]}>
-            <CheckProgress checked={checked} total={toCheck} />
+            <ActivityIndicator color={Colors.primary} />
+            <Text style={styles.muted}>Loading first page…</Text>
           </View>
         )}
         {phase === 'test' && page && (
@@ -222,7 +211,7 @@ export default function VocabTest({ language, onClose }: { language: string; onC
                 {finishing || loading ? (
                   <>
                     <ActivityIndicator color={Colors.white} />
-                    <Text style={styles.primaryText}>{finishing ? 'Working out your result…' : `Checking words ${Math.min(checked, toCheck)}/${toCheck}`}</Text>
+                    <Text style={styles.primaryText}>{finishing ? 'Working out your result…' : 'Loading next page…'}</Text>
                   </>
                 ) : <Text style={styles.primaryText}>Next</Text>}
               </TouchableOpacity>
@@ -394,19 +383,6 @@ function Row({ label, value, strong, last, color }: { label: string; value: stri
 }
 
 /** A bar of how many words Wiktionary has been asked about, out of about a whole test's worth */
-function CheckProgress({ checked, total }: { checked: number; total: number }) {
-  const done = Math.min(checked, total);
-  return (
-    <View style={{ alignSelf: 'stretch', alignItems: 'center', gap: 8, paddingHorizontal: 24 }}>
-      <Text style={styles.muted}>Checking the words on Wiktionary…</Text>
-      <View style={styles.track}>
-        <View style={[styles.trackFill, { width: `${(done / total) * 100}%` }]} />
-      </View>
-      <Text style={styles.muted}>{`${done}/${total}`}</Text>
-    </View>
-  );
-}
-
 function Result({ language, list, answers, done, onDone, onRetake, onClose }: {
   language: string; list: VocabList; answers: PageAnswer[]; done: boolean; onDone: () => void; onRetake: () => void; onClose: () => void;
 }) {

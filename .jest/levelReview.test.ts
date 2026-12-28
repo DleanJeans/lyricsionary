@@ -1,8 +1,8 @@
 import { readFileSync } from 'fs';
 import { join } from 'path';
-import { cefrProgress, cefrSkills } from '../src/utils/cefr';
-import { answersToStep, closerLabel, nextLevel, nextLevelKind, offeredLevel, reachEndText, readyLabel, savedTarget, targetProgress, wordsLeftLabel, type NextLevel } from '../src/utils/levelReview';
-import { afterTypeAnswer, easyChanges } from '../src/utils/skills';
+import { cefrOfSkills, cefrProgress, cefrSkills } from '../src/utils/cefr';
+import { answersToStep, closerLabel, nextLevel, nextLevelKind, offeredLevel, reachEndText, readyLabel, savedTarget, targetProgress, targetSkills, wordsLeftLabel, type NextLevel } from '../src/utils/levelReview';
+import { afterTypeAnswer, easyChanges, type Skill } from '../src/utils/skills';
 import { reviewSnapshot } from '../src/utils/reviewProgress';
 import { dueTypes, QUIZ_RULES } from '../src/utils/wordQuiz';
 
@@ -155,23 +155,50 @@ describe('Reach the next level (LYR-591)', () => {
     expect(nextLevel(speaking(words), words, now, [])!.wordIds).toEqual([]);
   });
 
-  it('Review setup goes for the nearest of the ticked languages and skills, one in reach first', () => {
-    const r = (language: string, skill: any, n: number, extra: Partial<NextLevel> = {}): NextLevel => ({ language, skill, goal: 'A1', goalWords: 9, wordsLeft: n, answers: n, wordIds: ['a'], closer: n, reaches: true, ...extra });
-    const levels = [r('fr', 'speaking', 11), r('de', 'writing', 4), r('de', 'speaking', 2), r('pt', 'meaning', 1, { reaches: false }), r('ko', 'meaning', 1, { wordIds: [], reaches: false }), r('fr', 'average', 1)];
-    const every = ['meaning', 'listening', 'writing', 'speaking'] as const;
-    const name = (n?: NextLevel) => n && `${n.language} ${n.skill}`;
-    expect(name(offeredLevel(levels, [], every))).toBe('de speaking');
-    expect(name(offeredLevel(levels, ['fr'], every))).toBe('fr speaking');
-    expect(name(offeredLevel(levels, [], ['writing']))).toBe('de writing');
-    expect(name(offeredLevel(levels, ['pt', 'ko'], every))).toBe('pt meaning');
-    expect(name(offeredLevel(levels, ['ko'], every))).toBe('ko meaning');
-    expect(offeredLevel(levels, ['it'], every)).toBeUndefined();
+  it("Review setup goes for the nearest of the ticked languages' levels, one in reach first", () => {
+    const r = (language: string, n: number, extra: Partial<NextLevel> = {}): NextLevel => ({ language, skill: 'speaking', goal: 'A1', goalWords: 9, wordsLeft: n, answers: n, wordIds: ['a'], closer: n, reaches: true, ...extra });
+    const levels = [r('fr', 11), r('de', 2), r('pt', 1, { reaches: false }), r('ko', 1, { wordIds: [], reaches: false })];
+    const name = (picked: string[]) => offeredLevel(levels, picked)?.language;
+    expect(name([])).toBe('de');
+    expect(name(['fr'])).toBe('fr');
+    expect(name(['pt', 'ko'])).toBe('pt');
+    expect(name(['ko'])).toBe('ko');
+    expect(name(['it'])).toBeUndefined();
   });
 
-  it("Review setup shows the one ticked skill's level in each language's row", () => {
+  it("Review setup's rows show the ticked skill's level, or the average of the ticked ones", () => {
+    const words = [...many(60, 'a', { meaning: full, writing: full, speaking: [1, 0] }), ...many(40, 'b', { meaning: full })];
+    const of = (...skills: Skill[]) => cefrOfSkills(words, 'de', skills);
+    expect(of('meaning')).toMatchObject({ skill: 'meaning', mastered: 100 });
+    expect(of('speaking')).toMatchObject({ skill: 'speaking', mastered: 15 });
+    expect(of('meaning', 'writing')).toMatchObject({ skill: 'average', skills: ['meaning', 'writing'], mastered: 80 });
+    expect(of('writing', 'speaking')).toMatchObject({ mastered: 38, parts: { whole: 30, partial: 7.5 } });
+    // All four are the average the level card shows
+    expect(of('meaning', 'listening', 'writing', 'speaking')).toEqual(cefrSkills(words, 'de').average);
+    expect(of()).toEqual(of('meaning'));
     const session = src('components/ReviewSession.tsx');
-    expect(session).toContain("skillsPicked.length === 1 ? skillsPicked[0] : 'meaning'");
-    expect(session).toContain('cefrProgress(allWords, l, levelSkill, knownLists)');
+    expect(session).toContain('cefrOfSkills(allWords, l, skillsPicked, knownLists)');
+    // The strip goes for the same levels as the rows show
+    expect(session).toContain('Object.values(levels)');
+  });
+
+  it('a review for the average of some skills asks and counts only those', () => {
+    const all = { meaning: full, writing: full };
+    const words = [...many(64, 'known', all), ...many(4, 'next', { meaning: full, writing: [1, 0] }), ...many(3, 'said', { ...all, speaking: [1, 0] })];
+    const p = cefrOfSkills(words, 'de', ['meaning', 'writing']);
+    const next = nextLevel(p, words, now)!;
+    expect(next.skills).toEqual(['meaning', 'writing']);
+    expect(targetSkills(next)).toEqual(['meaning', 'writing']);
+    expect(next.wordIds.every((id) => id.startsWith('next'))).toBe(true);
+    expect(next.wordIds).toHaveLength(4);
+    // Each takes Writing from 25 to 63 points (fewer of its quiz types suit these words), in one of two skills
+    expect(next.closer).toBeCloseTo((4 * 0.38) / 2);
+    const answered = words.map((w) => (w.id === 'next0' ? { ...w, ...afterTypeAnswer(w, dueTypes(w, now, ['meaning', 'writing'])[0].id, true, false, now) } : w));
+    expect(targetProgress(next, answered).known - next.from!).toBeCloseTo(0.38 / 2);
+    const target = { language: 'de', skill: 'average' as const, skills: next.skills, goal: next.goal, goalWords: next.goalWords, from: next.from };
+    expect(savedTarget(JSON.parse(JSON.stringify(target)))).toEqual(target);
+    // The average of all has no list, so every skill is asked
+    expect(targetSkills(nextLevel(cefrSkills(words, 'de').average, words, now)!)).toBeUndefined();
   });
 
   it('goes on until the step after a reload too', () => {

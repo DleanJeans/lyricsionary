@@ -1,6 +1,6 @@
 import { languageKey } from '../constants/languages';
 import type { WordEntry } from '../types';
-import { cefrProgress, cefrSkills, levelSkills, skillWeight, type CefrProgress } from './cefr';
+import { cefrOfSkills, levelSkills, skillWeight, type CefrProgress } from './cefr';
 import type { KnownLists } from './knownList';
 import { startOfDay } from './days';
 import { asksWord, canReview, dueWords } from './reviewQuiz';
@@ -19,6 +19,8 @@ type LevelSkill = Skill | 'average';
 export interface LevelTarget {
   language: string;
   skill: LevelSkill;
+  /** The skills an average is of, when it isn't of all the language's */
+  skills?: readonly Skill[];
   /** The step it reaches, e.g. "A0.1" */
   goal: string;
   /** The words known the step starts at */
@@ -44,10 +46,12 @@ export interface NextLevel extends LevelTarget {
 /** Reaches the step with the words due now, only gets closer to it, or has none due */
 export type NextLevelKind = 'reach' | 'closer' | 'rest';
 
-const skillsOf = (p: Pick<CefrProgress, 'language' | 'skill'>): readonly Skill[] => (p.skill === 'average' ? levelSkills(p.language) : [p.skill]);
+/** The skills a target's quizzes are asked in; every one for the average of all */
+export const targetSkills = (target: Pick<LevelTarget, 'skill' | 'skills'>): Skill[] | undefined =>
+  target.skill !== 'average' ? [target.skill] : target.skills && [...target.skills];
 
 /** Words still to count for the step, summed over the skills it's for. Words are rounded, so it comes half a word before its goal */
-const wordsNeeded = (p: CefrProgress, goal = p.step.goal) => (goal - 0.5 - (p.parts.whole + p.parts.partial)) * skillsOf(p).length;
+const wordsNeeded = (p: CefrProgress, goal = p.step.goal) => (goal - 0.5 - (p.parts.whole + p.parts.partial)) * p.skills.length;
 
 /** The right answers the next step takes, at a quarter of a word each, or null at the top level */
 export const answersToStep = (p: CefrProgress): number | null => (p.step.goalLabel ? Math.max(1, Math.ceil(wordsNeeded(p) / ANSWER_WORDS - EPSILON)) : null);
@@ -86,8 +90,9 @@ const tomorrow = (now: number) => startOfDay(startOfDay(now) + 36 * 60 * 60 * 10
  */
 export function nextLevel(p: CefrProgress, words: WordEntry[], now: number, pool: WordEntry[] = words): NextLevel | null {
   if (!p.step.goalLabel) return null;
-  const skills = skillsOf(p);
-  const only = p.skill === 'average' ? undefined : [p.skill];
+  const skills = p.skills;
+  const some = p.skill === 'average' && skills.length < levelSkills(p.language).length ? skills : undefined;
+  const only = targetSkills({ skill: p.skill, skills: some });
   const key = languageKey(p.language);
   const inPool = pool.filter((w) => languageKey(w.language) === key);
   const due = dueWords(inPool, now, words, only).filter(canReview);
@@ -130,6 +135,7 @@ export function nextLevel(p: CefrProgress, words: WordEntry[], now: number, pool
   const next: NextLevel = {
     language: p.language,
     skill: p.skill,
+    ...(some ? { skills: some } : {}),
     goal: p.step.goalLabel,
     goalWords: p.step.goal,
     from: knownWords(p),
@@ -183,12 +189,12 @@ export function readyLabel(readyAt: number, now: number): string {
 const KIND_ORDER: Record<NextLevelKind, number> = { reach: 0, closer: 1, rest: 2 };
 
 /**
- * The step Review setup goes for: of the ticked languages, or of all with none ticked, and only in the ticked skills.
+ * The step Review setup goes for, of the levels its rows show: of the ticked languages, or of all with none ticked.
  * One the due words reach comes first, then one they get closer to; the nearest of those
  */
-export function offeredLevel(levels: NextLevel[], picked: string[], skillsPicked: readonly Skill[]): NextLevel | undefined {
+export function offeredLevel(levels: NextLevel[], picked: string[]): NextLevel | undefined {
   return levels
-    .filter((n) => (!picked.length || picked.includes(n.language)) && n.skill !== 'average' && skillsPicked.includes(n.skill))
+    .filter((n) => !picked.length || picked.includes(n.language))
     .sort((a, b) => KIND_ORDER[nextLevelKind(a)] - KIND_ORDER[nextLevelKind(b)] || a.answers - b.answers)[0];
 }
 
@@ -204,8 +210,8 @@ export function reachEndText(target: LevelTarget, left: { wordsLeft: number; kno
 }
 
 /** The level a step is of, as it is now */
-export const levelNow = (target: Pick<LevelTarget, 'language' | 'skill'>, words: WordEntry[], lists?: KnownLists): CefrProgress =>
-  target.skill === 'average' ? cefrSkills(words, target.language, lists).average : cefrProgress(words, target.language, target.skill, lists);
+export const levelNow = (target: Pick<LevelTarget, 'language' | 'skill' | 'skills'>, words: WordEntry[], lists?: KnownLists): CefrProgress =>
+  cefrOfSkills(words, target.language, targetSkills(target) ?? SKILLS, lists);
 
 /** Where a review stands on the way to its step */
 export function targetProgress(target: LevelTarget, words: WordEntry[], lists?: KnownLists): { reached: boolean; wordsLeft: number; answers: number; /** Unrounded */ known: number } {
@@ -220,5 +226,6 @@ export function targetProgress(target: LevelTarget, words: WordEntry[], lists?: 
 export function savedTarget(v: any): LevelTarget | undefined {
   if (!v || typeof v !== 'object' || typeof v.language !== 'string' || typeof v.goal !== 'string' || !(v.goalWords > 0)) return undefined;
   if (v.skill !== 'average' && !SKILLS.includes(v.skill)) return undefined;
-  return { language: v.language, skill: v.skill, goal: v.goal, goalWords: v.goalWords, ...(typeof v.from === 'number' ? { from: v.from } : {}) };
+  const skills = Array.isArray(v.skills) ? SKILLS.filter((s) => v.skills.includes(s)) : [];
+  return { language: v.language, skill: v.skill, ...(v.skill === 'average' && skills.length ? { skills } : {}), goal: v.goal, goalWords: v.goalWords, ...(typeof v.from === 'number' ? { from: v.from } : {}) };
 }

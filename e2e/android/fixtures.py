@@ -238,7 +238,8 @@ def reach_storage():
     italian = [{**_skilled(word, meaning, {}), 'language': 'Italian', 'quiz': None} for word, meaning in (('finestra', 'window'), ('formaggio', 'cheese'), ('cappello', 'hat'), ('montagna', 'mountain'), ('lanterna', 'lantern'), ('candela', 'candle'))]
     for word in italian:
         del word['quiz']
-    return {**storage, '@lyricsionary_words': json.dumps([*words, *italian])}
+    # Meaning alone, as several skills show and go for their average
+    return {**storage, '@lyricsionary_words': json.dumps([*words, *italian]), '@lyricsionary_review_skills': json.dumps(['meaning'])}
 
 
 def beginner_storage(asked_before=()):

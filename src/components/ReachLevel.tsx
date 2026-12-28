@@ -70,7 +70,7 @@ export function NextLevelStrip({ next, source }: { next: NextLevel | undefined; 
         <Text style={styles.stripTitle}>{wordsLeftLabel(next)}</Text>
         <Text style={styles.small}>
           {nextLevelKind(next) === 'closer' && next.closer > 0
-            ? `${skill}: ${next.wordIds.length.toLocaleString('en-US')} due, ${closerLabel(next.closer)} closer`
+            ? `${capital(skill)}: ${next.wordIds.length.toLocaleString('en-US')} due, ${closerLabel(next.closer)} closer`
             : `${nameOfLanguage(next.language)} ${skill}, \u2248${next.answers.toLocaleString('en-US')} ${next.answers === 1 ? 'answer' : 'answers'}`}
         </Text>
       </View>

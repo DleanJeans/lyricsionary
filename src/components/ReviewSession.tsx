@@ -83,7 +83,7 @@ import { holdLevelsForReview } from '../utils/earnedPoints';
 import { useAnswerIpa } from '../hooks/useAnswerIpa';
 import QuickBonusBar from './QuickBonusBar';
 import { dueCountAt } from '../utils/reviewReminder';
-import { cefrProgress, cefrSkills, type CefrProgress } from '../utils/cefr';
+import { cefrOfSkills, type CefrProgress } from '../utils/cefr';
 import { levelNow, nextLevel, offeredLevel, targetProgress, wordsLeftLabel, type LevelTarget } from '../utils/levelReview';
 import { levelQuizWords, levelQuizzes } from '../navigation/levelReview';
 import { useNextLevels } from '../hooks/useNextLevels';
@@ -457,12 +457,11 @@ export default function ReviewSession(props: ReviewSessionProps) {
   const choosing = askSetup && !started;
   // The words the counts are of
   const poolWords = useMemo(() => (props.wordFilter ? allWords.filter(props.wordFilter) : allWords), [allWords, props.wordFilter]);
-  // With one skill ticked, its own level; else Meaning's
-  const levelSkill = skillsPicked.length === 1 ? skillsPicked[0] : 'meaning';
+  // The ticked skill's level, or the average of several
   const levels = useMemo(
-    () => (choosing ? Object.fromEntries(languages.map((l) => [l, cefrProgress(allWords, l, levelSkill, knownLists)])) : {}),
-    [choosing, languages, allWords, knownLists, levelSkill]
-  ) as Record<string, ReturnType<typeof cefrProgress>>;
+    () => (choosing ? Object.fromEntries(languages.map((l) => [l, cefrOfSkills(allWords, l, skillsPicked, knownLists)])) : {}),
+    [choosing, languages, allWords, knownLists, skillsPicked]
+  ) as Record<string, CefrProgress>;
   // Each language's due count from the saved words as they are now: a sync (or a review elsewhere) can
   // change them after this review was opened with its counts
   const excludedLanguages = useStore((s) => s.excludedLanguages);
@@ -517,19 +516,9 @@ export default function ReviewSession(props: ReviewSessionProps) {
     () => answeredDueCounts(answeredToday, languages, skills, Date.now()),
     [answeredToday, languages, skillsPicked] // eslint-disable-line react-hooks/exhaustive-deps
   );
-  // Each language and skill's level, once the picker shows: a review can go for the nearest one's next step (LYR-591)
-  const [stepLevels, setStepLevels] = useState<CefrProgress[] | null>(null);
-  useEffect(() => {
-    if (!choosing || !props.dueTotals || !languages.length) return;
-    let live = true;
-    void afterPaint(() => {
-      if (live) setStepLevels(languages.flatMap((l) => cefrSkills(allWords, l, knownLists).skills));
-    });
-    return () => {
-      live = false;
-    };
-  }, [choosing, props.dueTotals, languages, allWords, knownLists]);
-  const nextLevels = useNextLevels(choosing ? stepLevels : null, allWords, poolWords);
+  // The rows' levels: a review can go for the nearest one's next step (LYR-591)
+  const stepLevels = useMemo(() => (choosing && props.dueTotals && skillsPicked.length ? Object.values(levels) : null), [choosing, !!props.dueTotals, !!skillsPicked.length, levels]); // eslint-disable-line react-hooks/exhaustive-deps
+  const nextLevels = useNextLevels(stepLevels, allWords, poolWords);
   // Which of the two buttons is building its review
   const [startingGoal, setStartingGoal] = useState(false);
   const insets = useSafeAreaInsets();
@@ -589,7 +578,7 @@ export default function ReviewSession(props: ReviewSessionProps) {
     if (!counts[lang]) return;
     setPicked(pickedSel.includes(lang) ? pickedSel.filter((l) => l !== lang) : [...pickedSel, lang]);
   };
-  const offered = nextLevels ? offeredLevel(Object.values(nextLevels), picked, skillsPicked) : undefined;
+  const offered = nextLevels ? offeredLevel(Object.values(nextLevels), picked) : undefined;
   const goalWords = goals && skillsPicked.length ? goalRound(languages, picked, goals, counts, answeredDue) : null;
   // Start review asks the count picked; the goal button only what's left of today's goals, in words not answered yet today
   const confirm = async (goal?: GoalRound) => {

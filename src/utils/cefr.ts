@@ -156,6 +156,8 @@ export interface CefrProgress {
   language: string;
   /** The skill it's for, or 'average' for the mean of the skills */
   skill: Skill | 'average';
+  /** The skills it counts: that one, or the ones the average is of */
+  skills: readonly Skill[];
   /** The words known, weighted (skillWeight) and rounded; merged forms count once with their word */
   mastered: number;
   /** What whole words and part words add to `mastered`, before rounding */
@@ -202,8 +204,8 @@ function extraMeaningsOf(word: WordEntry): number {
   return extra;
 }
 
-/** `skills` is how many the level is the average of */
-function levelFor(language: string, skill: Skill | 'average', parts: Record<CefrPart, number>, extraMeanings: number, skills = 1): CefrProgress {
+/** `skills` is what the level is the average of */
+function levelFor(language: string, skill: Skill | 'average', parts: Record<CefrPart, number>, extraMeanings: number, skills: readonly Skill[]): CefrProgress {
   const mastered = Math.round(parts.whole + parts.partial);
   const scale = cefrScale(language);
   const reached = scale.words.filter((n) => mastered >= n).length;
@@ -213,8 +215,8 @@ function levelFor(language: string, skill: Skill | 'average', parts: Record<Cefr
   const to = next ? scale.words[reached] : from;
   const fraction = next ? (mastered - from) / (to - from) : 1;
   const step = cefrStep(scale, mastered);
-  const pointsLeft = pointsToStep(parts.whole + parts.partial, step, skills, extraMeanings);
-  return { language, skill, mastered, parts, level, next, from, to, fraction, scale, step, extraMeanings, pointsLeft };
+  const pointsLeft = pointsToStep(parts.whole + parts.partial, step, skills.length, extraMeanings);
+  return { language, skill, skills, mastered, parts, level, next, from, to, fraction, scale, step, extraMeanings, pointsLeft };
 }
 
 /**
@@ -242,7 +244,7 @@ export function cefrProgress(words: WordEntry[], language: string, skill: Skill 
     else points += Math.round(weight * FULL_POINTS);
   }
   parts.partial = points / FULL_POINTS;
-  return levelFor(language, skill, parts, extra / Math.max(1, best.size));
+  return levelFor(language, skill, parts, extra / Math.max(1, best.size), [skill]);
 }
 
 /**
@@ -274,9 +276,24 @@ export const levelSkills = (language: string): Skill[] => SKILLS.filter((s) => s
 /** Each skill's level for a language, Speaking only when it's practiced there, and their average */
 export function cefrSkills(words: WordEntry[], language: string, lists?: KnownLists): { skills: CefrProgress[]; average: CefrProgress } {
   const skills = levelSkills(language).map((s) => cefrProgress(words, language, s, lists));
-  const mean = (part: CefrPart) => skills.reduce((sum, p) => sum + p.parts[part], 0) / Math.max(1, skills.length);
-  const extra = skills.find((p) => p.skill === 'meaning')?.extraMeanings ?? 0;
-  return { skills, average: levelFor(language, 'average', { whole: mean('whole'), partial: mean('partial') }, extra, skills.length) };
+  return { skills, average: averageOf(language, skills) };
+}
+
+function averageOf(language: string, levels: CefrProgress[]): CefrProgress {
+  const mean = (part: CefrPart) => levels.reduce((sum, p) => sum + p.parts[part], 0) / Math.max(1, levels.length);
+  // Extra meanings take points in Meaning only
+  const extra = levels.find((p) => p.skill === 'meaning')?.extraMeanings ?? 0;
+  return levelFor(language, 'average', { whole: mean('whole'), partial: mean('partial') }, extra, levels.map((p) => p.skill as Skill));
+}
+
+/**
+ * The level of the skills picked for a review (LYR-591): the one's own, or the average of several, without Speaking
+ * where it isn't practiced. Meaning's when none is picked.
+ */
+export function cefrOfSkills(words: WordEntry[], language: string, picked: readonly Skill[], lists?: KnownLists): CefrProgress {
+  const counted = picked.length > 1 ? levelSkills(language).filter((s) => picked.includes(s)) : picked;
+  if (counted.length < 2) return cefrProgress(words, language, counted[0] ?? 'meaning', lists);
+  return averageOf(language, counted.map((s) => cefrProgress(words, language, s, lists)));
 }
 
 /** Every language with saved words (or a known list), the one with the most mastered words first */

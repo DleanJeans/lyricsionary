@@ -282,7 +282,7 @@ export default function CustomTabBar({ state, navigation }: BottomTabBarProps) {
           <SidebarSpotify compact={collapsed} />
           <VersionInfo compact={collapsed} />
           <View style={styles.divider} />
-          <SidebarAccountRow onOpenSettings={openSettings} compact={collapsed} />
+          <SidebarAccountRow onOpenSettings={openSettings} compact={collapsed} listAbove />
         </View>
         {!collapsed && <View {...resizer} style={styles.resizeHandle} />}
       </View>

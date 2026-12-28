@@ -122,7 +122,7 @@ export default function DataTransfer() {
   const confirmImport = (backup: Backup) =>
     run(async () => {
       try {
-        saveSafetyCopy(JSON.stringify(await createBackup(appName)));
+        await saveSafetyCopy(JSON.stringify(await createBackup(appName)));
       } catch (e) {
         console.warn('Could not keep a copy of the data before importing', e);
       }

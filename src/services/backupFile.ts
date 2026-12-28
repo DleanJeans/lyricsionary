@@ -1,4 +1,5 @@
 import { requireOptionalNativeModule } from 'expo';
+import { profileFolder } from './profiles/folder';
 
 // expo-file-system comes with expo, but load it lazily so a build without its native module
 // shows an error on these buttons instead of crashing the sidebar
@@ -40,9 +41,9 @@ export async function pickBackupFile(): Promise<string | null> {
 }
 
 /** Keeps the data an import is about to replace, in case the wrong backup was picked */
-export function saveSafetyCopy(json: string): void {
-  const { File, Paths } = fileSystem();
-  const file = new File(Paths.document, 'lyricsionary-before-import.json');
+export async function saveSafetyCopy(json: string): Promise<void> {
+  const { File } = fileSystem();
+  const file = new File(await profileFolder(), 'lyricsionary-before-import.json');
   if (file.exists) file.delete();
   file.create();
   file.write(json);

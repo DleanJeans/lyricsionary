@@ -16,12 +16,14 @@ import LearnFromSettings from '../components/LearnFromSettings';
 import NativeLanguages from '../components/NativeLanguages';
 import NotificationSettings from '../components/NotificationSettings';
 import PerfLogPanel from '../components/PerfLogPanel';
+import ProfilesCard from '../components/ProfilesCard';
 import PushTokenRow from '../components/PushTokenRow';
 import ScreenWrapper, { SCREEN_PADDING } from '../components/ScreenWrapper';
 import TabPane from '../components/TabPane';
 import { TabSwitch } from '../components/TabSwitch';
 import { Text } from '../components/Text';
 import VersionInfo from '../components/VersionInfo';
+import { canUseProfiles } from '../services/profiles/switchProfile';
 import { Colors } from '../constants/theme';
 import { sidebarWidthOf, useIsWide, useSidebarWidth } from '../hooks/useLayout';
 import { usePersistedState } from '../hooks/usePersistedState';
@@ -131,6 +133,11 @@ export default function SettingsScreen() {
         <BackHeader title="Settings" onBack={back} />
         <SettingsTabs selected={tab} onSelect={selectTab} />
         <Pane shown={tab === 'general'}>
+          {canUseProfiles && (
+            <Section title="Profiles">
+              <ProfilesCard />
+            </Section>
+          )}
           <Section title="Account">
             <AccountCard />
           </Section>

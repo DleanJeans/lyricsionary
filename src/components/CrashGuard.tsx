@@ -20,6 +20,7 @@ import { clearReviewProgress } from '../utils/reviewProgress';
 import { markStartupCrashed } from '../services/startupProgress';
 import { flushWrites } from '../services/storageWrites';
 import { useLastTexts } from '../store/useLastTexts';
+import { inAddedProfile, leaveToFirstProfile } from '../services/profiles/leave';
 
 installGlobalCrashHandlers();
 
@@ -28,6 +29,9 @@ const CrashScreen = ({ report, previous, onRetry, onLibrary }: { report: CrashRe
   const [copied, setCopied] = useState(false);
   const [updating, setUpdating] = useState(false);
   const [updateResult, setUpdateResult] = useState<CrashUpdateResult | null>(null);
+  // An added profile that can't open has no sidebar to leave it by (LYR-602)
+  const [added, setAdded] = useState(false);
+  useEffect(() => void inAddedProfile().then(setAdded), []);
   const getUpdate = async () => {
     setUpdating(true);
     setUpdateResult(null);
@@ -71,6 +75,12 @@ const CrashScreen = ({ report, previous, onRetry, onLibrary }: { report: CrashRe
           <Ionicons name="library-outline" size={18} color={Colors.text} />
           <Text style={styles.buttonText}>Library</Text>
         </Pressable>
+        {added && (
+          <Pressable style={[styles.button, styles.outline]} onPress={() => void leaveToFirstProfile()} accessibilityRole="button">
+            <Ionicons name="person-outline" size={18} color={Colors.text} />
+            <Text style={styles.buttonText}>My profile</Text>
+          </Pressable>
+        )}
         <Pressable style={[styles.button, styles.filled]} onPress={onRetry}>
           <Ionicons name="refresh" size={18} color={Colors.white} />
           <Text style={styles.buttonText}>{previous ? 'Continue' : 'Try again'}</Text>

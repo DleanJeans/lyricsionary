@@ -44,7 +44,7 @@ describe('shared helpers (LYR-347)', () => {
 
   it('has one copy of each helper', () => {
     expect(filesWith(/random\(\) \* \(i \+ 1\)|random\(\) - 0\.5/)).toEqual(['utils/shuffle.ts']);
-    expect(filesWith(/indexedDB\.open\(/)).toEqual(['services/webStore.ts']);
+    expect(filesWith(/indexedDB\.open\(/)).toEqual(['services/idb.ts']);
     expect(filesWith(/function formatBytes/)).toEqual(['utils/storageUsage.ts']);
     expect(filesWith(/row\[j - 1\] \+ \(/)).toEqual(['utils/editDistance.ts']);
     expect(filesWith(/setHours\(0, 0, 0, 0\)/)).toEqual(['utils/days.ts']);

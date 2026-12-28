@@ -85,6 +85,8 @@ async function start(broken: () => void) {
   );
   storage.set('@lyricsionary_sync_state', JSON.stringify({ uid: 'u', cursor: 1, hashes, lastSyncAt: 1, booksRead: true }));
   broken();
+  // The account is linked with this profile by signing in (LYR-602)
+  storage.set('@profiles_list', JSON.stringify({ added: [], accounts: { u: { profile: 'main', email: null } } }));
   const { useStore } = await import('../src/store/useStore');
   const { useBooks } = await import('../src/store/useBooks');
   const sync = await import('../src/services/sync/cloudSync');

@@ -33,4 +33,4 @@ export function pickBackupFile(): Promise<string | null> {
 }
 
 // The browser has no app folder to keep a copy in
-export function saveSafetyCopy(_json: string): void {}
+export async function saveSafetyCopy(_json: string): Promise<void> {}

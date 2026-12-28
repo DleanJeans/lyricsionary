@@ -9,6 +9,8 @@ import { accentPoints, answerChanges, checkTypedAnswer, type QuizKind } from '..
 import { mustCapitalize } from '../languages/german/nouns';
 import { allowReviewReminders } from './reviewReminder';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { openProfile } from './profiles/openProfile';
+import { MAIN_PROFILE } from './profiles/types';
 import { NEXT_ACTION, OPTION_ACTION, quizAction, quizDataFrom, quizResultText, readyQuizFrom, withLanguageFlag, readyQuizJson, responseKey, TYPE_ACTION, type QuizData, type QuizResponse, type ReadyQuiz } from '../utils/wordQuizAnswer';
 
 /**
@@ -107,7 +109,7 @@ async function prepareQuiz(words: WordEntry[], time: number, prefix: string): Pr
       ? [{ identifier: TYPE_ACTION, buttonTitle: 'Answer', options: { opensAppToForeground: false }, textInput: { submitButtonTitle: 'Send', placeholder: 'Type the word' } }]
       : shown.options.map((text, i) => ({ identifier: `${OPTION_ACTION}${i}`, buttonTitle: text, options: { opensAppToForeground: false } }))
   );
-  const data: QuizData = { wordId: item.entry.id, kind: item.kind, typed, typeId: item.typeId, ...shown };
+  const data: QuizData = { wordId: item.entry.id, kind: item.kind, typed, typeId: item.typeId, ...shown, profile: await openProfile() };
   return { title: withLanguageFlag('Quick word', item.entry.language), body: questionFor(item, typed), categoryIdentifier: category, data };
 }
 
@@ -271,6 +273,8 @@ export async function answerWordQuiz(response: QuizResponse): Promise<boolean> {
   try {
     // The quiz goes away at once, so the tap shows it was taken
     void Notifications.dismissNotificationAsync(NOTIFICATION_ID).catch(() => {});
+    // Asked by another profile, which was open then (LYR-602): its word isn't here to count
+    if ((data.profile ?? MAIN_PROFILE) !== (await openProfile())) return true;
     if ((await AsyncStorage.getItem(HANDLED_KEY)) === key) return true;
     await AsyncStorage.setItem(HANDLED_KEY, key);
     // Only the words are loaded before the result shows; the rest loads meanwhile

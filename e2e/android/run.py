@@ -1141,6 +1141,133 @@ def test_reimport():
     alive('the Words screen with many saved words')
 
 
+def open_settings():
+    """Settings' General tab, from the sidebar's cog: it has no link of its own on the phone."""
+    open_library()
+    time.sleep(8)
+    width, height = device.size()
+    device.swipe(width - 110, height // 2, width // 4, height // 2, 300)
+    time.sleep(3)
+    tap(r'Settings', 60)
+    wait(r'(?i)profiles', 90)
+    device.tap_at(*min(find('General'), key=lambda n: n.center[1]).center)
+    time.sleep(2)
+
+
+def test_profiles():
+    """LYR-602: an added profile, with a book of its own, leaves every byte of the first one's data as it was. Only runs when named."""
+    def mine(rows):
+        return {k: v for k, v in rows.items() if not k.startswith('@profile')}
+
+    def files():
+        out = shell(f'cd {DATA_FILES} && find books uploads fonts -type f -exec md5sum {{}} + 2>/dev/null', check=False)
+        return sorted(out.splitlines())
+
+    def same(after, before, when):
+        changed = sorted(k for k in after.keys() | before.keys() if after.get(k) != before.get(k))
+        assert not changed, f'{when} changed the first profile: {changed}'
+
+    DATA_FILES = f'{device.DATA}/files'
+    WHOLE = ('@lyricsionary_words', '@lyricsionary_songs', '@lyricsionary_books', '@lyricsionary_native_languages', '@lyricsionary_learn_from')
+    def same_files(before, when):
+        changed = sorted({line.split()[-1] for line in set(files()) ^ set(before)})
+        assert not changed, f"{when} changed the first profile's files: {changed}"
+
+    # Open for a while first, so it has counted its new book's words and has nothing left to save by itself
+    open_library()
+    time.sleep(30)
+    device.stop()
+    start, start_files = device.read_storage(), files()
+    assert start_files, 'the first profile has no book file to compare'
+    note(f"the first profile: {len(mine(start))} keys, {len(json.loads(start['@lyricsionary_words']))} words, {len(start_files)} files")
+
+    open_settings()
+    device.screenshot('80-profiles-settings')
+    tap(r'Add profile')
+    tap(r'Select language')
+    time.sleep(2)
+    if not find(r'.*Japanese.*'):
+        shell('input text Japan')
+        time.sleep(2)
+    device.screenshot('81-profiles-language')
+    tap(r'.*Japanese.*')
+    device.screenshot('82-profiles-add')
+    tap(r'Add and open')
+    time.sleep(12)
+    # The app restarts itself into the new profile
+    device.screenshot('83-profiles-added')
+    alive('adding a profile')
+    device.stop()
+    left = device.read_storage()
+    added = json.loads(left['@profiles_list'])['added']
+    profile = left['@profiles_open']
+    assert [p['id'] for p in added] == [profile], f'not marked to open: {added}, {profile}'
+    same({k: left.get(k) for k in WHOLE}, {k: start.get(k) for k in WHOLE}, 'adding a profile')
+    same_files(start_files, 'adding a profile')
+
+    open_library()
+    wait(r'No books yet.*', 60)
+    device.screenshot('84-profiles-empty-books')
+    device.launch('lyricsionary://words')
+    time.sleep(6)
+    assert not find(r'Test[a-z]{3}.*'), "the first profile's words show in the added one"
+    device.screenshot('85-profiles-empty-words')
+    open_library()
+    tap(r'Add')
+    tap(r'(?s).*Import a book.*')
+    pick_file('testbuch-eins.epub')
+    tap(r'Import and open', 120)
+    wait(r'Chapters', 180)
+    time.sleep(6)
+    device.screenshot('86-profiles-own-book')
+    alive('a book in the added profile')
+    device.stop()
+    during = device.read_storage()
+    same(mine(during), mine(left), 'using the added profile')
+    same_files(start_files, 'using the added profile')
+    own = shell(f'find {DATA_FILES}/profiles/{profile} -type f', check=False).split()
+    assert own, 'the added profile has no book file of its own'
+    assert json.loads(during[f'@profile_{profile}/@lyricsionary_native_languages']) == ['Japanese']
+    note(f'the added profile: {sum(k.startswith("@profile_") for k in during)} keys, {len(own)} files; every key and file of the first one identical')
+
+    # Back by the list under the name in the sidebar
+    open_library()
+    time.sleep(8)
+    width, height = device.size()
+    device.swipe(width - 110, height // 2, width // 4, height // 2, 300)
+    tap(r'Profile Japanese speaker.*', 60)
+    time.sleep(2)
+    device.screenshot('87-profiles-sidebar')
+    tap(r'Open My profile.*', 30)
+    time.sleep(10)
+    device.stop()
+    # The first profile opened again and noted that itself; what it holds is as it was left
+    back = device.read_storage()
+    same({k: back.get(k) for k in WHOLE}, {k: left.get(k) for k in WHOLE}, 'switching back')
+    open_library()
+    wait(BOOK_CARD, 60)
+    device.screenshot('88-profiles-back')
+    device.launch('lyricsionary://words')
+    wait(r'Test[a-z]{3}.*', 60)
+    alive('switching back')
+
+    open_settings()
+    tap(r'Edit Japanese speaker')
+    tap(r'Remove profile')
+    device.screenshot('89-profiles-remove')
+    tap(r'Remove')
+    time.sleep(6)
+    device.screenshot('90-profiles-removed')
+    device.stop()
+    end = device.read_storage()
+    rest = [k for k in end if k.startswith('@profile_')]
+    assert not rest, f'left of the removed profile: {rest}'
+    assert not shell(f'ls {DATA_FILES}/profiles', check=False).split(), 'files left of the removed profile'
+    same({k: end.get(k) for k in WHOLE}, {k: start.get(k) for k in WHOLE}, 'the whole visit')
+    same_files(start_files, 'the whole visit')
+    note('removed: nothing of it left, the first profile\'s words, songs, books and files identical to the start')
+
+
 def test_load():
     """Loading times with a library of a real one's size, read from the app's own loading timer (Settings > Dev)."""
     with tempfile.TemporaryDirectory() as folder:
@@ -1230,13 +1357,13 @@ def main():
     device.adb('logcat', '-G', '16M', check=False)
     device.adb('logcat', '-c', check=False)
     only = os.environ.get('E2E_TESTS', '').split()
-    tests = [('screens', test_screens), ('tabs', test_tabs), ('slides', test_slides), ('library', test_library), ('import', test_import), ('read header', test_read_header), ('phrase', test_phrase), ('frame', test_frame), ('drag', test_drag), ('bars', test_bars), ('panel', test_panel), ('reimport', test_reimport), ('load', test_load), ('base', test_base), ('suggest', test_suggest), ('shake', test_shake), ('synonyms', test_synonyms), ('streaks', test_streaks), ('linemenu', test_linemenu), ('press', test_press), ('level', test_level), ('step', test_step), ('beginner', test_beginner)]
+    tests = [('screens', test_screens), ('tabs', test_tabs), ('slides', test_slides), ('library', test_library), ('import', test_import), ('read header', test_read_header), ('phrase', test_phrase), ('frame', test_frame), ('drag', test_drag), ('bars', test_bars), ('panel', test_panel), ('reimport', test_reimport), ('load', test_load), ('base', test_base), ('suggest', test_suggest), ('shake', test_shake), ('synonyms', test_synonyms), ('streaks', test_streaks), ('linemenu', test_linemenu), ('press', test_press), ('level', test_level), ('step', test_step), ('beginner', test_beginner), ('profiles', test_profiles)]
     results, failed = [], False
     seed()
     for name, test in tests:
         if only and name.split()[-1] not in only and name != 'import':
             continue
-        if name in ('tabs', 'slides', 'library', 'bars', 'load', 'base', 'suggest', 'shake', 'synonyms', 'streaks', 'linemenu', 'press', 'level', 'step', 'beginner') and name not in only:
+        if name in ('tabs', 'slides', 'library', 'bars', 'load', 'base', 'suggest', 'shake', 'synonyms', 'streaks', 'linemenu', 'press', 'level', 'step', 'beginner', 'profiles') and name not in only:
             continue
         notes.clear()
         started = time.time()

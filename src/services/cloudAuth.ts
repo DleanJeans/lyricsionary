@@ -51,6 +51,10 @@ export async function signInWithGoogle(): Promise<CloudUser> {
   if (!canSignIn) throw new Error('Google sign-in comes with the next app update');
   const { GoogleSignin, isSuccessResponse } = googleSignin();
   await GoogleSignin.hasPlayServices({ showPlayServicesUpdateDialog: true });
+  // The Google module has one account for the whole app. Another profile's still in it would be taken again without
+  // asking (LYR-602), so it's let go of, and Google asks which account
+  GoogleSignin.configure({ webClientId: googleWebClientId });
+  if (GoogleSignin.getCurrentUser()) await GoogleSignin.signOut().catch(() => null);
   const response = await GoogleSignin.signIn();
   if (!isSuccessResponse(response)) throw new Error('popup-closed');
   const idToken = response.data.idToken;
@@ -60,13 +64,20 @@ export async function signInWithGoogle(): Promise<CloudUser> {
 
 export async function signOutCloud(): Promise<void> {
   if (!canSignIn) return;
+  const email = auth().currentUser?.email;
   await signOut(auth());
   try {
-    await googleSignin().GoogleSignin.signOut();
+    const { GoogleSignin } = googleSignin();
+    // Not when it holds another profile's account (LYR-602), whose Drive access would go with it
+    const held = GoogleSignin.getCurrentUser()?.user.email;
+    if (!held || !email || held.toLowerCase() === email.toLowerCase()) await GoogleSignin.signOut();
   } catch {
     // Signed out of Firebase is what matters
   }
 }
+
+/** Forgets the sign-in of a profile that's being removed: on the phone it goes with the profile's storage. Web: cloudAuth.web.ts */
+export async function signOutProfile(_profile: string): Promise<void> {}
 
 export function onCloudUser(callback: (user: CloudUser | null) => void): () => void {
   if (!canSignIn) {

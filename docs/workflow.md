@@ -35,6 +35,12 @@ The Plane workflow (issues, status, push comments, commit format) is in [plane-w
 - Below A1 in Meaning (`isBelowA1`, kept up by the store) Review and the Quick quiz ask a word by itself first, Pick the meaning and Pick the word (`word-pick`, asked only there), with its line shown once answered (`lineAfter`), and the quizzes that need the line last (LYR-592). Pick the word is `extra`, so no score goes down for lacking it.
 - A new screen or section spinner is a `TimedSpinner` (or its screen calls `useLoadTimer`), so the loading timer in Settings > Dev times it (LYR-491); spinners inside buttons aren't timed.
 
+## Profiles (LYR-602)
+- Each profile has its own words, songs, books, settings and Google sign-in (`src/services/profiles`). The first one, `main`, keeps the storage keys, databases and files the app always used, so nothing was moved; an added one has its own: keys with a prefix (`raw/scopedAsyncStorage`, put in place of AsyncStorage by metro.config.js), its own IndexedDB databases on web, and files under `profiles/<id>`.
+- The open profile is read once at the start and never changes while the app runs; opening another restarts the app (`switchProfile`).
+- Keep it that way: save through AsyncStorage, `createWebStore` (a new database also goes in `databases.ts`) and `profileFolder`, never `Paths.document`, `indexedDB` or another store directly. `.jest/profilesApart.test.ts` guards this. `sessionStorage` keys that hold account data need the profile in them (driveAuth.web).
+- One Google account per profile and one profile per account (`accounts.ts`): a sign-in counts only once it's linked, and every sync asks again. Tests of the whole app with two profiles go in `.jest/profiles/`.
+
 ## Wiktionary requests
 - Every request goes through `wiktionaryFetch` (src/utils/wiktionaryFetch.ts). What was read about a known word (saved or on the known list) is kept and synced by `src/utils/knownLookups.ts` (LYR-467); raise `WIKTIONARY_SUGGESTIONS_VERSION` when the way pages are read changes, so kept words are read again as they come on screen.
 - Meanings of a language learned from Vietnamese (Settings > Learning > Learn from) come from vi.wiktionary.org, with the English one for words it lacks (LYR-539, `src/utils/meaningsWiktionary.ts`); IPA, recordings and base forms stay on the English one. Keep anything read from Wiktionary under `meaningsKey(language)`, never the bare language, so English and Vietnamese meanings don't mix.

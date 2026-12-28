@@ -3,6 +3,7 @@ import { requireOptionalNativeModule } from 'expo';
 import type { BookText } from '../types';
 import { modalsClosed } from '../utils/modalClose';
 import { resplitBookText } from '../utils/books/sentences';
+import { profileFolder } from './profiles/folder';
 
 /**
  * A book's text on the phone (Books mode, LYR-187): one JSON file per book in the app's documents folder. Kept
@@ -15,39 +16,38 @@ function fileSystem(): typeof import('expo-file-system') {
   return require('expo-file-system');
 }
 
-function bookFile(bookId: string) {
-  const { Directory, File, Paths } = fileSystem();
-  const folder = new Directory(Paths.document, 'books');
-  if (!folder.exists) folder.create();
+async function bookFile(bookId: string) {
+  const { File } = fileSystem();
+  const folder = await profileFolder('books');
   return new File(folder, `${bookId.replace(/[^\w-]/g, '_')}.json`);
 }
 
 export async function saveBookText(text: BookText): Promise<void> {
-  const file = bookFile(text.bookId);
+  const file = await bookFile(text.bookId);
   if (!file.exists) file.create();
   file.write(JSON.stringify(text));
 }
 
 export async function loadBookText(bookId: string): Promise<BookText | null> {
-  const file = bookFile(bookId);
+  const file = await bookFile(bookId);
   if (!file.exists) return null;
   return resplitBookText(JSON.parse(await file.text()) as BookText);
 }
 
 export async function deleteBookText(bookId: string): Promise<void> {
-  const file = bookFile(bookId);
+  const file = await bookFile(bookId);
   if (file.exists) file.delete();
 }
 
 // The books' ranked words (services/bookCounts), beside the texts under a name no book has
 export async function saveBookCounts(json: string): Promise<void> {
-  const file = bookFile('word-counts');
+  const file = await bookFile('word-counts');
   if (!file.exists) file.create();
   file.write(json);
 }
 
 export async function loadBookCounts(): Promise<string | null> {
-  const file = bookFile('word-counts');
+  const file = await bookFile('word-counts');
   return file.exists ? file.text() : null;
 }
 
@@ -106,25 +106,24 @@ export async function pickBookFile(): Promise<PickedBookFile | null> {
 }
 
 // A copy of an EPUB kept until it's uploaded to the Drive folder (LYR-484), so an upload can be tried again later
-function uploadFile(bookId: string) {
-  const { Directory, File, Paths } = fileSystem();
-  const folder = new Directory(Paths.document, 'uploads');
-  if (!folder.exists) folder.create();
+async function uploadFile(bookId: string) {
+  const { File } = fileSystem();
+  const folder = await profileFolder('uploads');
   return new File(folder, `${bookId.replace(/[^\w-]/g, '_')}.epub`);
 }
 
 export async function saveUploadCopy(bookId: string, data: Uint8Array): Promise<void> {
-  const file = uploadFile(bookId);
+  const file = await uploadFile(bookId);
   if (!file.exists) file.create();
   file.write(data);
 }
 
 export async function loadUploadCopy(bookId: string): Promise<Uint8Array | null> {
-  const file = uploadFile(bookId);
+  const file = await uploadFile(bookId);
   return file.exists ? file.bytes() : null;
 }
 
 export async function deleteUploadCopy(bookId: string): Promise<void> {
-  const file = uploadFile(bookId);
+  const file = await uploadFile(bookId);
   if (file.exists) file.delete();
 }

@@ -163,7 +163,7 @@ export function CefrCard({ progress, onOpen }: { progress: CefrProgress; onOpen:
 }
 
 /** Each language's level in a row: flag, level, bar to the next level; tapping one picks it */
-export function CefrLanguageRows({ all, onPress, action }: { all: CefrProgress[]; onPress: (p: CefrProgress) => void; /** Right of a row's numbers, e.g. the button that reaches the next step (LYR-591) */ action?: (p: CefrProgress) => React.ReactNode }) {
+export function CefrLanguageRows({ all, onPress, action }: { all: CefrProgress[]; onPress: (p: CefrProgress) => void; /** Beside a row's points, e.g. the button that reaches the next step (LYR-591) */ action?: (p: CefrProgress) => React.ReactNode }) {
   return (
     <>
       {all.map((p, i) => (
@@ -184,12 +184,10 @@ export function CefrLanguageRows({ all, onPress, action }: { all: CefrProgress[]
               <CefrMiniBar progress={p} />
             </View>
             <View style={styles.langBottom}>
-              <View style={styles.langNumbers}>
-                <Text style={styles.langSub}>
-                  {n(p.mastered)} words · {toNextLabel(p)}
-                </Text>
-                {p.pointsLeft ? <Text style={styles.langSub}>{pointsLabel(p)} to go</Text> : null}
-              </View>
+              <Text style={[styles.langSub, styles.langWords]}>
+                {n(p.mastered)} words · {toNextLabel(p)}
+              </Text>
+              {p.pointsLeft ? <Text style={styles.langSub}>{pointsLabel(p)}{action ? '' : ' to go'}</Text> : null}
               {action?.(p)}
             </View>
           </View>
@@ -465,9 +463,9 @@ const styles = StyleSheet.create({
   langFlag: { fontSize: 20 },
   langTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   langName: { fontSize: 14, fontWeight: '700', color: Colors.text, flexShrink: 1 },
-  // In the phone's drawer the button goes under the numbers
-  langBottom: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: 8, rowGap: 6 },
-  langNumbers: { flexShrink: 1 },
+  // The button is beside the points; in a narrow web sidebar it goes under them
+  langBottom: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: 6, rowGap: 2 },
+  langWords: { width: '100%' },
   langSub: { fontSize: 12, color: Colors.textSecondary },
   overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.55)', justifyContent: 'flex-end' },
   sheet: {

@@ -5,63 +5,91 @@ import { getFlagForLanguage } from '../constants/languages';
 import { Colors, Radius, Tint } from '../constants/theme';
 import { startLevelReview } from '../navigation/levelReview';
 import type { TextSource } from '../types';
-import { CLOSE_ANSWERS, levelSkillName, restLabel, VERY_CLOSE_ANSWERS, wordsLeftLabel, type LevelReview, type NextLevel } from '../utils/levelReview';
+import type { CefrProgress } from '../utils/cefr';
+import { CLOSE_ANSWERS, closerLabel, levelSkillName, nextLevelKind, readyLabel, reachEndText, wordsLeftLabel, type LevelTarget, type NextLevel } from '../utils/levelReview';
 import { nameOfLanguage } from '../utils/reviewGoal';
 import BusyTouchable from './BusyTouchable';
+import { CefrMiniBar } from './CefrLevel';
 import { Text } from './Text';
 
-/** Starts a review that goes on until the next tenth of a level is reached (LYR-591): solid when it's a few answers away */
-function ReachButton({ review, detail, source, onStart }: { review: LevelReview; /** Says what it does under its title */ detail?: boolean; source?: TextSource; onStart?: () => void }) {
-  const solid = review.answers <= VERY_CLOSE_ANSWERS;
+const capital = (text: string) => text[0].toUpperCase() + text.slice(1);
+
+/**
+ * Starts a review that goes on until the next tenth of a level is reached (LYR-591), filled when that's close. With too
+ * few due words for it, it gets closer with those there are; with none, it's dimmed and says when the next are ready.
+ */
+function ReachButton({ next, named, source, onStart }: { next: NextLevel; /** Names the step, where nothing beside it does */ named?: boolean; source?: TextSource; onStart?: () => void }) {
+  const kind = nextLevelKind(next);
+  const where = `${nameOfLanguage(next.language)}, ${levelSkillName(next.skill)}`;
+  if (kind === 'rest') {
+    const ready = next.readyAt ? readyLabel(next.readyAt, Date.now()) : null;
+    return (
+      <View style={[styles.button, named && styles.named, styles.dim]} accessible accessibilityLabel={`${next.goal} in ${where}: ${ready ? `words ready ${ready}` : 'no words due'}`}>
+        {ready && <Ionicons name="time-outline" size={15} color={Colors.textSecondary} />}
+        <Text style={styles.dimTitle}>{ready ? capital(ready) : 'None due'}</Text>
+      </View>
+    );
+  }
+  const solid = kind === 'reach' && next.answers <= CLOSE_ANSWERS;
   const color = solid ? Colors.white : Colors.primaryLight;
   const press = async () => {
-    if (await startLevelReview(review, source)) onStart?.();
+    if (await startLevelReview(next, source)) onStart?.();
   };
   return (
     <BusyTouchable
-      style={[styles.button, solid && styles.solid, detail && styles.inRow]}
+      style={[styles.button, named && styles.named, solid && styles.solid]}
       spinnerColor={color}
       onPress={press}
-      hitSlop={4}
+      hitSlop={7}
       accessibilityRole="button"
-      accessibilityLabel={`Reach ${review.goal} in ${nameOfLanguage(review.language)}, ${levelSkillName(review.skill)}: a review until you level up`}
+      accessibilityLabel={
+        kind === 'reach'
+          ? `Reach ${next.goal} in ${where}: a review until you level up`
+          : `Get closer to ${next.goal} in ${where}: a review of ${next.wordIds.length} due ${next.wordIds.length === 1 ? 'word' : 'words'}`
+      }
     >
-      <Ionicons name="trending-up" size={18} color={color} />
-      <View style={styles.label}>
-        <Text style={[styles.title, { color }]}>{`Reach ${review.goal}`}</Text>
-        {detail && <Text style={[styles.detail, { color }]}>Review until you level up</Text>}
-      </View>
+      <Ionicons name="trending-up" size={named ? 18 : 15} color={color} />
+      <Text style={[styles.title, { color }]}>{kind === 'closer' ? 'Get closer' : named ? `Reach ${next.goal}` : 'Reach'}</Text>
     </BusyTouchable>
   );
 }
 
-/** In a language's row of the vocabulary level: the button, or when its words are ready; nothing when neither is known */
+/** In a language's row of the vocabulary level, beside its points; its room is kept while it's worked out */
 export function NextLevelAction({ next, onStart }: { next: NextLevel | undefined; onStart?: () => void }) {
-  if (next?.review) return <ReachButton review={next.review} detail onStart={onStart} />;
-  if (!next?.rest) return null;
+  return next ? <ReachButton next={next} onStart={onStart} /> : <View style={styles.room} />;
+}
+
+/** Over Review setup's start buttons: the nearest step of the languages there; `undefined` keeps its room while it's worked out */
+export function NextLevelStrip({ next, source }: { next: NextLevel | undefined; source?: TextSource }) {
+  if (!next) return <View style={[styles.strip, styles.stripRoom]} />;
+  const skill = levelSkillName(next.skill);
   return (
-    <View style={styles.rest}>
-      <Ionicons name="time-outline" size={14} color={Colors.textSecondary} />
-      <Text style={styles.small}>{restLabel(next.rest, Date.now())}</Text>
+    <View style={styles.strip}>
+      <Text style={styles.flag}>{getFlagForLanguage(next.language)}</Text>
+      <View style={styles.texts}>
+        <Text style={styles.stripTitle}>{wordsLeftLabel(next)}</Text>
+        <Text style={styles.small}>
+          {nextLevelKind(next) === 'closer' && next.closer > 0
+            ? `${skill}: ${next.wordIds.length.toLocaleString('en-US')} due, ${closerLabel(next.closer)} closer`
+            : `${nameOfLanguage(next.language)} ${skill}, \u2248${next.answers.toLocaleString('en-US')} ${next.answers === 1 ? 'answer' : 'answers'}`}
+        </Text>
+      </View>
+      <ReachButton next={next} named source={source} />
     </View>
   );
 }
 
-/** Over Review setup's start buttons: the nearest step of the languages there, the others close by named */
-export function NextLevelStrip({ reviews, source }: { reviews: LevelReview[]; source?: TextSource }) {
-  const [review, ...rest] = reviews;
-  if (!review) return null;
-  const others = rest.filter((r) => r.answers <= CLOSE_ANSWERS);
+/** On Review done, when the due words ran out before the step: how much closer they got, and when more are ready */
+export function ReachEnd({ target, progress, left, asked, next }: { target: LevelTarget; progress: CefrProgress; left: { wordsLeft: number; known: number }; asked: number; next: NextLevel | null }) {
+  const { title, detail } = reachEndText(target, left, asked, next, Date.now());
   return (
-    <View style={styles.strip}>
-      <Text style={styles.flag}>{getFlagForLanguage(review.language)}</Text>
-      <View style={styles.texts}>
-        <Text style={styles.stripTitle}>{wordsLeftLabel(review)}</Text>
-        <Text style={styles.small}>
-          {`${nameOfLanguage(review.language)} ${levelSkillName(review.skill)}. Review until you level up${others.length ? `. Also close: ${others.map((r) => nameOfLanguage(r.language)).join(', ')}` : ''}`}
-        </Text>
+    <View style={styles.end} accessible accessibilityLabel={`${title}. ${detail}`}>
+      <View style={styles.endTop}>
+        <Ionicons name="trending-up" size={20} color={Colors.primaryLight} />
+        <Text style={styles.endTitle}>{title}</Text>
       </View>
-      <ReachButton review={review} source={source} />
+      <CefrMiniBar progress={progress} height={6} />
+      <Text style={styles.endText}>{detail}</Text>
     </View>
   );
 }
@@ -71,28 +99,27 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 6,
-    flexShrink: 1,
-    minHeight: 38,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: Radius.button,
+    gap: 5,
+    minHeight: 30,
+    marginLeft: 'auto',
+    paddingHorizontal: 9,
+    paddingVertical: 3,
+    borderRadius: 10,
     borderWidth: 1,
     borderColor: Colors.primary,
   },
-  // Beside the row's numbers where the sidebar is wide enough, else on a line of its own under them, as in the phone's drawer
-  inRow: { flexGrow: 1, maxWidth: 200 },
+  named: { minHeight: 38, marginLeft: 0, paddingHorizontal: 10, gap: 6, borderRadius: Radius.button },
   solid: { backgroundColor: Colors.primary },
-  label: { flexShrink: 1 },
+  dim: { borderColor: Colors.border },
   title: { fontSize: 13, lineHeight: 16, fontWeight: '700' },
-  detail: { fontSize: 11, lineHeight: 13 },
-  rest: { flexDirection: 'row', alignItems: 'center', gap: 4, flexShrink: 0 },
+  dimTitle: { fontSize: 13, lineHeight: 16, color: Colors.textSecondary },
+  room: { height: 30 },
   small: { fontSize: 12, color: Colors.textSecondary },
   strip: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    paddingVertical: 8,
+    paddingVertical: 7,
     paddingLeft: 12,
     paddingRight: 8,
     borderRadius: Radius.group,
@@ -100,7 +127,12 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(162, 155, 254, 0.45)',
     backgroundColor: Tint.selected,
   },
+  stripRoom: { height: 54, borderColor: 'transparent', backgroundColor: 'transparent' },
   flag: { fontSize: 22 },
   texts: { flex: 1, minWidth: 0 },
   stripTitle: { fontSize: 14, fontWeight: '700', color: Colors.text },
+  end: { alignSelf: 'stretch', gap: 8, padding: 12, borderRadius: Radius.group, backgroundColor: Colors.surfaceLight },
+  endTop: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  endTitle: { flex: 1, fontSize: 16, fontWeight: '700', color: Colors.text },
+  endText: { fontSize: 13, color: Colors.textSecondary },
 });

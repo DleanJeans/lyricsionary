@@ -84,10 +84,10 @@ import { useAnswerIpa } from '../hooks/useAnswerIpa';
 import QuickBonusBar from './QuickBonusBar';
 import { dueCountAt } from '../utils/reviewReminder';
 import { cefrProgress, cefrSkills, type CefrProgress } from '../utils/cefr';
-import { offeredLevelReviews, targetProgress, wordsLeftLabel, type LevelTarget } from '../utils/levelReview';
-import { levelQuizzes } from '../navigation/levelReview';
+import { levelNow, nextLevel, offeredLevel, targetProgress, wordsLeftLabel, type LevelTarget } from '../utils/levelReview';
+import { levelQuizWords, levelQuizzes } from '../navigation/levelReview';
 import { useNextLevels } from '../hooks/useNextLevels';
-import { NextLevelStrip } from './ReachLevel';
+import { NextLevelStrip, ReachEnd } from './ReachLevel';
 import { compactLevelGains, reviewLevelGains } from '../utils/reviewLevels';
 import { cancelReviewLabel, retryColumns, segmentTone, showsCancelReview } from '../utils/reviewBar';
 import { CefrFlagRing, CefrMiniBar, CefrPill, pointsToNextLabel, toNextLabel } from './CefrLevel';
@@ -457,9 +457,11 @@ export default function ReviewSession(props: ReviewSessionProps) {
   const choosing = askSetup && !started;
   // The words the counts are of
   const poolWords = useMemo(() => (props.wordFilter ? allWords.filter(props.wordFilter) : allWords), [allWords, props.wordFilter]);
+  // With one skill ticked, its own level; else Meaning's
+  const levelSkill = skillsPicked.length === 1 ? skillsPicked[0] : 'meaning';
   const levels = useMemo(
-    () => (choosing ? Object.fromEntries(languages.map((l) => [l, cefrProgress(allWords, l, 'meaning', knownLists)])) : {}),
-    [choosing, languages, allWords, knownLists]
+    () => (choosing ? Object.fromEntries(languages.map((l) => [l, cefrProgress(allWords, l, levelSkill, knownLists)])) : {}),
+    [choosing, languages, allWords, knownLists, levelSkill]
   ) as Record<string, ReturnType<typeof cefrProgress>>;
   // Each language's due count from the saved words as they are now: a sync (or a review elsewhere) can
   // change them after this review was opened with its counts
@@ -515,7 +517,7 @@ export default function ReviewSession(props: ReviewSessionProps) {
     () => answeredDueCounts(answeredToday, languages, skills, Date.now()),
     [answeredToday, languages, skillsPicked] // eslint-disable-line react-hooks/exhaustive-deps
   );
-  // The next step of each language and skill, once the picker shows: the nearest one a review could reach is offered (LYR-591)
+  // Each language and skill's level, once the picker shows: a review can go for the nearest one's next step (LYR-591)
   const [stepLevels, setStepLevels] = useState<CefrProgress[] | null>(null);
   useEffect(() => {
     if (!choosing || !props.dueTotals || !languages.length) return;
@@ -587,8 +589,8 @@ export default function ReviewSession(props: ReviewSessionProps) {
     if (!counts[lang]) return;
     setPicked(pickedSel.includes(lang) ? pickedSel.filter((l) => l !== lang) : [...pickedSel, lang]);
   };
+  const offered = nextLevels ? offeredLevel(Object.values(nextLevels), picked, skillsPicked) : undefined;
   const goalWords = goals && skillsPicked.length ? goalRound(languages, picked, goals, counts, answeredDue) : null;
-  const levelReviews = Object.values(nextLevels).flatMap((next) => next.review ?? []);
   // Start review asks the count picked; the goal button only what's left of today's goals, in words not answered yet today
   const confirm = async (goal?: GoalRound) => {
     const langs = goal ? Object.keys(goal.words) : picked;
@@ -799,7 +801,7 @@ export default function ReviewSession(props: ReviewSessionProps) {
                 />
               </View>
             </View>
-            <NextLevelStrip reviews={offeredLevelReviews(levelReviews, picked, skillsPicked)} source={props.source} />
+            {!!props.dueTotals && languages.length > 0 && skillsPicked.length > 0 && (!nextLevels || !!offered) && <NextLevelStrip next={offered} source={props.source} />}
             {/* With a goal left to finish, that is the main button: over Start review, or beside it once a language is ticked (LYR-370) */}
             <View style={goalWords && canStart ? styles.startRow : styles.startColumn}>
               {goalWords && (
@@ -904,6 +906,8 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
   const [until, setUntil] = useState<LevelTarget | undefined>(startedUntil);
   // Whether due words may be left for it; while they are, the round isn't over and a missed word waits to be asked again
   const [untilMore, setUntilMore] = useState(!!startedUntil);
+  // The most it can ask: with too few due words for the step, it ends when they do
+  const [untilMost] = useState(() => (startedUntil ? dueItems.length + levelQuizWords(startedUntil, new Set(dueItems.map((d) => d.entry.id)), wordFilter).length : 0));
   const untilQuizzes = useRef<Generator<ReviewItem> | null>(null);
   const nextUntilQuiz = (): ReviewItem | undefined => {
     if (!until || !untilMore) return undefined;
@@ -1163,8 +1167,8 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [untilMore, !!session, toStep?.reached, quizzesAhead]);
   // How many this session will have once every quiz is built, for "Review 2 of 10" while they still are. One that goes on
-  // until a step has the ones answered and the fewest right answers left
-  const plannedTotal = until && !isRetry ? Math.max(index + 1, Math.min(answers.length + (toStep?.answers ?? 0), untilMore ? Infinity : firstTries.length)) : Math.max(firstTries.length, growing?.total ?? 0);
+  // until a step has the ones answered and the right answers left, up to the words due for it
+  const plannedTotal = until && !isRetry ? Math.max(index + 1, Math.min(answers.length + (toStep?.answers ?? 0), untilMore ? untilMost : firstTries.length)) : Math.max(firstTries.length, growing?.total ?? 0);
   // Reached: this was the last one
   const lastOne = !!until && !isRetry && !!toStep?.reached;
   // Just what's left to the step: with the count too, it took two lines beside the quiz type on a phone
@@ -1174,6 +1178,13 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
   // The last quiz built so far is answered while more are coming: Next waits for the next one
   const waitingForQuiz = (!!growing || (untilMore && !lastOne)) && index + 1 >= firstTries.length;
   const finished = !!session && index >= items.length && !growing && !untilMore;
+  // Out of due words before the step: where it stands, and when the next ones are ready
+  const untilOver = finished && !!until && !toStep?.reached;
+  const untilEnd = useMemo(() => {
+    if (!untilOver || !until) return null;
+    const progress = levelNow(until, words, knownLists);
+    return { progress, next: nextLevel(progress, words, Date.now(), wordFilter ? words.filter(wordFilter) : words) };
+  }, [untilOver, until, words, knownLists, wordFilter]);
   // Web: Enter on an answered quiz presses Next (the quiz's own Enter checks the pick or typed answer)
   const actionsRef = useRef<View>(null);
   const answeredAt = useRef(0);
@@ -1525,9 +1536,7 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
               </View>
             ) : finished && onDone ? null : finished ? (
               <View style={[styles.summary, { paddingBottom: 8 }]}>
-                {until && toStep && !toStep.reached && (
-                  <Text style={[styles.sizeHint, { textAlign: 'center' }]}>{`${wordsLeftLabel({ goal: until.goal, wordsLeft: toStep.wordsLeft })}. No other due word counts toward it now.`}</Text>
-                )}
+                {until && toStep && untilEnd && <ReachEnd target={until} progress={untilEnd.progress} left={toStep} asked={firstTries.length + doneBefore} next={untilEnd.next} />}
                 <ReviewDoneView
                   right={right}
                   total={firstTries.length}

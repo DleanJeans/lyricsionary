@@ -4,17 +4,16 @@ import { afterPaint } from '../utils/afterPaint';
 import type { CefrProgress } from '../utils/cefr';
 import { nextLevel, type NextLevel } from '../utils/levelReview';
 
-const NONE: Record<string, NextLevel> = {};
 /** Words come due while the levels stay on screen, so they're looked for again this often */
 const AGAIN_MS = 60_000;
 
 export const nextLevelKey = (p: Pick<CefrProgress, 'language' | 'skill'>) => `${p.language}|${p.skill}`;
 
 /**
- * How each language's next step can be reached (nextLevel), by nextLevelKey, for the steps due words can reach. Worked out
- * once the levels are drawn, since it goes through the language's words; none until then, or with no `levels`.
+ * How each language's next step can be gone for now (nextLevel), by nextLevelKey. Worked out once the levels are drawn,
+ * since it goes through the language's words; null until then, or with no `levels`.
  */
-export function useNextLevels(levels: CefrProgress[] | null, words: WordEntry[], pool?: WordEntry[]): Record<string, NextLevel> {
+export function useNextLevels(levels: CefrProgress[] | null, words: WordEntry[], pool?: WordEntry[]): Record<string, NextLevel> | null {
   const [found, setFound] = useState<{ levels: CefrProgress[]; next: Record<string, NextLevel> } | null>(null);
   useEffect(() => {
     if (!levels?.length) return;
@@ -41,5 +40,5 @@ export function useNextLevels(levels: CefrProgress[] | null, words: WordEntry[],
     };
   }, [levels, words, pool]);
   // Another skill's or an answer's levels: what was found for the last ones doesn't stand for them
-  return found && found.levels === levels ? found.next : NONE;
+  return found && found.levels === levels ? found.next : null;
 }

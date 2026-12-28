@@ -94,7 +94,7 @@ export default function ProgressStats({ onLeave }: { /** The phone's drawer clos
   // The skill the vocabulary level shows: Meaning, the other skills, then their average
   const [levelSkill, setLevelSkill] = React.useState<Skill | 'average'>('meaning');
   const cefrLevels = React.useMemo(() => cefrByLanguage(words.filter((w) => !isLanguageExcluded(excludedLanguages, w.language)), knownLists, (l) => isLanguageExcluded(excludedLanguages, l), levelSkill), [words, excludedLanguages, knownLists, levelSkill]);
-  // The next step of each language that a review could reach now (LYR-591)
+  // What a review could do now for the next step of each language (LYR-591)
   const nextLevels = useNextLevels(cefrLevels, words);
   const rotateSkill = () => setLevelSkill((cur) => { const order = [...SKILLS, 'average' as const]; return order[(order.indexOf(cur) + 1) % order.length]; });
   const [cefrSheet, setCefrSheet] = React.useState<CefrProgress | null>(null);
@@ -115,7 +115,7 @@ export default function ProgressStats({ onLeave }: { /** The phone's drawer clos
               <Ionicons name="sync-outline" size={14} color={Colors.textSecondary} />
             </TouchableOpacity>
           </View>
-          <CefrLanguageRows all={cefrLevels} onPress={setCefrSheet} action={(p) => <NextLevelAction next={nextLevels[nextLevelKey(p)]} onStart={onLeave} />} />
+          <CefrLanguageRows all={cefrLevels} onPress={setCefrSheet} action={(p) => (p.step.goalLabel ? <NextLevelAction next={nextLevels?.[nextLevelKey(p)]} onStart={onLeave} /> : null)} />
           <CefrSheet progress={cefrSheet} onClose={() => setCefrSheet(null)} />
         </View>
       )}

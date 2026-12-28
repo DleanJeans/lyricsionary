@@ -1241,7 +1241,9 @@ def test_profiles():
     tap(r'Open My profile.*', 30)
     time.sleep(10)
     device.stop()
-    same(mine(device.read_storage()), mine(left), 'switching back')
+    # The first profile opened again and noted that itself; what it holds is as it was left
+    back = device.read_storage()
+    same({k: back.get(k) for k in WHOLE}, {k: left.get(k) for k in WHOLE}, 'switching back')
     open_library()
     wait(BOOK_CARD, 60)
     device.screenshot('88-profiles-back')

@@ -228,6 +228,16 @@ def step_storage(review=False):
     return {**storage, '@lyricsionary_known_lists': json.dumps({'french': listed[:143]}), '@lyricsionary_levels_reached': json.dumps({'french|meaning|step': 2})}
 
 
+
+def reach_storage():
+    """step_storage's word one right answer from A0.3, with the other words due too, so Review shows its setup and not the word itself (LYR-591)."""
+    storage = step_storage(review=True)
+    words = json.loads(storage['@lyricsionary_words'])
+    for word in words:
+        word.pop('quiz', None)
+    return {**storage, '@lyricsionary_words': json.dumps(words)}
+
+
 def tab_storage():
     """12 listed books (no text) and 150 snippets, to time switching between them (LYR-493)."""
     now = int(time.time() * 1000)

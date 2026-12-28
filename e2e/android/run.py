@@ -544,9 +544,9 @@ def test_step():
         device.tap_at(*spots[key])
         time.sleep(pause)
 
-    def start(review=False):
+    def start(review=False, storage=None):
         device.stop()
-        device.write_storage(fixtures.step_storage(review))
+        device.write_storage(storage or fixtures.step_storage(review))
         device.launch()
         time.sleep(20)
 
@@ -618,14 +618,14 @@ def test_step():
 
     def reach(name, _):
         # The button to the next step (LYR-591), in Review setup and on the sidebar's level card; each starts its one word
-        start(review=True)
+        start(storage=fixtures.reach_storage())
         press('reach review', r'Review mode.*', 10)
         wait(r'Reach A0\.3 in French.*', 30)
         device.screenshot(f'{name}-setup')
         press('reach setup', r'Reach A0\.3 in French.*', 6)
         device.screenshot(f'{name}-setup-started')
         alive(name)
-        start(review=True)
+        start(storage=fixtures.reach_storage())
         device.launch('lyricsionary://songs')
         time.sleep(8)
         width, height = device.size()

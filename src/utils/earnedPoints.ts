@@ -54,5 +54,22 @@ export function holdLevelsForReview(next: Round): () => void {
     }, ROUND_END_MS);
   };
 }
+
+let doneShows: ((key: string) => boolean) | null = null;
+
+/**
+ * Review done is open and about to celebrate its languages' levels, however long a slow phone takes to get there: past
+ * ROUND_END_MS the banner played first, and the same level again on its graph. Returns the end, once it has counted them.
+ */
+export function holdLevelsForReviewDone(shows: (key: string) => boolean): () => void {
+  doneShows = shows;
+  let over = false;
+  return () => {
+    if (over) return;
+    over = true;
+    if (doneShows === shows) doneShows = null;
+    ended.notify();
+  };
+}
 /** Whether what an answer reached in the language is shown on Review done instead of now */
-export const waitsForReviewDone = (key: string) => !!round && round.languages.has(key) && round.shown();
+export const waitsForReviewDone = (key: string) => (!!round && round.languages.has(key) && round.shown()) || !!doneShows?.(key);

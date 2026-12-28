@@ -137,6 +137,12 @@ export function track(total: number, poses: [at: number, pose: Pose, easing?: un
   return { animationName: frames, animationDuration: total, animationTimingFunction: 'linear' as const, animationFillMode: 'both' as const };
 }
 
+/**
+ * How a piece is drawn until its keyframes take over: a slow phone puts all the pieces on screen first and starts them
+ * one after another, so the ones that come in later flashed where they stand (LYR-580)
+ */
+export const restingStyle = (poses: [at: number, pose: Pose, easing?: unknown][]) => (poses[0][1].o === 0 ? { opacity: 0 } : undefined);
+
 // Letters that stand on their own, so a word can be taken apart: Latin, Greek, Cyrillic, kana, CJK and Hangul
 const STANDALONE = /^[\u0020-\u024F\u0370-\u052F\u1E00-\u1FFF\u2010-\u2027\u3040-\u30FF\u3400-\u9FFF\uAC00-\uD7AF]$/;
 const MARK = /^[\u0300-\u036F]$/;

@@ -1,12 +1,13 @@
 import { Ionicons } from '@expo/vector-icons';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Dimensions, StyleSheet, TouchableOpacity, View } from 'react-native';
 import Animated, { FadeIn, useReducedMotion } from 'react-native-reanimated';
-import { getFlagForLanguage, getLanguageNameFromCode } from '../constants/languages';
+import { getFlagForLanguage, getLanguageNameFromCode, languageKey } from '../constants/languages';
 import { Colors } from '../constants/theme';
 import { cefrScale, cefrStep, pointsLabel } from '../utils/cefr';
 import { useLevelSeries } from '../hooks/useLevelSeries';
 import { fillsScreen, levelUpsOfReview, loadReachedLevels, reachedLevels, reviewReached, showLevelUps, stepsOfReview, useLevelUps } from '../services/levelUps';
+import { holdLevelsForReviewDone } from '../utils/earnedPoints';
 import { track } from '../utils/celebration';
 import { lastDays, type DayRange } from '../utils/levelHistory';
 import { leadRow, type LevelUp, type ReachedLevels } from '../utils/levelUps';
@@ -84,6 +85,14 @@ function useReviewLevelUps(gains: LanguageLevelRows[], live: boolean) {
   const roots = useRef<Record<string, View | null>>({});
   const latest = useRef({ gains, found, steps });
   latest.current = { gains, found, steps };
+  // No banner for them meanwhile: they're celebrated here
+  const counted = useRef<(() => void) | null>(null);
+  useLayoutEffect(() => {
+    if (!live) return;
+    const end = holdLevelsForReviewDone((key) => latest.current.gains.some((g) => languageKey(g.language) === key));
+    counted.current = end;
+    return end;
+  }, [live]);
   // What's still to be shown, if Review done is left first
   const left = useRef<LevelUp[]>([]);
   useEffect(() => {
@@ -145,6 +154,7 @@ function useReviewLevelUps(gains: LanguageLevelRows[], live: boolean) {
     timer = setTimeout(() => {
       left.current = latest.current.found;
       reviewReached(latest.current.gains);
+      counted.current?.();
       next();
       for (const g of latest.current.gains) if (!latest.current.found.some((u) => u.language === g.language)) settle(g.language);
     }, TAIL_MS);

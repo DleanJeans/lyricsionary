@@ -18,6 +18,7 @@ import {
   skillStageMs,
   STAGE_STAGGER_MS,
   stillEarned,
+  restingStyle,
   track,
 } from '../src/utils/celebration';
 import { afterTypeAnswer, REFRESH_DAYS, skillScores, SKILLS, skillsForSetting, wordScore, type SkillWord } from '../src/utils/skills';
@@ -143,6 +144,12 @@ describe('moves that stay smooth (Nhọm: "optimized so they don\'t lag")', () =
     // Held before its first moment and after its last
     expect(blocks[0].opacity).toBe(0);
     expect(blocks[4]).toMatchObject({ opacity: 1, transform: blocks[3].transform });
+  });
+
+  it('hides a piece that comes in later until its keyframes take over (LYR-580)', () => {
+    expect(restingStyle([[200, { s: 0.3, o: 0 }], [300, { s: 1, o: 1 }]])).toEqual({ opacity: 0 });
+    expect(restingStyle([[0, { s: 1 }], [300, { s: 2 }]])).toBeUndefined();
+    expect(restingStyle([[0, { o: 1 }], [300, { o: 0 }]])).toBeUndefined();
   });
 
   it('keep every moment inside the clock, also with rounding', () => {

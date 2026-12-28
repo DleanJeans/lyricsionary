@@ -25,6 +25,7 @@ import {
   STAGE_STAGGER_MS,
   stageMeaning,
   stillEarned,
+  restingStyle,
   textWidth,
   track,
   WORD_MS,
@@ -62,8 +63,9 @@ export type Moves = [at: number, pose: Pose, easing?: unknown][];
 export const Piece = React.memo(
   function Piece({ total, moves, style, touches = false, children }: { total: number; moves: Moves; style?: object; /** What's in it can be pressed */ touches?: boolean; children?: React.ReactNode }) {
     const [anim] = useState(() => track(total, moves));
+    const [resting] = useState(() => restingStyle(moves));
     return (
-      <Animated.View pointerEvents={touches ? 'box-none' : 'none'} style={[style, anim as object]}>
+      <Animated.View pointerEvents={touches ? 'box-none' : 'none'} style={[style, resting, anim as object]}>
         {children}
       </Animated.View>
     );

@@ -26,6 +26,9 @@ const word = (id: string, points: Partial<Record<Skill, number>>, language = 'Fr
 const known = (count: number, skills: Skill[]) => Array.from({ length: count }, (_, i) => word(`w${i}`, Object.fromEntries(skills.map((s) => [s, 100]))));
 const swap = (words: any[], next: any) => words.map((w) => (w.id === next.id ? next : w));
 
+/** What a review that took Meaning from 499 to 500 words gives Review done */
+const gainsToA1 = (): any[] => [{ language: 'French', points: 1, words: 1, skills: [{ skill: 'meaning', before: { level: 'A0', fraction: 0.9, known: 499 }, after: { level: 'A1', fraction: 0, known: 500 }, points: 1, words: 1 }], average: { skill: 'average', before: { level: 'A0', fraction: 0 }, after: { level: 'A0', fraction: 0 }, points: 0, words: 0 } }];
+
 beforeEach(() => setSpeakingOff([]));
 
 describe('a new CEFR level (LYR-580)', () => {
@@ -219,11 +222,35 @@ describe('after a single quiz', () => {
     void guess();
     await vi.advanceTimersByTimeAsync(1500);
     end();
-    const gains: any[] = [{ language: 'French', points: 1, words: 1, skills: [{ skill: 'meaning', before: { level: 'A0', fraction: 0.9, known: 499 }, after: { level: 'A1', fraction: 0, known: 500 }, points: 1, words: 1 }], average: { skill: 'average', before: { level: 'A0', fraction: 0 }, after: { level: 'A0', fraction: 0 }, points: 0, words: 0 } }];
+    const gains = gainsToA1();
     expect(ups.levelUpsOfReview(gains, ups.reachedLevels())).toHaveLength(1);
     ups.reviewReached(gains);
     await vi.advanceTimersByTimeAsync(4000);
     expect(shown()).toBeNull();
+  });
+
+  it('never shows a banner first when a slow phone takes long to get to Review done', async () => {
+    const end = points.holdLevelsForReview({ languages: new Set(['french']), shown: () => true });
+    void guess();
+    await vi.advanceTimersByTimeAsync(1500);
+    const counted = points.holdLevelsForReviewDone((key) => key === 'french');
+    end();
+    await vi.advanceTimersByTimeAsync(9000);
+    expect(shown()).toBeNull();
+    ups.reviewReached(gainsToA1());
+    counted();
+    expect(shown()).toBeNull();
+  });
+
+  it('is shown as a banner when Review done is left before it counted', async () => {
+    const end = points.holdLevelsForReview({ languages: new Set(['french']), shown: () => true });
+    void guess();
+    await vi.advanceTimersByTimeAsync(1500);
+    const counted = points.holdLevelsForReviewDone((key) => key === 'french');
+    end();
+    await vi.advanceTimersByTimeAsync(9000);
+    counted();
+    expect(shown()).toMatchObject({ rows: [{ skill: 'meaning', level: 'A1' }] });
   });
 
   it('shows from the Quick quiz beside a review', async () => {

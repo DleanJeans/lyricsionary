@@ -35,6 +35,11 @@ const MILTON_ENGLISH: CefrScale = {
   words: [790, 1500, 2750, 3250, 3750, 4500],
   source: 'From learners tested at each level (Milton & Alexiou 2009) and the KELLY word list',
 };
+// English takes the same chart (DJ, LYR-605); languages with no scale of their own keep Milton's English numbers
+const WORDS_ON_REPEAT_ENGLISH: CefrScale = {
+  words: [500, 1200, 2500, 4000, 8000, 16000],
+  source: 'From the English word counts of Words on Repeat; the older study (Milton & Alexiou 2009) stops counting at 5,000 words',
+};
 const MILTON_FRENCH: CefrScale = {
   // Words on Repeat's French chart (DJ picked it 2026-12-03). Milton & Alexiou's X_Lex stops at the 5,000
   // most common words, so its French C2 (3,525) was a ceiling, not a vocabulary; Kilo Lingo counts active
@@ -44,7 +49,7 @@ const MILTON_FRENCH: CefrScale = {
 };
 
 const SCALES: Record<string, CefrScale> = {
-  english: MILTON_ENGLISH,
+  english: WORDS_ON_REPEAT_ENGLISH,
   french: MILTON_FRENCH,
   // No study of their own was found; close to French, and an Italian B2 learner knows about 2,000 words
   // (Marello)

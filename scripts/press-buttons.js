@@ -278,6 +278,11 @@ function report({ pressed, crashes, left, unreached = [], entries, minutes = 0 }
     ...(unreached.length ? [`<details><summary>${unreached.length} could not be pressed again</summary>`, '', ...unreached.map((u) => `- ${u.entry}: ${u.path.map((b) => b.label).join(' > ')}`), '</details>'] : []),
   ];
   console.log(`\n${lines.join('\n')}`);
+  // Shown on the run's page, and readable through GitHub's API, which the job log isn't everywhere
+  if (process.env.GITHUB_ACTIONS) {
+    console.log(`::notice::${pressed} buttons pressed, ${crashes.length} failed, ${left} not reached`);
+    for (const c of crashes) console.log(`::error::${c.entry} (${c.size}): ${c.trail.join(' > ')}: ${c.error.split('\n')[0]}`);
+  }
   if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${lines.join('\n')}\n`);
   process.exitCode = crashes.length ? 1 : 0;
 }

@@ -13,7 +13,8 @@ export interface AnswerClock {
 
 /**
  * The time from a quiz being ready (shown, and a listening quiz's recording played once) to the answer:
- * the pick or the mic tap (LYR-279). A typed answer is timed to Check, leaving out the time spent writing
+ * the pick or the mic tap (LYR-279) of the try that
+ * counted (LYR-603). A typed answer is timed to Check, leaving out the time spent writing
  * (LYR-406): each letter added stops the clock for a second, deleting doesn't. No time when the app went
  * to the background or the quiz was left in between, or when the answer started before the quiz was ready.
  */
@@ -35,6 +36,10 @@ export function answerTimer() {
     /** The mic tapped: only the first counts */
     act(now = Date.now()) {
       actedAt ??= now;
+    },
+    /** The mic stopped without the answer: the clock runs on, as if it was never tapped (LYR-603) */
+    miss() {
+      actedAt = undefined;
     },
     /** A letter added: the clock stops for a moment */
     wrote(now = Date.now()) {

@@ -67,4 +67,16 @@ describe('Quick Bonus (LYR-406)', () => {
     // A spoken answer can't be changed, so there's no last answer to warn about
     expect(bonusView({ thought: 17, answered: 1, paused: false }, 10, false)).toMatchObject({ time: '', last: false });
   });
+
+  it('runs on after the mic stops without the answer, and times the try that counts (LYR-603)', () => {
+    const t = answerTimer();
+    t.ready(1000);
+    t.act(3000);
+    expect(t.clock(5000)).toMatchObject({ answered: 2, thought: 4 });
+    t.miss();
+    expect(t.clock(5000)?.answered).toBeUndefined();
+    expect(t.seconds()).toBeUndefined();
+    t.act(7000);
+    expect(t.seconds()).toBe(6);
+  });
 });

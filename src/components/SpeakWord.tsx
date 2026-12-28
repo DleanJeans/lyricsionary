@@ -48,6 +48,7 @@ export function useSpeakWord({
   onRight,
   onMode,
   onStart,
+  onMiss,
   line = false,
   onHeard,
   onLive,
@@ -64,6 +65,8 @@ export function useSpeakWord({
   onMode?: (mode: SpeechMode) => void;
   /** The mic was tapped, or Dictation started typing: the answer started (LYR-279) */
   onStart?: () => void;
+  /** A try that didn't count: nothing heard, the wrong thing, or the mic stopped or not allowed (LYR-603) */
+  onMiss?: () => void;
   /** `word` is a whole lyric line, said in one go (LYR-211) */
   line?: boolean;
   /** Checks what was heard in place of comparing it with `word`: true when it's all right. What was heard then shows whole. */
@@ -98,12 +101,16 @@ export function useSpeakWord({
   useEffect(() => {
     if (done) stopListening.current?.();
   }, [done]);
-  const latest = useRef({ word, ipa, done, onRight, onHeard, onLive });
-  latest.current = { word, ipa, done, onRight, onHeard, onLive };
+  const latest = useRef({ word, ipa, done, onRight, onHeard, onLive, onMiss });
+  latest.current = { word, ipa, done, onRight, onHeard, onLive, onMiss };
   const hearLive = (text: string) => {
     liveRef.current = text;
     setLive(text || null);
     return latest.current.onLive?.(text);
+  };
+
+  const miss = () => {
+    if (!latest.current.done) latest.current.onMiss?.();
   };
 
   const heard = (alternatives: string[], wrongNote: string) => {
@@ -113,7 +120,10 @@ export function useSpeakWord({
       // A line: what was heard shows whole, right or not, since its words are already on screen
       setHeardTry(alternatives[0] ?? null);
       if (now.onHeard(alternatives)) now.onRight();
-      else setNote(wrongNote);
+      else {
+        miss();
+        setNote(wrongNote);
+      }
       return;
     }
     const mine = ++attempt.current;
@@ -125,7 +135,10 @@ export function useSpeakWord({
       const then = latest.current;
       if (mine !== attempt.current || then.done || then.word !== now.word) return;
       const same = found.get(0);
-      if (same === undefined) return setNote(wrongNote);
+      if (same === undefined) {
+        miss();
+        return setNote(wrongNote);
+      }
       setHeardTry(same);
       setNote(null);
       then.onRight();
@@ -149,6 +162,7 @@ export function useSpeakWord({
         setListening(false);
         setHearing(false);
         setLive(null);
+        if (outcome.type !== 'heard') miss();
         if (outcome.type === 'denied') return setNote(speechDeviceWord() === 'device' ? 'Allow the microphone for this site in your browser to say words.' : 'Allow the microphone for Lyricsionary in Settings to say words.');
         if (outcome.type === 'unavailable') return setMode(speechFallbackMode());
         if (outcome.type === 'nothing') return setNote("Didn't catch that. Tap the mic and try again.");

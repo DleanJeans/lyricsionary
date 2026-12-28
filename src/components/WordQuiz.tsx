@@ -304,7 +304,7 @@ export default function WordQuiz({ entry, kind, prompt, boostLine, meaning, onRe
   const { cursor, onSelectionChange } = useInputCursor();
   const [typedResult, setTypedResult] = useState<'right' | 'accents' | 'capital' | 'wrong' | null>(saved ? saved.typedResult : null);
   // Saying the word: the mic, Dictation in a browser without a recognizer, or none (SpeakWord.tsx, shared with Review's say-it row)
-  const speech = useSpeakWord({ word: entry.word, ipa: entry.pronunciation, language: entry.language, active: spoken, done: chosen !== null || typedResult !== null, onRight: () => void submitTyped(false, 'right'), onMode: onSpeechMode, onStart: timer.act });
+  const speech = useSpeakWord({ word: entry.word, ipa: entry.pronunciation, language: entry.language, active: spoken, done: chosen !== null || typedResult !== null, onRight: () => void submitTyped(false, 'right'), onMode: onSpeechMode, onStart: timer.act, onMiss: timer.miss });
   const speechOff = speech.off;
   // When it was answered, to tell after a reload whether the answer reached the word (LYR-165)
   const [answeredAt, setAnsweredAt] = useState<number | null>(saved?.answeredAt ?? null);

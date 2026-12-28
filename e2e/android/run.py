@@ -260,9 +260,16 @@ def test_drag():
 
 
 def sidebar_open():
-    """The sidebar's tabs are drawn beside the screen while it's closed, so only one inside the screen counts."""
+    """The sidebar is drawn beside the screen while it's closed, so only a button of it inside the screen counts."""
     width, _ = device.size()
-    return any(n.x1 > 0 and n.x2 <= width and n.width > 0 for n in find(r'Progress'))
+    end = time.time() + 40
+    nodes = screen()
+    # Nothing is read while something moves, which says neither open nor closed
+    while not find(r'(?s).+', nodes):
+        assert time.time() < end, 'the screen could not be read'
+        time.sleep(1)
+        nodes = screen()
+    return any(n.x1 >= 0 and n.x2 <= width and n.width > 0 for n in find(r'(?s).*(Check updates|Restart).*', nodes))
 
 
 def test_edge():
@@ -283,7 +290,7 @@ def test_edge():
         device.swipe(int(width - 48 * dp), middle, int(width - (48 + far) * dp), int(middle + down * dp), ms)
         time.sleep(2)
         device.screenshot(f'60-edge-{name}')
-        assert sidebar_open(), f'a {name} swipe by the edge did not open the sidebar'
+        assert sidebar_open(), f'a {name} swipe by the edge did not open the sidebar: {[n.text or n.desc for n in screen() if n.text or n.desc][:40]}'
         note(f'edge swipe, {name}: the sidebar opened')
         device.swipe(int(width - 230 * dp), middle, int(width - 20 * dp), int(middle + 40 * dp), 200)
         closed('a swipe right to close it')

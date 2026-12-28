@@ -4,6 +4,7 @@ Presses the buttons Android can list on the main screens and fails when one cras
 It can't press inside the sidebar while Android can't read it (the streaks test covers the Streak calendar).
 """
 import os
+import random
 import time
 
 import device
@@ -68,12 +69,14 @@ def run(note):
     storage = {**fixtures.song_storage(), '@lyricsionary_last_crash': 'null'}
     end = time.time() + MINUTES * 60
     done, crashes, lost, unread, pressed = set(), [], 0, [], 0
-    for url in SCREENS:
-        if time.time() > end:
-            break
+    # A different order each day, as a night doesn't get to every button
+    order = random.Random(time.strftime('%Y-%m-%d'))
+    for number, url in enumerate(SCREENS):
+        # Each screen gets its share of what's left, so the first one can't take the whole night
+        until = time.time() + (end - time.time()) / (len(SCREENS) - number)
         queue = [[]]
         here = None  # the path the app is at now, when known
-        while queue and time.time() < end:
+        while queue and time.time() < until:
             path = queue.pop(0)
             try:
                 if here != path[:-1] or not path:
@@ -102,7 +105,7 @@ def run(note):
                     device.back()
                     here = path[:-1] if set(buttons()) == set(before) else None
                 if len(path) < DEPTH:
-                    for key in after:
+                    for key in order.sample(list(after), len(after)):
                         if key not in done and (not path or key not in before):
                             done.add(key)
                             queue.append(path + [key])

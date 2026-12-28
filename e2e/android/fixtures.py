@@ -230,12 +230,15 @@ def step_storage(review=False):
 
 
 def reach_storage():
-    """step_storage's word one right answer from A0.3, with the other words due too, so Review shows its setup and not the word itself (LYR-591)."""
+    """step_storage's word one right answer from A0.3, with the other words and some Italian ones due too, so Review shows its setup and not the word itself (LYR-591)."""
     storage = step_storage(review=True)
     words = json.loads(storage['@lyricsionary_words'])
     for word in words:
         word.pop('quiz', None)
-    return {**storage, '@lyricsionary_words': json.dumps(words)}
+    italian = [{**_skilled(word, meaning, {}), 'language': 'Italian', 'quiz': None} for word, meaning in (('finestra', 'window'), ('formaggio', 'cheese'), ('cappello', 'hat'), ('montagna', 'mountain'), ('lanterna', 'lantern'), ('candela', 'candle'))]
+    for word in italian:
+        del word['quiz']
+    return {**storage, '@lyricsionary_words': json.dumps([*words, *italian])}
 
 
 def tab_storage():

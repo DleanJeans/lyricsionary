@@ -113,6 +113,8 @@ import { lockedSongFor, setQuizLockedSong, songButtonLocked, songOpenedMidReview
 import { endReview, getHostedReview, reviewSourceOf, startReview, updateReview, useHostedReview } from '../navigation/reviewHost';
 import { learnAddressParams } from '../navigation/wordUrl';
 import { dueReviewSetup, dueTotal } from '../utils/dueReviewSetup';
+import { hasRussianVoice, useLetters } from '../hooks/useLetters';
+import { dueLetters, typedInWords } from '../utils/letters';
 import LineDrill from '../components/LineDrill';
 import LineQuizMode from '../components/LineQuizMode';
 import SpotifyBar from '../components/SpotifyBar';
@@ -2060,18 +2062,20 @@ export default function LearnScreen() {
   // No song open: the Song | Quiz | Write switch still shows, Song off, with every due word for Quiz
   // Counted while Learn shows, after it has drawn (null until then), and kept for Quiz's tap (LYR-290)
   const [noSongDue, setNoSongDue] = useState<number | null>(null);
+  // The alphabet course's due letters are Review's too (LYR-611)
+  const letters = useLetters();
   useEffect(() => {
     if (song || !learnFocused) return;
     let live = true;
     void afterPaint(() => {
       if (!live) return;
       const state = useStore.getState();
-      setNoSongDue(dueTotal(dueReviewSetup(state, (l) => isLanguageExcluded(state.excludedLanguages, l))));
+      setNoSongDue(dueTotal(dueReviewSetup(state, (l) => isLanguageExcluded(state.excludedLanguages, l))) + dueLetters(letters, Date.now(), { ear: hasRussianVoice(), fresh: typedInWords(state.words) }).length);
     });
     return () => {
       live = false;
     };
-  }, [!!song, learnFocused, words, excludedLanguages]);
+  }, [!!song, learnFocused, words, excludedLanguages, letters]);
   const [noSongIdle, setNoSongIdle] = useState(false);
   useEffect(() => {
     setNoSongIdle(false);
@@ -2180,7 +2184,7 @@ export default function LearnScreen() {
           <EmptyState
             icon="musical-notes-outline"
             title="No song open"
-            message={noSongDue ? `Open a song from Songs, review ${noSongDue} due words in Quiz, or practice writing in Write.` : 'Open a song from Songs, or practice writing in Write.'}
+            message={noSongDue ? `Open a song from Songs, review ${noSongDue} due in Quiz, or practice writing in Write.` : 'Open a song from Songs, or practice writing in Write.'}
             actionLabel="Go to Songs"
             onAction={() => navigation.navigate('Songs')}
           />

@@ -1,3 +1,4 @@
+import AlphabetSettings from '../components/AlphabetSettings';
 import { DrawerStatusContext } from '@react-navigation/drawer';
 import { RouteProp, useFocusEffect, useIsFocused, useNavigation, useRoute } from '@react-navigation/native';
 import Constants from 'expo-constants';
@@ -152,6 +153,9 @@ export default function SettingsScreen() {
             <NativeLanguages />
             <View style={styles.divider} />
             <LearnFromSettings />
+          </Section>
+          <Section title="Alphabets">
+            <AlphabetSettings />
           </Section>
           {Platform.OS !== 'web' && (
             <Section title="Notifications">

@@ -5,6 +5,7 @@ import type { Book, Song, WordEntry, WordEvent, Snippet } from '../../types';
 import type { ActivityLog, DayActivity } from '../../utils/activity';
 import { APP_BESIDE_FIELDS, WEB_BESIDE_FIELDS } from '../../utils/books/versions';
 import { hasNewerText, textFields } from '../../utils/books/remap';
+import { mergeLetters } from '../../utils/letters';
 import { mergeMemory } from '../../utils/memory';
 import { mergeLookups, packLookup, unpackLookup } from '../../utils/knownLookups';
 import { isWeb } from '../../utils/platformKeys';
@@ -107,6 +108,8 @@ export const SYNCED_KEYS = [
   'drive_inbox_seen',
   // Sentences of a book's version picked as a context's translation in Word Details (LYR-237)
   'beside_sentence_picks',
+  // The alphabet course's letters (LYR-611), apart from words
+  'letters',
 ] as const;
 
 // Not synced on purpose: 'books' (each book syncs as its own 'book' record instead, LYR-219: a key record would
@@ -338,6 +341,9 @@ export function mergeRecord(local: SyncRecord, remote: SyncRecord): SyncRecord {
     }
     if (local.kind === 'key' && local.id === 'usage_devices') {
       return { kind: local.kind, id: local.id, data: usageSourcesText(mergeUsage(JSON.parse(remote.data), JSON.parse(local.data)), Date.now()) };
+    }
+    if (local.kind === 'key' && local.id === 'letters') {
+      return { kind: local.kind, id: local.id, data: JSON.stringify(mergeLetters(JSON.parse(local.data), JSON.parse(remote.data))) };
     }
     // Picked sentences of a book's version (LYR-237): both devices' picks, this device's where both picked one
     if (local.kind === 'key' && local.id === 'beside_sentence_picks') {

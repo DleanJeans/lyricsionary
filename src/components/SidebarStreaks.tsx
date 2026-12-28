@@ -4,7 +4,9 @@ import { Platform, Pressable, ScrollView, StyleSheet, Switch, View } from 'react
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { getFlagForLanguage, getLanguageNameFromCode } from '../constants/languages';
 import { Colors, ui } from '../constants/theme';
+import { useLetters } from '../hooks/useLetters';
 import { usePersistedState } from '../hooks/usePersistedState';
+import { letterStreakWords } from '../utils/letters';
 import { useReadyToCount } from '../hooks/useReadyToCount';
 import { useWordsLater } from '../hooks/useStoreWhileShown';
 import { isLanguageExcluded, useStore } from '../store/useStore';
@@ -289,7 +291,9 @@ export default function SidebarStreaks() {
   // As last counted until the sidebar is on screen (LYR-534)
   const ready = useReadyToCount();
   const cached = useTodayCache().counts;
-  const fresh = React.useMemo(() => (ready ? dailyWordCounts(words) : null), [ready, words]);
+  // The alphabet course's answers count like words (LYR-611)
+  const letters = useLetters();
+  const fresh = React.useMemo(() => (ready ? dailyWordCounts([...words, ...letterStreakWords(letters)]) : null), [ready, words, letters]);
   const kept = React.useMemo(() => countsFromCache(cached), [cached]);
   const counts = fresh ?? kept;
   React.useEffect(() => {

@@ -96,6 +96,11 @@ import { HIDDEN_STREAKS_KEY, isHiddenStreaks, isStreakGoals, STREAK_GOALS_KEY } 
 import { levelMoves, sourceGains } from '../utils/reviewGains';
 import { songSavedWords } from '../utils/songSavedWords';
 import { GoalButton, GoalLine } from './ReviewGoal';
+import LetterRound from './LetterRound';
+import LetterResults, { type LetterResult } from './LetterResults';
+import LettersReviewRow from './LettersReviewRow';
+import { hasRussianVoice, useHasRussian, useLetters } from '../hooks/useLetters';
+import { dueLetters, knownLetters, letterStreakWords, typedInWords, type DueLetter } from '../utils/letters';
 import { usePersistedState } from '../hooks/usePersistedState';
 import { hasVocabTest } from '../utils/vocabTest';
 import { sliderPositionOf, sliderValueAt } from '../utils/sliderScale';
@@ -431,8 +436,10 @@ export default function ReviewSession(props: ReviewSessionProps) {
   // A setup with no quiz built yet (Books', every due word in Songs' Learn) always asks, even for one
   // language: its quizzes are built for the count picked, not for every due word (LYR-290)
   const setupFirst = setupOnly({ byLanguage, builtItems: props.dueItems.length });
+  // Russian asks too, even alone: the letters have their row in the setup (LYR-611)
+  const forLetters = !props.wordFilter && !props.startSize && languages.some((l) => languageKey(l) === 'russian');
   // A setup with one language starts with it ticked
-  const pickedSel = ticked ?? (setupFirst && languages.length === 1 ? languages : []);
+  const pickedSel = ticked ?? ((setupFirst || forLetters) && languages.length === 1 ? languages : []);
   const [sizePick, setSizePick] = useState<number>(10);
   const [perLanguage, setPerLanguage] = useState<number>(5);
   // What comes first in the review, kept for next time
@@ -446,6 +453,14 @@ export default function ReviewSession(props: ReviewSessionProps) {
   const [skillsPicked, setSkillsPicked] = usePersistedState('@lyricsionary_review_skills', DEFAULT_REVIEW_SKILLS, isReviewSkills);
   const skills = skillFilter(skillsPicked);
   const [started, setStarted] = useState<{ items: ReviewItem[]; size: number; building?: { done: number; total: number } } | null>(null);
+  // The alphabet course's letters have a row of their own, ticked apart from the words (LYR-611)
+  const letters = useLetters();
+  const hasRussian = useHasRussian(letters);
+  const showLetters = !props.wordFilter && hasRussian;
+  const [lettersTicked, setLettersTicked] = useState(false);
+  // The letters' round, asked before the words; and how the last one went, shown on the words' Review done
+  const [letterRound, setLetterRound] = useState<{ due: DueLetter[]; words: boolean } | null>(null);
+  const [lettersDone, setLettersDone] = useState<{ results: LetterResult[]; startedAt: number } | null>(null);
   // Which start the quizzes being built belong to, so going back to the choice stops them
   const startToken = useRef(0);
   // The quizzes of the picked words are built a few at a time, so the button can show how far it is
@@ -453,7 +468,7 @@ export default function ReviewSession(props: ReviewSessionProps) {
   const mounted = useRef(true);
   useEffect(() => () => { mounted.current = false; }, []);
   // Only while the choice shows: during the quizzes it counted every saved word again on each answer
-  const askSetup = reviewAsksSetup({ languages: languages.length, byLanguage, builtItems: props.dueItems.length });
+  const askSetup = reviewAsksSetup({ languages: languages.length, byLanguage, builtItems: props.dueItems.length }) || forLetters;
   const choosing = askSetup && !started;
   // The words the counts are of
   const poolWords = useMemo(() => (props.wordFilter ? allWords.filter(props.wordFilter) : allWords), [allWords, props.wordFilter]);
@@ -505,12 +520,12 @@ export default function ReviewSession(props: ReviewSessionProps) {
       if (!live) return;
       const now = Date.now();
       setAnsweredToday(poolWords.filter((w) => countsToday(w, now) && canReview(w)));
-      setGoals(languageGoals(allWords, languages, streakGoals, hiddenStreaks, now));
+      setGoals(languageGoals([...allWords, ...letterStreakWords(letters)], languages, streakGoals, hiddenStreaks, now));
     });
     return () => {
       live = false;
     };
-  }, [choosing, languages, allWords, poolWords, streakGoals, hiddenStreaks]);
+  }, [choosing, languages, allWords, poolWords, streakGoals, hiddenStreaks, letters]);
   // Counted for the ticked skills, as the due counts they are taken from are
   const answeredDue = useMemo(
     () => answeredDueCounts(answeredToday, languages, skills, Date.now()),
@@ -532,7 +547,7 @@ export default function ReviewSession(props: ReviewSessionProps) {
   if (props.resume || props.toSetup) return <LanguageReview {...props} skills={getHostedReview()?.skills} onChoose={setupAfterResume} />;
   if (props.onDone) return <LanguageReview {...props} onChoose={props.onDone} />;
   if (!askSetup) return <LanguageReview {...props} />;
-  if (started) {
+  if (started && !letterRound) {
     return (
       <LanguageReview
         {...props}
@@ -540,9 +555,11 @@ export default function ReviewSession(props: ReviewSessionProps) {
         skills={skills}
         startSize={started.size}
         building={started.building}
+        letterRound={lettersDone ?? undefined}
         onChoose={() => {
           startToken.current++;
           setStarted(null);
+          setLettersDone(null);
         }}
       />
     );
@@ -553,8 +570,10 @@ export default function ReviewSession(props: ReviewSessionProps) {
   );
   // A language with nothing due can't be ticked, counted or started (LYR-199)
   const picked = pickedSel.filter((l) => counts[l] > 0);
+  const due = showLetters && skillsPicked.length ? dueLetters(letters, Date.now(), { skills, ear: hasRussianVoice(), fresh: typedInWords(allWords) }) : [];
+  const lettersOn = lettersTicked && due.length > 0;
   // No ticked skill means nothing to ask, so Start review is off
-  const canStart = picked.length > 0 && skillsPicked.length > 0;
+  const canStart = (picked.length > 0 || lettersOn) && skillsPicked.length > 0;
   const total = picked.reduce((sum, l) => sum + counts[l], 0);
   // One language: 5, 10, 20, All. Several: the count is per language, so 3 of 3 languages is 9 words
   const multi = picked.length > 1;
@@ -585,6 +604,11 @@ export default function ReviewSession(props: ReviewSessionProps) {
     const langs = goal ? Object.keys(goal.words) : picked;
     const ask = goal ? goal.words : share;
     const total = goal ? goal.total : size;
+    // Ticked letters are asked first; the words follow as picked
+    if (!goal && lettersOn && !lettersDone) {
+      if (canStart && !building) setLetterRound({ due, words: total > 0 });
+      if (!total) return;
+    }
     if ((!goal && !canStart) || !total || building) return;
     setStartingGoal(!!goal);
     setBuilding({ done: 0, total });
@@ -664,6 +688,29 @@ export default function ReviewSession(props: ReviewSessionProps) {
     setBuilding(null);
     setStarted({ items: chosen, size: chosen.length });
   };
+  if (letterRound) {
+    const leave = () => {
+      startToken.current++;
+      setStarted(null);
+      setLetterRound(null);
+      setLettersDone(null);
+    };
+    return (
+      <Shell inline={props.inline} onRequestClose={leave} isWide={props.isWide}>
+        <LetterRound
+          due={letterRound.due}
+          wordsAfter={letterRound.words}
+          onClose={leave}
+          onStatus={(at, total) => props.onStatus?.({ index: at, total, finished: at >= total, label: at >= total ? 'Review done' : `Letter ${at + 1} of ${total}` })}
+          onFinish={(results, startedAt) => {
+            // With words to follow, they're built by now or show as they're built
+            setLettersDone(letterRound.words ? { results, startedAt } : null);
+            setLetterRound(null);
+          }}
+        />
+      </Shell>
+    );
+  }
   return (
     <Shell inline={props.inline} onRequestClose={props.onClose} isWide={props.isWide}>
           {/* Inline, the song header is hidden while this shows, so the title sits right under the top edge */}
@@ -678,7 +725,7 @@ export default function ReviewSession(props: ReviewSessionProps) {
             )}
           </View>
           <ScrollView style={props.inline ? styles.inlineBody : styles.languageScroll} contentContainerStyle={{ paddingTop: 0 }}>
-            {!languages.length && !!props.emptyText && (
+            {!languages.length && !showLetters && !!props.emptyText && (
               <Text style={[styles.sizeHint, { textAlign: 'center', paddingVertical: 24 }]}>{props.emptyText}</Text>
             )}
             <View style={styles.languageList}>
@@ -687,8 +734,8 @@ export default function ReviewSession(props: ReviewSessionProps) {
                 const on = !none && picked.includes(lang);
                 const name = getLanguageNameFromCode(lang) ?? lang;
                 return (
+                  <React.Fragment key={lang}>
                   <TouchableOpacity
-                    key={lang}
                     style={[styles.languageRow, i > 0 && styles.languageRowDivider, !on && { opacity: none ? 0.35 : 0.55 }]}
                     onPress={() => toggle(lang)}
                     disabled={none}
@@ -710,12 +757,23 @@ export default function ReviewSession(props: ReviewSessionProps) {
                     </Text>
                     <Ionicons name={on ? 'checkbox' : 'square-outline'} size={24} color={on ? Colors.primary : Colors.textMuted} />
                   </TouchableOpacity>
+                  {showLetters && languageKey(lang) === 'russian' && <LettersReviewRow due={due.length} on={lettersTicked} onToggle={() => setLettersTicked(!lettersTicked)} divider />}
+                  </React.Fragment>
                 );
               })}
+              {showLetters && !languages.some((l) => languageKey(l) === 'russian') && (
+                <LettersReviewRow due={due.length} on={lettersTicked} onToggle={() => setLettersTicked(!lettersTicked)} divider={languages.length > 0} />
+              )}
             </View>
           </ScrollView>
           <View style={{ paddingTop: 4, gap: 6, paddingBottom: props.inline ? 0 : Math.max(insets.bottom, 48) / 2 + 8 }}>
             {/* The count shows once a language is ticked */}
+            {picked.length === 0 && lettersOn && (
+              <Text style={[styles.countLabel, { textAlign: 'right' }]}>
+                {'Total: '}
+                <Text style={styles.countTotal}>{`${due.length} letters`}</Text>
+              </Text>
+            )}
             {picked.length > 0 && (
               <>
             <View style={styles.countHeader}>
@@ -725,7 +783,7 @@ export default function ReviewSession(props: ReviewSessionProps) {
               </Text>
               <Text style={styles.countLabel}>
                 {'Total: '}
-                <Text style={styles.countTotal}>{`${size} words`}</Text>
+                <Text style={styles.countTotal}>{lettersOn ? `${size} words + ${due.length} letters` : `${size} words`}</Text>
               </Text>
             </View>
             <LogSlider value={multi ? perEach : Math.max(1, shown)} max={multi ? maxPer : Math.max(1, total)} onChange={multi ? setPerLanguage : setSizePick} />
@@ -821,7 +879,7 @@ export default function ReviewSession(props: ReviewSessionProps) {
 const QUIZZES_AHEAD = 3;
 
 /** One quiz after another for every due word, then how many were right */
-function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, inline, onStatus, onLineByLine, onChoose, building: growing, skills, resume, wordFilter, onDone, until: startedUntil }: ReviewSessionProps) {
+function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, inline, onStatus, onLineByLine, onChoose, building: growing, skills, resume, wordFilter, onDone, until: startedUntil, letterRound }: ReviewSessionProps & { letterRound?: { results: LetterResult[]; startedAt: number } }) {
   usePerfRender('Review');
   // A review carried on after a reload: its answers from before, which only its first round counts on from
   const [earlier, setEarlier] = useState<ReviewPast>(past ?? NO_PAST);
@@ -1323,10 +1381,22 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
   const [streakGoals] = usePersistedState<Record<string, number>>(STREAK_GOALS_KEY, NO_GOALS, isStreakGoals);
   const [hiddenStreaks] = usePersistedState<string[]>(HIDDEN_STREAKS_KEY, NO_HIDDEN, isHiddenStreaks);
   const showsWins = finished && !preview && !onDone;
+  // Letters count toward the goal like words, the ones asked just before this round too (LYR-611)
+  const letters = useLetters();
   const goalsMet = useMemo(
-    () => (showsWins ? goalsMetBy(roundStartWords.current, words, [...new Set(firstTries.map((it) => it.entry.language))], streakGoals, hiddenStreaks, Date.now()) : []),
+    () =>
+      showsWins
+        ? goalsMetBy(
+            [...roundStartWords.current, ...letterStreakWords(letters, letterRound?.startedAt)],
+            [...words, ...letterStreakWords(letters)],
+            [...new Set([...firstTries.map((it) => it.entry.language), ...(letterRound ? ['Russian'] : [])])],
+            streakGoals,
+            hiddenStreaks,
+            Date.now()
+          )
+        : [],
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [showsWins, words, streakGoals, hiddenStreaks]
+    [showsWins, words, letters, streakGoals, hiddenStreaks]
   );
   const gains = useMemo(() => {
     if (!showsWins) return [];
@@ -1526,6 +1596,7 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
             ) : finished && onDone ? null : finished ? (
               <View style={[styles.summary, { paddingBottom: 8 }]}>
                 {until && toStep && untilEnd && <ReachEnd target={until} progress={untilEnd.progress} left={toStep} asked={firstTries.length + doneBefore} next={untilEnd.next} />}
+                {letterRound && <LetterResults results={letterRound.results} known={knownLetters(letters, hasRussianVoice())} />}
                 <ReviewDoneView
                   right={right}
                   total={firstTries.length}

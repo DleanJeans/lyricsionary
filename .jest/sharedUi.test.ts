@@ -15,6 +15,8 @@ describe('shared UI pieces', () => {
   it('draws popups with Dialog, ActionSheet or Popover, apart from the few with a layout of their own', () => {
     expect(filesWith(/<AppModal\b/).filter((f) => f !== 'components/AppModal.tsx')).toEqual([
       'components/ActionSheet.tsx',
+      // The alphabet course is a full screen over Review's setup (LYR-611)
+      'components/AlphabetModal.tsx',
       'components/CefrLevel.tsx',
       'components/Dialog.tsx',
       'components/Dropdown.tsx',

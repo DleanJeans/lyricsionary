@@ -215,11 +215,11 @@ describe('Reach the next level (LYR-591)', () => {
     expect(src('components/HostedReviewPane.tsx')).toContain('until={review.until}');
   });
 
-  it('is on the level card and over the start buttons, and goes back to the usual setup', () => {
+  it('is on the level card and over the skill selector, and goes back to the usual setup', () => {
     expect(src('components/ProgressStats.tsx')).toContain('<NextLevelAction next={nextLevels?.[nextLevelKey(p)]} onStart={onLeave} />');
     const session = src('components/ReviewSession.tsx');
     expect(session.indexOf('<NextLevelStrip')).toBeGreaterThan(0);
-    expect(session.indexOf('<NextLevelStrip')).toBeLessThan(session.indexOf('<GoalButton'));
+    expect(session.indexOf('<NextLevelStrip')).toBeLessThan(session.indexOf('<Text style={styles.sectionLabel}>Skills</Text>'));
     expect(session).toContain('if (props.resume || props.toSetup) return');
     expect(src('components/HostedReviewPane.tsx')).toContain('toSetup={!!review.setup}');
     // It opens at its first quiz, so All | Songs | Books | Snippets is hidden from the start

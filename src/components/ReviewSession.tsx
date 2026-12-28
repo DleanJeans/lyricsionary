@@ -749,6 +749,7 @@ export default function ReviewSession(props: ReviewSessionProps) {
             </View>
               </>
             )}
+            {!!props.dueTotals && languages.length > 0 && skillsPicked.length > 0 && (!nextLevels || !!offered) && <NextLevelStrip next={offered} source={props.source} />}
             <View style={styles.priorityCard}>
               <Text style={styles.sectionLabel}>Skills</Text>
               <View style={{ flexDirection: 'row', gap: 8, marginTop: 4 }}>
@@ -790,7 +791,6 @@ export default function ReviewSession(props: ReviewSessionProps) {
                 />
               </View>
             </View>
-            {!!props.dueTotals && languages.length > 0 && skillsPicked.length > 0 && (!nextLevels || !!offered) && <NextLevelStrip next={offered} source={props.source} />}
             {/* With a goal left to finish, that is the main button: over Start review, or beside it once a language is ticked (LYR-370) */}
             <View style={goalWords && canStart ? styles.startRow : styles.startColumn}>
               {goalWords && (

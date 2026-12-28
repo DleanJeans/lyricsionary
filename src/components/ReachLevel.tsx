@@ -59,7 +59,7 @@ export function NextLevelAction({ next, onStart }: { next: NextLevel | undefined
   return next ? <ReachButton next={next} onStart={onStart} /> : <View style={styles.room} />;
 }
 
-/** Over Review setup's start buttons: the nearest step of the languages there; `undefined` keeps its room while it's worked out */
+/** Over Review setup's skill selector: the nearest step of the languages there; `undefined` keeps its room while it's worked out */
 export function NextLevelStrip({ next, source }: { next: NextLevel | undefined; source?: TextSource }) {
   if (!next) return <View style={[styles.strip, styles.stripRoom]} />;
   const skill = levelSkillName(next.skill);

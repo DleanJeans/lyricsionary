@@ -621,7 +621,7 @@ def test_step():
             # The app reads reduced motion from this setting as it starts
             shell(f'settings put global transition_animation_scale {motion}')
             kind = 'moving' if motion else 'still'
-            for run, check, count in ((f'70-step-guess-{kind}', guess, 12 if motion else 9), (f'71-step-review-{kind}', review, 14 if motion else 6), *(() if motion else ((f'72-step-{kind}', places, 0),))):
+            for run, check, count in ((f'70-step-guess-{kind}', guess, 12 if motion else 9), (f'71-step-review-{kind}', review, 14 if motion else 16), *(() if motion else ((f'72-step-{kind}', places, 0),))):
                 try:
                     check(run, count)
                 except Exception as error:

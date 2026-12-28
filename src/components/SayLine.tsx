@@ -1,10 +1,13 @@
 import { Ionicons } from '@expo/vector-icons';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, TouchableOpacity, View, type StyleProp, type ViewStyle } from 'react-native';
+import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 import { Colors, Radius, ui } from '../constants/theme';
 import { speechDeviceWord } from '../services/speechRecognition';
 import type { WordEntry } from '../types';
 import { formatIpa } from '../utils/ipaDisplay';
+import { scoreColor } from '../utils/scoreColor';
+import { skillPoints } from '../utils/skills';
 import { heardWord, liveSaid, newlySaid, restsIn, saysAlone, resumedLineWords, sayLineWords, type SavedSayLine, type SayLineWord } from '../utils/sayLine';
 import LinePanel from './LinePanel';
 import { HeardTry, MicButton, SpeakDictation, speakStatus, useSpeakWord } from './SpeakWord';
@@ -39,7 +42,8 @@ interface Props {
  * Learn's Say the line (LYR-211): the whole lyric line said into the mic. Each of its words turns green
  * as it's heard, while the line is still being said (LYR-411), and once the try ends each saved word earns its Speaking points the first time; missed words stay open
  * for the next try, so saying just those is enough, and a missed word with points left can be tapped to be
- * said on its own (LYR-596), which shows its IPA from then on (LYR-597). Opens where Dictate's panel does. The mic, the
+ * said on its own (LYR-596), which shows its IPA from then on (LYR-597).
+ * A saved word said right shows its Speaking bar, filling to where the answer put it (LYR-598). Opens where Dictate's panel does. The mic, the
  * "Heard" box and Dictation for a browser without a recognizer are Say the word's (SpeakWord.tsx).
  */
 export default function SayLine({ line, language, findEntry, onPlay, onClose, onSaid, takeStart, review, kept, onProgress, style }: Props) {
@@ -124,6 +128,8 @@ export default function SayLine({ line, language, findEntry, onPlay, onClose, on
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // A saved word's Speaking as it is now (`words` holds it as the panel opened); a second spot of it has no bar
+  const speakingNow = (word: SayLineWord) => (word.earn === 'none' ? null : skillPoints((findEntry(word.text) ?? word.entry)!, 'speaking'));
   const toEarn = words.reduce((sum, w) => sum + (w.earn === 'points' ? w.points : 0), 0);
   // The bonus comes only with the whole line, so until then only each word's own points count as earned
   const earned = [...earnedRef.current].reduce((sum, i) => sum + words[i].points - (done ? 0 : words[i].bonus ?? 0), 0);
@@ -153,7 +159,7 @@ export default function SayLine({ line, language, findEntry, onPlay, onClose, on
     <LinePanel title={review ? 'Say the whole line' : 'Say the line'} onPlay={onPlay} onClose={onClose} closeLabel="Close Say the line" style={style}>
       <View style={styles.chips}>
         {words.map((word, i) => (
-          <WordChip key={i} word={word} said={said.has(i) || live.has(i)} missed={tries > 0 && !said.has(i) && !live.has(i)} practice={practice} now={opened} ipa={saidAlone.current.has(i) ? words[i].entry?.pronunciation : undefined} speaking={alone === i} onPress={tappable(i) ? () => setSolo({ i, on: true }) : undefined} />
+          <WordChip key={i} word={word} said={said.has(i) || live.has(i)} missed={tries > 0 && !said.has(i) && !live.has(i)} practice={practice} now={opened} speakingPoints={speakingNow(word)} ipa={saidAlone.current.has(i) ? words[i].entry?.pronunciation : undefined} speaking={alone === i} onPress={tappable(i) ? () => setSolo({ i, on: true }) : undefined} />
         ))}
       </View>
       {done ? (
@@ -196,8 +202,8 @@ export default function SayLine({ line, language, findEntry, onPlay, onClose, on
   );
 }
 
-/** One word of the line: green once said, dashed red when a try missed it, with what saying it earns, its IPA once said alone; a mic on it when it can be tapped and said alone */
-function WordChip({ word, said, missed, practice, now, ipa, speaking, onPress }: { word: SayLineWord; said: boolean; missed: boolean; practice: boolean; now: number; ipa?: string; speaking: boolean; onPress?: () => void }) {
+/** One word of the line: green once said, dashed red when a try missed it, with what saying it earns, its IPA once said alone, its Speaking bar once said; a mic on it when it can be tapped and said alone */
+function WordChip({ word, said, missed, practice, now, speakingPoints, ipa, speaking, onPress }: { word: SayLineWord; said: boolean; missed: boolean; practice: boolean; now: number; speakingPoints: number | null; ipa?: string; speaking: boolean; onPress?: () => void }) {
   let tag: React.ReactNode = null;
   if (!practice && word.earn === 'points') {
     tag = (
@@ -232,6 +238,7 @@ function WordChip({ word, said, missed, practice, now, ipa, speaking, onPress }:
       <Text style={[styles.chipWord, said && { color: Colors.success }]}>{word.text}</Text>
       {shownIpa ? <Text style={styles.chipIpa}>{shownIpa}</Text> : null}
       {tag}
+      {speakingPoints !== null ? <ChipBar value={speakingPoints} shown={said} /> : null}
     </>
   );
   return onPress ? (
@@ -245,6 +252,24 @@ function WordChip({ word, said, missed, practice, now, ipa, speaking, onPress }:
   );
 }
 
+/**
+ * A word's Speaking under its chip (LYR-598), filling from what it was to what it is now. It keeps its room
+ * before the word is said and is as wide as the chip makes it, so neither showing nor filling moves a box.
+ */
+function ChipBar({ value, shown }: { value: number; shown: boolean }) {
+  const reduced = useReducedMotion();
+  const fill = useSharedValue(value);
+  useEffect(() => {
+    fill.value = reduced ? value : withDelay(150, withTiming(value, { duration: 600, easing: Easing.out(Easing.cubic) }));
+  }, [value, reduced]);
+  const filled = useAnimatedStyle(() => ({ width: `${fill.value}%` }));
+  return (
+    <View style={[styles.barTrack, !shown && styles.barHidden]} accessible={shown} accessibilityLabel={shown ? `Speaking ${value}%` : undefined}>
+      <Animated.View style={[styles.barFill, { backgroundColor: scoreColor(value) }, filled]} />
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   chip: { minWidth: 46, alignItems: 'center', paddingHorizontal: 8, paddingTop: 4, paddingBottom: 3, borderRadius: 10, borderWidth: 1, borderColor: Colors.border },
@@ -253,6 +278,9 @@ const styles = StyleSheet.create({
   chipSpeaking: { borderStyle: 'solid', borderColor: Colors.primary, backgroundColor: 'rgba(108, 92, 231, 0.15)' },
   chipWord: { fontSize: 17, fontWeight: '600', color: Colors.text },
   chipIpa: { fontSize: 12, color: Colors.textSecondary },
+  barTrack: { alignSelf: 'stretch', height: 4, marginTop: 3, marginBottom: 1, borderRadius: 2, overflow: 'hidden', backgroundColor: Colors.surfaceLight },
+  barHidden: { opacity: 0 },
+  barFill: { height: '100%', borderRadius: 2 },
   tagPoints: { fontSize: 11, fontWeight: '700', color: Colors.primaryLight },
   tagRow: { flexDirection: 'row', alignItems: 'center', gap: 3 },
   tagMuted: { fontSize: 11, color: Colors.textMuted },

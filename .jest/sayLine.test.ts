@@ -217,4 +217,16 @@ describe('Say the line (LYR-211)', () => {
     expect(panel).toMatch(/new Set<number>\(resumed\?\.alone\)/);
     expect(panel).toMatch(/alone: \[\.\.\.saidAlone\.current\]/);
   });
+
+  it("shows each said word's Speaking bar, animated, without moving its box (LYR-598)", () => {
+    const panel = src('components/SayLine.tsx');
+    // From the store as it is now, and only once the word is said
+    expect(panel).toMatch(/skillPoints\(\(findEntry\(word\.text\) \?\? word\.entry\)!, 'speaking'\)/);
+    expect(panel).toMatch(/<ChipBar value=\{speakingPoints\} shown=\{said\} \/>/);
+    expect(panel).toMatch(/withTiming\(value,/);
+    expect(panel).toMatch(/scoreColor\(value\)/);
+    // Its room is kept while hidden, and it takes the chip's width rather than setting it
+    expect(panel).toMatch(/barTrack: \{ alignSelf: 'stretch', height: 4/);
+    expect(panel).toMatch(/barHidden: \{ opacity: 0 \}/);
+  });
 });

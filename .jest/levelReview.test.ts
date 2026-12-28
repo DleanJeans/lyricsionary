@@ -77,6 +77,13 @@ describe('Reach the next level (LYR-591)', () => {
     expect(pointsLeftLabel(1)).toBe('1 point left');
   });
 
+  it('starts the bar empty where the review started', () => {
+    const target = { language: 'de', skill: 'speaking' as const, goal: 'A0.1', goalWords: 65, from: 45 };
+    expect(targetProgress(target, known(45)).fraction).toBe(0);
+    expect(targetProgress(target, known(55)).fraction).toBeCloseTo(10 / 19.5);
+    expect(targetProgress(target, known(65)).fraction).toBe(1);
+  });
+
   it('shows the flag, the points and the step bar in the review header', () => {
     const review = src('components/ReviewSession.tsx');
     expect(review).toContain('getFlagForLanguage(until.language)');

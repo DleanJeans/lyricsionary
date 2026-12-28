@@ -223,15 +223,16 @@ export function targetProgress(
   target: LevelTarget,
   words: WordEntry[],
   lists?: KnownLists
-): { reached: boolean; wordsLeft: number; answers: number; /** Unrounded */ known: number; /** Quiz points still to get, 0 once reached */ points: number; /** How far through the step, 0 to 1 */ fraction: number } {
+): { reached: boolean; wordsLeft: number; answers: number; /** Unrounded */ known: number; /** Quiz points still to get, 0 once reached */ points: number; /** How far from where the review started to the step, 0 to 1 */ fraction: number } {
   const p = levelNow(target, words, lists);
   const wordsLeft = Math.max(0, target.goalWords - p.mastered);
   const known = knownWords(p);
   if (!wordsLeft) return { reached: true, wordsLeft, answers: 0, known, points: 0, fraction: 1 };
   // Counted to its own step, which isn't the next one any more if words were lost on the way
   const needed = wordsNeeded(p, target.goalWords);
-  // Words are rounded, so a step starts and is reached half a word before its number
-  const start = Math.max(0, cefrStep(cefrScale(target.language), target.goalWords - 1).start - 0.5);
+  // The bar is empty as the review starts, however far along the step is, so each quiz moves it more. A review saved
+  // without its start measures the whole step. Words are rounded, so a step is reached half a word before its number
+  const start = target.from ?? Math.max(0, cefrStep(cefrScale(target.language), target.goalWords - 1).start - 0.5);
   const fraction = Math.max(0, Math.min(1, (known - start) / (target.goalWords - 0.5 - start)));
   const points = Math.max(1, Math.ceil(needed * TYPE_POINTS_PER_WORD - EPSILON));
   return { reached: false, wordsLeft, answers: Math.max(1, Math.ceil(needed / ANSWER_WORDS - EPSILON)), known, points, fraction };

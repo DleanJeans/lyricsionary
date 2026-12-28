@@ -1,4 +1,4 @@
-import { BAND_SIZE, falseAlarmRate, isTestDone, knownShare, answersFromMarked, makeCheckedPage, makePage, testResult, vocabList, wordsToMark, type PageAnswer } from '../src/utils/vocabTest';
+import { BAND_SIZE, falseAlarmRate, isTestDone, knownShare, answersFromMarked, makeCheckedPage, makePage, continueBand, testResult, vocabList, wordsToMark, type PageAnswer } from '../src/utils/vocabTest';
 
 const list = vocabList('French')!;
 // A steady random, so pages come out the same each run
@@ -6,7 +6,7 @@ const seeded = (seed: number) => () => ((seed = (seed * 16807) % 2147483647) - 1
 
 describe('vocabulary test', () => {
   it('has the French list, without names', () => {
-    expect(list.words.length).toBe(15000);
+    expect(list.words.length).toBe(20000);
     expect(list.words.slice(0, 5)).toEqual(['de', 'je', 'est', 'pas', 'le']);
     expect(list.words).not.toContain('greg');
     expect(list.fakes.some((f) => list.words.includes(f))).toBe(false);
@@ -80,6 +80,18 @@ describe('vocabulary test', () => {
     expect(marked.length).toBeGreaterThan(2 * BAND_SIZE + 17);
     expect(Math.abs(marked.length - result.estimate)).toBeLessThan(60);
     expect(result.unreliable).toBe(false);
+  });
+
+  it('goes on from the old 15,000-word list, or a test stopped while half known', () => {
+    const upTo = (band: number, lastKnown: number) => [...Array.from({ length: band }, (_, b) => answer(b, 17)), answer(band, lastKnown)];
+    expect(continueBand(upTo(14, 12), list)).toBe(15);
+    expect(continueBand(upTo(14, 3), list)).toBe(15);
+    expect(continueBand(upTo(5, 12), list)).toBe(6);
+    expect(continueBand(upTo(5, 3), list)).toBeNull();
+    expect(continueBand(upTo(19, 17), list)).toBeNull();
+    expect(continueBand([], list)).toBeNull();
+    // Words past the old list don't stretch a rebuilt result
+    expect(answersFromMarked([list.words[17000]], list)).toEqual([]);
   });
 
   it('rebuilds answers from the words a test marked', () => {

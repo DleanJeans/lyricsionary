@@ -17,7 +17,7 @@ export interface VocabList {
 // The lists load when first asked for, not with the app
 declare const require: (id: string) => Omit<VocabList, 'source'>;
 
-// Each list: the 15,000 most common words in film and TV subtitles (hermitdave/FrequencyWords, OpenSubtitles
+// Each list: the 20,000 most common words in film and TV subtitles (hermitdave/FrequencyWords, OpenSubtitles
 // 2018, CC BY-SA 4.0; Brazilian for Portuguese) that the language's dictionary has, so names and English drop
 // out (English: the US and British ones); made-up words from a letter chain over the dictionary's words, none of them real. French:
 // scripts/build-vocab-test-list.py; the rest: scripts/build-vocab-test-lists.py, with the LibreOffice Hunspell
@@ -196,6 +196,21 @@ export function isTestDone(answers: PageAnswer[], list: VocabList): boolean {
   return knownShare(last, falseAlarmRate(answers)) < STOP_BELOW || last.band >= bandCount(list) - 1;
 }
 
+/** The pages the lists had when they stopped at 15,000 words (LYR-605 and before) */
+export const FIRST_LIST_BANDS = 15;
+
+/**
+ * The band an earlier test can go on from, keeping its answers: the one after its last page, when the list has
+ * one and that page was at least half known, or was the last of the old 15,000-word list. None when the test
+ * stopped because the words got too hard.
+ */
+export function continueBand(answers: PageAnswer[], list: VocabList): number | null {
+  const last = answers[answers.length - 1];
+  if (!last || last.band >= bandCount(list) - 1) return null;
+  const goesOn = last.band === FIRST_LIST_BANDS - 1 || knownShare(last, falseAlarmRate(answers)) >= STOP_BELOW;
+  return goesOn ? last.band + 1 : null;
+}
+
 export interface TestResult {
   /** Words known, estimated from each band's share */
   estimate: number;
@@ -268,7 +283,8 @@ export function answersFromMarked(marked: string[], list: VocabList, shown = 17)
   const counts = new Map<number, number>();
   for (const word of new Set(marked)) {
     const rank = rankOf.get(word);
-    if (rank !== undefined) counts.set(Math.floor(rank / BAND_SIZE), (counts.get(Math.floor(rank / BAND_SIZE)) ?? 0) + 1);
+    // A test this old had the 15,000-word list, so words further down say nothing about it
+    if (rank !== undefined && rank < FIRST_LIST_BANDS * BAND_SIZE) counts.set(Math.floor(rank / BAND_SIZE), (counts.get(Math.floor(rank / BAND_SIZE)) ?? 0) + 1);
   }
   if (!counts.size) return [];
   const last = Math.max(...counts.keys());

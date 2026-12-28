@@ -66,11 +66,11 @@ describe('Review Prioritize: Most seen and Most common', () => {
     expect(frequencyRank(word('9', 'всё', 'Russian'))).toBeDefined();
   });
 
-  it.each(['English', 'German', 'Italian', 'Spanish', 'Portuguese', 'Russian'])('%s list: 15,000 words, no names, made-up words not real', (language) => {
+  it.each(['English', 'German', 'Italian', 'Spanish', 'Portuguese', 'Russian'])('%s list: 20,000 words, no names, made-up words not real', (language) => {
     expect(hasVocabTest(language)).toBe(true);
     const list = vocabList(language)!;
-    expect(list.words).toHaveLength(15000);
-    expect(new Set(list.words.map((w) => w.toLowerCase())).size).toBe(15000);
+    expect(list.words).toHaveLength(20000);
+    expect(new Set(list.words.map((w) => w.toLowerCase())).size).toBe(20000);
     expect(list.fakes.length).toBe(3000);
     const real = new Set(list.words.map((w) => w.toLowerCase()));
     expect(list.fakes.some((f) => real.has(f.toLowerCase()))).toBe(false);

@@ -1,5 +1,5 @@
 # Builds src/data/vocabTest/fr.json for the vocabulary test (src/utils/vocabTest.ts):
-#   words: the 15,000 most common French words in film and TV subtitles that a French dictionary has
+#   words: the 20,000 most common French words in film and TV subtitles that a French dictionary has
 #          (names, English and slang drop out), plus the common elided starts like j' and qu'
 #   fakes: 3,000 made-up words from a letter 3-gram chain over the dictionary, none of them real words
 # Sources (not shipped, only read here):
@@ -21,7 +21,7 @@ seen=set()
 for w in freq:
     if w in seen: continue
     if ok(w): words.append(w); seen.add(w)
-    if len(words)==15000: break
+    if len(words)==20000: break
 # Made-up words: letter 3-gram chain over the dictionary's plain words, none a real word
 random.seed(7)
 train=[w for w in d if w.isalpha() and 5<=len(w)<=9 and w==w.lower()]

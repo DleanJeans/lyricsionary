@@ -15,7 +15,7 @@ import { isGermanLanguage } from '../languages/german';
 import { songWordIndex } from '../utils/lyricGaps';
 import { checkWiktionaryWords } from '../utils/wiktionary';
 import {
-  answersFromMarked, BAND_SIZE, bandCount, isTestDone, knownShare, makeCheckedPage, STOP_BELOW, testResult, vocabList, WHOLE_BAND_FROM, wordsToMark,
+  answersFromMarked, BAND_SIZE, bandCount, continueBand, isTestDone, knownShare, makeCheckedPage, STOP_BELOW, testResult, vocabList, WHOLE_BAND_FROM, wordsToMark,
   type Page, type PageAnswer, type VocabList,
 } from '../utils/vocabTest';
 import SwipeBack from './SwipeBack';
@@ -70,6 +70,8 @@ export default function VocabTest({ language, onClose }: { language: string; onC
   const [loading, setLoading] = useState(false);
   // Words looked up on Wiktionary so far, out of about a test's worth (15 pages of 20)
   const [checked, setChecked] = useState(0);
+  // The first page asked this time: 0, or where an earlier test is gone on from
+  const [firstBand, setFirstBand] = useState(0);
   const showing = useRef(0);
   const prepare = useCallback((band: number, size: number) => {
     if (!list || band >= bandCount(list)) return;
@@ -87,6 +89,8 @@ export default function VocabTest({ language, onClose }: { language: string; onC
     if (phase === 'test' && page) void prepare(page.band + 1, pageSize);
   }, [phase, page, pageSize, prepare]);
   if (!list) return null;
+  // About as many words as the pages left will look up
+  const toCheck = (bandCount(list) - firstBand) * 20;
 
   const startPage = async (band: number, pastAnswers: PageAnswer[]) => {
     const ticket = ++showing.current;
@@ -121,13 +125,29 @@ export default function VocabTest({ language, onClose }: { language: string; onC
     else void startPage(page.band + 1, answers);
   };
   const back = () => {
-    if (!page || page.band === 0) return setPhase('intro');
     showing.current++;
     setLoading(false);
+    // The first page asked this time has none before it
+    if (!page || !pages.current[page.band - 1]) return setPhase('intro');
     const previous = pages.current[page.band - 1];
     const answer = answers.find((a) => a.band === page.band - 1);
     setPage(previous);
     setPicked(new Set((answer?.items ?? []).map((item, i) => (item.picked ? i : -1)).filter((i) => i >= 0)));
+  };
+
+  // A new test from the first page, or an earlier one's answers gone on with from a later page
+  const start = (band: number, past: PageAnswer[]) => {
+    reused.current = false;
+    setAnswers(past);
+    // Made-up words already seen aren't shown again
+    usedFakes.current = new Set(past.flatMap((a) => (a.items ?? []).filter((i) => i.fake).map((i) => i.word)));
+    pages.current = [];
+    upcoming.current = new Map();
+    setFirstBand(band);
+    setChecked(0);
+    setPage(null);
+    setPhase('test');
+    void startPage(band, past);
   };
 
   return (
@@ -157,22 +177,13 @@ export default function VocabTest({ language, onClose }: { language: string; onC
               if (rebuilt) void saveVocabResult(language, old, true);
               setPhase('result');
             }}
-            onStart={() => {
-              reused.current = false;
-              setAnswers([]);
-              usedFakes.current = new Set();
-              pages.current = [];
-              upcoming.current = new Map();
-              setChecked(0);
-              setPage(null);
-              setPhase('test');
-              void startPage(0, []);
-            }}
+            onStart={() => start(0, [])}
+            onContinue={(old, band) => start(band, old)}
           />
         )}
         {phase === 'test' && !page && (
           <View style={[styles.body, { alignItems: 'center', justifyContent: 'center', gap: 10 }]}>
-            <CheckProgress checked={checked} total={bandCount(list) * 20} />
+            <CheckProgress checked={checked} total={toCheck} />
           </View>
         )}
         {phase === 'test' && page && (
@@ -211,7 +222,7 @@ export default function VocabTest({ language, onClose }: { language: string; onC
                 {finishing || loading ? (
                   <>
                     <ActivityIndicator color={Colors.white} />
-                    <Text style={styles.primaryText}>{finishing ? 'Working out your result…' : `Checking words ${Math.min(checked, bandCount(list) * 20)}/${bandCount(list) * 20}`}</Text>
+                    <Text style={styles.primaryText}>{finishing ? 'Working out your result…' : `Checking words ${Math.min(checked, toCheck)}/${toCheck}`}</Text>
                   </>
                 ) : <Text style={styles.primaryText}>Next</Text>}
               </TouchableOpacity>
@@ -311,8 +322,9 @@ function Legend({ icon, color, label }: { icon: string; color: string; label: st
   );
 }
 
-function Intro({ name, list, language, onStart, onReuse }: {
+function Intro({ name, list, language, onStart, onReuse, onContinue }: {
   name: string; list: VocabList; language: string; onStart: () => void; onReuse: (answers: PageAnswer[], rebuilt: boolean) => void;
+  onContinue: (answers: PageAnswer[], band: number) => void;
 }) {
   const saved = useStore((s) => s.vocabResults[languageKey(language)]);
   const knownLists = useStore((s) => s.knownLists);
@@ -327,6 +339,8 @@ function Intro({ name, list, language, onStart, onReuse }: {
   }, [saved, knownLists, words, language, list]);
   const reuse = saved?.answers ?? rebuilt;
   const estimate = reuse.length ? testResult(reuse, list).estimate : 0;
+  const next = continueBand(reuse, list);
+  const from = next === null ? '' : n(next * BAND_SIZE + 1);
   return (
     <>
       <ScrollView style={styles.body} contentContainerStyle={{ gap: 12 }}>
@@ -344,16 +358,26 @@ function Intro({ name, list, language, onStart, onReuse }: {
         {reuse.length > 0 && !saved && (
           <Text style={styles.note}>Your last result is rebuilt from the words it marked known, so it's approximate. A new test keeps its answers.</Text>
         )}
+        {next !== null && (
+          <Text style={styles.note}>{`Continuing keeps your last answers and asks from word ${from} on, so you don't go over the earlier words again.`}</Text>
+        )}
         <Text style={styles.note}>{`Words from ${list.source}. Made-up words are built from letter patterns of ${name} words.`}</Text>
       </ScrollView>
+      {next !== null && (
+        <View style={styles.buttons}>
+          <TouchableOpacity style={[styles.button, styles.primary]} onPress={() => onContinue(reuse, next)} accessibilityRole="button">
+            <Text style={styles.primaryText}>{`Continue from word ${from}`}</Text>
+          </TouchableOpacity>
+        </View>
+      )}
       <View style={styles.buttons}>
         {reuse.length > 0 && (
           <TouchableOpacity style={[styles.button, styles.ghost]} onPress={() => onReuse(reuse, !saved)} accessibilityRole="button">
             <Text style={styles.ghostText}>{`Use my last result (≈ ${n(estimate)})`}</Text>
           </TouchableOpacity>
         )}
-        <TouchableOpacity style={[styles.button, styles.primary, reuse.length ? { flex: 1 } : null]} onPress={onStart} accessibilityRole="button">
-          <Text style={styles.primaryText}>{reuse.length ? 'Test again' : 'Start the test'}</Text>
+        <TouchableOpacity style={[styles.button, next === null ? styles.primary : styles.ghost]} onPress={onStart} accessibilityRole="button">
+          <Text style={next === null ? styles.primaryText : styles.ghostText}>{reuse.length ? 'Test again' : 'Start the test'}</Text>
         </TouchableOpacity>
       </View>
     </>
@@ -562,11 +586,11 @@ const styles = StyleSheet.create({
   legendText: { fontSize: 12, color: Colors.textSecondary },
   wordText: { flexShrink: 1, fontSize: 15, fontWeight: '700', color: Colors.text },
   buttons: { flexDirection: 'row', gap: 10, paddingHorizontal: 16, paddingTop: 12 },
-  button: { flex: 1, flexDirection: 'row', gap: 6, alignItems: 'center', justifyContent: 'center', borderRadius: Radius.button, paddingVertical: 15 },
+  button: { flex: 1, flexDirection: 'row', gap: 6, alignItems: 'center', justifyContent: 'center', borderRadius: Radius.button, paddingVertical: 15, paddingHorizontal: 8 },
   primary: { backgroundColor: Colors.primary },
   primaryText: { fontSize: 16, fontWeight: '700', color: Colors.white },
   ghost: { borderWidth: 1, borderColor: Colors.border },
-  ghostText: { fontSize: 14, color: Colors.textSecondary },
+  ghostText: { textAlign: 'center', fontSize: 14, color: Colors.textSecondary },
   card: { backgroundColor: Colors.surface, borderWidth: 1, borderColor: Colors.border, borderRadius: 14, padding: 14 },
   cardTitle: { fontSize: 16, fontWeight: '700', color: Colors.text, marginBottom: 6 },
   cardText: { fontSize: 14, lineHeight: 20, color: Colors.textSecondary },

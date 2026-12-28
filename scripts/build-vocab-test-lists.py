@@ -1,6 +1,6 @@
 # Builds src/data/vocabTest/<lang>.json for the vocabulary test and Review's "Most common" (src/utils/vocabTest.ts)
 # for languages other than French (French: scripts/build-vocab-test-list.py):
-#   words: the 15,000 most common words in film and TV subtitles that the language's spelling dictionary has in
+#   words: the 20,000 most common words in film and TV subtitles that the language's spelling dictionary has in
 #          lower case (so names drop out); German nouns keep their capital, and a German word that is only
 #          capitalized is dropped when another language's dictionary capitalizes it too (a name like Peter)
 #   fakes: 3,000 made-up words from a letter 3-gram chain over the dictionary, none of them real words
@@ -19,7 +19,7 @@ import json, random, sys, collections
 
 lang, freq_path, dict_path, out_path = sys.argv[1:5]
 others = sys.argv[5:]
-N_WORDS, N_FAKES = 15000, 3000
+N_WORDS, N_FAKES = 20000, 3000
 # Single letters that are words
 SINGLES = {
     'de': set(), 'es': {'a', 'y', 'o', 'e', 'u'}, 'it': {'a', 'e', 'i', 'o'}, 'pt': {'a', 'e', 'o', 'à', 'é'},

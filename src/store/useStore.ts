@@ -27,11 +27,12 @@ import { setLineTypingEnv } from '../utils/lineTyping';
 import { canPlayLinesByEar, type MusicSourceId } from '../utils/musicSources';
 import { setCurrentMusicSource } from '../services/musicSource';
 import type { PageAnswer } from '../utils/vocabTest';
+import { languagesBelowA1 } from '../utils/cefr';
 import { addToKnownList, isBareKnownWord, makeKnownListChecker, relistDeletedWords, removeFromKnownList, type KnownBatch, type KnownLists } from '../utils/knownList';
 import { SKILLS } from '../utils/skills';
 import { sayLineEarn } from '../utils/sayLine';
 import { wordSaidChanges } from '../utils/sayWord';
-import { afterLineBoost, afterSayBonus, afterRetryMiss, askedMeaningKey, sayItType, definitionInLine, skillPoints, migrateToSkills, rekeySenses, scoreLevel, splitSenses, setSpeakingOff, skillsForLevel, skillsForAll, skillsForSetting, skillsForGuess, skillScores, wordScore, type PickedChange, type Skill, type SkillChanges, type SkillSetting } from '../utils/skills';
+import { afterLineBoost, afterSayBonus, afterRetryMiss, askedMeaningKey, sayItType, definitionInLine, skillPoints, migrateToSkills, rekeySenses, scoreLevel, splitSenses, setBelowA1, setSpeakingOff, skillsForLevel, skillsForAll, skillsForSetting, skillsForGuess, skillScores, wordScore, type PickedChange, type Skill, type SkillChanges, type SkillSetting } from '../utils/skills';
 import { LEARN_SETTINGS_KEY, readDisplaySettings, noteDisplaySettings, writeDisplaySettings } from '../services/platformSettings';
 
 const SONGS_KEY = '@lyricsionary_songs';
@@ -1421,3 +1422,14 @@ const syncLineTypingEnv = (state: AppState) => {
 };
 syncLineTypingEnv(useStore.getState());
 useStore.subscribe(syncLineTypingEnv);
+
+// Review asks a language below A1 its words by themselves first (LYR-592). Listening before any screen does, so what
+// they work out from new words goes by the level those words make
+let levelWords: WordEntry[] | null = null;
+let levelLists: KnownLists | null = null;
+useStore.subscribe(({ words, knownLists }) => {
+  if (words === levelWords && knownLists === levelLists) return;
+  levelWords = words;
+  levelLists = knownLists;
+  setBelowA1(languagesBelowA1(words, knownLists));
+});

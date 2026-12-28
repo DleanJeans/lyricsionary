@@ -103,7 +103,7 @@ interface WordQuizProps {
   typed?: boolean;
   /** Asked as a set quiz type (Review), so typed or picked comes from `typed`, not the word's level */
   fixedType?: boolean;
-  /** Asked from the meaning alone, with no line (Type the word) */
+  /** Asked from the meaning alone, with no line (Type the word, Pick the word) */
   wordOnly?: boolean;
   /** Said out loud instead of picked: the speech recognizer listens and what it hears is checked like a typed answer */
   spoken?: boolean;
@@ -347,7 +347,7 @@ export default function WordQuiz({ entry, kind, prompt, boostLine, meaning, onRe
   const confirmPick = useRef<() => void>(() => {});
   const picking = pending && !typed;
   // The type this quiz is asked as, which also says how long a quick answer has
-  const quizType = quizTypeId({ kind, spoken, ipa: ipaShown, listen: listenQuiz, typed, wordOnly, blind: noHint || (noAudio && kind === 'meaning') });
+  const quizType = quizTypeId({ kind, spoken, ipa: ipaShown, listen: listenQuiz, typed, wordOnly, switched: switchedHint, blind: noHint || (noAudio && kind === 'meaning') });
   const bonusOn = quickBonus && pending && !practice && !switchedHint && hints === 0;
   const bonus = useMemo<QuickBonus | undefined>(() => {
     if (!bonusOn) return undefined;

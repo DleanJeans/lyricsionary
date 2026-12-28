@@ -241,6 +241,16 @@ def reach_storage():
     return {**storage, '@lyricsionary_words': json.dumps([*words, *italian])}
 
 
+def beginner_storage(asked_before=()):
+    """One French word due in a language below A1, its Meaning quizzes in `asked_before` answered right already (LYR-592)."""
+    storage = level_storage(review=True)
+    words = json.loads(storage['@lyricsionary_words'])
+    words[0]['skillCarry'] = {}
+    words[0]['contexts'][0]['translation'] = 'the hammer falls in the night'
+    words[0]['quizTypes'] = {quiz: {'correct': True, 'at': words[0]['savedAt']} for quiz in asked_before}
+    return {**storage, '@lyricsionary_words': json.dumps(words), '@lyricsionary_known_lists': '{}'}
+
+
 def tab_storage():
     """12 listed books (no text) and 150 snippets, to time switching between them (LYR-493)."""
     now = int(time.time() * 1000)

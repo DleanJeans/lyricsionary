@@ -398,6 +398,8 @@ export interface QuizTarget {
   synonyms?: string[];
   /** The gap follows an apostrophe (m'_____), so a wrong option starting with a consonant is ruled out at a glance */
   afterElision?: boolean;
+  /** The meaning alone is shown (Pick the word), so a word that means the same can't be a wrong answer (LYR-592) */
+  byMeaning?: boolean;
   /** The word is only heard (a listening quiz), so words said the same way can't be wrong answers (LYR-579) */
   byEar?: boolean;
 }
@@ -501,6 +503,14 @@ const finish = (answer: string, wrong: string[], random: () => number, fewest = 
   return { options, answerIndex: options.indexOf(answer) };
 };
 
+/** Every meaning known for a word: its saved ones, and what Wiktionary lists for it when already read, e.g. "forget" for oublier */
+const knownMeanings = (entry: WordEntry) =>
+  [
+    ...(entry.contexts ?? []).map((c) => ({ text: c.definition, partOfSpeech: c.partOfSpeech })),
+    ...(entry.definitions ?? []),
+    ...(peekWiktionaryDefinitions(entry.word, entry.language ?? '') ?? []),
+  ].filter((d): d is { text: string; partOfSpeech?: string } => !!d.text?.trim());
+
 /**
  * A meaning quiz: the target's definition and the definitions of other saved words in its language,
  * preferring the same type of word, then meanings that look like it (lookAlikeScore), then words from
@@ -508,13 +518,7 @@ const finish = (answer: string, wrong: string[], random: () => number, fewest = 
  */
 export function buildMeaningQuiz(target: QuizTarget, words: WordEntry[], random = Math.random, now = Date.now()): Quiz | null {
   const today = localDay(now);
-  const meaningsKnown = [
-    { text: target.answer, partOfSpeech: target.partOfSpeech },
-    ...(target.entry.contexts ?? []).map((c) => ({ text: c.definition, partOfSpeech: c.partOfSpeech })),
-    ...(target.entry.definitions ?? []),
-    // What Wiktionary lists for the word (when already read) is right too, e.g. "forget" for oublier
-    ...(peekWiktionaryDefinitions(target.entry.word, target.entry.language ?? '') ?? []),
-  ].filter((d): d is { text: string; partOfSpeech?: string } => !!d.text?.trim());
+  const meaningsKnown = [{ text: target.answer, partOfSpeech: target.partOfSpeech }, ...knownMeanings(target.entry)];
   const ownMeanings = [
     ...meaningsKnown.map((d) => d.text),
     // And so are their synonyms (LYR-557, LYR-568)
@@ -566,11 +570,15 @@ export function buildLyricQuiz(target: QuizTarget, words: WordEntry[], random = 
   const seen = new Set<string>([spellingKey(answer, german)]);
   const taken = contractionsTaken();
   const candidates: { item: { word: string; heard: string[] }; score: number }[] = [];
+  // Asked from the meaning alone, a word with a meaning like it, or like a synonym of it, would be right too
+  const asked = { text: target.answer, partOfSpeech: target.partOfSpeech };
+  const askedWords = new Set(target.byMeaning ? [target.answer, ...(target.synonyms ?? []), ...peekSynonyms([asked], target.entry.language).map((s) => s.text)].flatMap(contentWords) : []);
   for (const word of otherWords(target, words)) {
     if (seen.has(spellingKey(word.word, german))) continue;
     if (german && isCapitalized(word.word) !== isCapitalized(answer)) continue;
     // A contraction of the answer (or of another option) would be right too
     if (isContractionPair(word.word, answer) || taken.has(word.word)) continue;
+    if (askedWords.size && knownMeanings(word).some((m) => contentWords(m.text).some((w) => askedWords.has(w)))) continue;
     seen.add(spellingKey(word.word, german));
     taken.add(word.word);
     const sameType = !!target.partOfSpeech && (word.contexts ?? []).some((c) => c.partOfSpeech === target.partOfSpeech);

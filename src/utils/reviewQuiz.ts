@@ -13,7 +13,7 @@ import { canAskSpeaking } from '../services/speechRecognition';
 import { firstIpa } from './ipaList';
 import { isLineInLanguage, lineWordFinder } from './lineLanguage';
 import { buildLyricQuiz, buildMeaningQuiz, dueSkillMask, dueTypes, isCoolingDown, isDue, isSkillCoolingDown, isTricky, localDay, Quiz, QuizKind, followsElision, type QuizTarget } from './wordQuiz';
-import { afterLineBoost, askableTypes, definitionInLine, skillMask, skillPoints, skillType, SKILLS, weakestMeanings, type Skill } from './skills';
+import { afterLineBoost, askableTypes, definitionInLine, isBelowA1, skillMask, skillPoints, skillType, SKILLS, weakestMeanings, WORD_ALONE_TYPES, type Skill } from './skills';
 import { meaningKey } from './wordMeanings';
 import { buildLangCtx, type LangCtx } from './langCtx';
 import { canListenToLines, isIgnoredForLines, lineTypingSetup, LINE_TYPE_IDS, type LineTypingMode, type LineTypingSetup } from './lineTyping';
@@ -45,6 +45,8 @@ export interface ReviewItem {
   forced?: boolean;
   /** Asked without the line's translation or meaning to go by, until answered */
   noTranslation?: boolean;
+  /** Asked by the word or its meaning alone: its line and the line's translation come with the answer (LYR-592) */
+  lineAfter?: boolean;
   /** Asked with no audio button, until a hint shows it (say the word) */
   blindAudio?: boolean;
   /** The quiz type it's asked as (QUIZ_TYPES), which its answer ticks off */
@@ -347,7 +349,7 @@ export const reviewIpa = (entry: WordEntry, context: WordContext | undefined): s
  * The ways a quiz can ask a word. A meaning quiz: from the word itself ('meaning'), its IPA alone
  * ('meaning-ipa') or its recording ('meaning-listen'). A lyric quiz: from the line's gap, or the
  * meaning when the line lacks the word ('lyric'), its recording ('lyric-listen') or typed from its
- * IPA alone ('lyric-ipa'). The word can also be typed from its meaning alone ('word'). Either can also be said out loud ('speak') where the device can recognize speech.
+ * IPA alone ('lyric-ipa'). The word can also be typed or picked from its meaning alone ('word'). Either can also be said out loud ('speak') where the device can recognize speech.
  */
 const SPEAK_PAUSE_KEY = '@lyricsionary_speak_paused_until';
 const SPEAK_PAUSE_MS = 5 * 60 * 1000;
@@ -713,8 +715,10 @@ export function* reviewItems(
     const weakest = !force && focusType?.skills.includes('meaning') ? weakestMeanings(entry) : [];
     const focus = weakest.length ? weakest : undefined;
     if (!plans.length) continue;
+    // Below A1 a word is asked by itself before any line of it is typed (LYR-592)
+    const aloneFirst = isBelowA1(entry.language) && WORD_ALONE_TYPES.includes(askable[0]?.id);
     // Whole-line quizzes count toward several skills, so they're left out while some skill is unticked
-    if (lines && !force && !skills) {
+    if (lines && !force && !skills && !aloneFirst) {
       const lineItem = lineTypingItem(entry, songs, words, due, covered, counts, random);
       if (lineItem) {
         yield lineItem;
@@ -760,19 +764,29 @@ export function* reviewItems(
       }
       return ready;
     };
+    // Pick the word: options that mean something else, whether or not the line has them
+    let wordPick: { target: QuizTarget; built: Quiz | null } | undefined;
+    const preparedPick = () => {
+      if (!wordPick) {
+        const target: QuizTarget = { ...targetFor('meaning'), byMeaning: true };
+        wordPick = { target, built: buildQuiz('lyric', target, words, random, now) };
+      }
+      return wordPick;
+    };
     // The first plan the word can be asked: its way is one it has, with the line it needs
     let plan = plans.find((p) => {
       // No line to ask it from: its options aren't worked out just to find that out (LYR-520)
       if (p.needsLine && !wordAt) return false;
-      // Typed from the meaning alone, which every word here has
-      return p.way === 'word' || prepared(p.kind).ways.includes(p.way);
+      // From the meaning alone, which every word here has: typed, or picked when there are other words to pick from
+      if (p.way === 'word') return !!p.typed || !!preparedPick().built;
+      return prepared(p.kind).ways.includes(p.way);
     });
     // With one or two saved words there are too few others to pick from, so the word is typed (LYR-420)
     if (!plan && !force && !types && !prepared('meaning').built && !prepared('lyric').built) plan = typedPlan();
     if (!plan) continue;
     const { kind, way } = plan;
     counts.set(way, (counts.get(way) ?? 0) + 1);
-    if (way === 'word') {
+    if (way === 'word' && plan.typed) {
       // No line at all, so the meaning is one of the word's own, not another song's
       const own = pickContext(entry, focus);
       const meaning = answerFor(entry, own) ?? answer;
@@ -782,7 +796,7 @@ export function* reviewItems(
       yield { way, listen: false, speak: false, entry, kind, quiz: options, typeId: plan.id, typed: true, hint: meaning, target };
       continue;
     }
-    const { target: seen, built } = prepared(kind);
+    const { target: seen, built } = way === 'word' ? preparedPick() : prepared(kind);
     const ipa = way.endsWith('ipa') ? ipaText : undefined;
     const speak = way === 'speak';
     const listen = way.endsWith('listen');
@@ -807,8 +821,9 @@ export function* reviewItems(
       typeId: plan.id,
       typed: plan.typed,
       noTranslation: plan.noTranslation,
+      lineAfter: way === 'word' || (way === 'meaning' && isBelowA1(entry.language)) || undefined,
       blindAudio: plan.blindAudio,
-      hint: kind === 'lyric' ? (wordAt && (other ? otherTranslation : context?.translation?.trim())) || answer : undefined,
+      hint: way === 'word' ? answer : kind === 'lyric' ? (wordAt && (other ? otherTranslation : context?.translation?.trim())) || answer : undefined,
       target,
       lineTranslation: englishLine,
       unsaved: other
@@ -1112,6 +1127,7 @@ const ALL_QUIZ_TYPES: QuizType[] = [
   { id: 'lyric', label: 'Fill in the blank: pick', description: 'A lyric line with the word blanked out, pick it from options', icon: 'ellipsis-horizontal', way: 'lyric', kind: 'lyric', needsLine: true },
   { id: 'lyric-blind', label: 'Fill in the blank: no translation', description: 'The same, without the translation to go by', icon: 'eye-off-outline', way: 'lyric', kind: 'lyric', needsLine: true, noTranslation: true },
   { id: 'lyric-typed-blind', label: 'Type in the blank: no translation', description: 'Typed, without the translation to go by', icon: 'eye-off-outline', way: 'lyric', kind: 'lyric', needsLine: true, noTranslation: true, typed: true },
+  { id: 'word-pick', label: 'Pick the word', description: 'See only the meaning, pick the word', icon: 'swap-horizontal-outline', way: 'word', kind: 'lyric' },
   { id: 'meaning-typed', label: 'Type the word', description: 'See only the meaning and type the word', icon: 'create-outline', way: 'word', kind: 'lyric', typed: true },
   { id: 'lyric-typed', label: 'Type in the blank', description: 'The same, typed', icon: 'create-outline', way: 'lyric', kind: 'lyric', needsLine: true, typed: true },
   { id: 'lyric-listen', label: 'Hear the word', description: 'Hear the word, pick it from options', icon: 'ear-outline', way: 'lyric-listen', kind: 'lyric' },
@@ -1128,6 +1144,7 @@ const ALL_QUIZ_TYPES: QuizType[] = [
  */
 export const QUIZ_TYPE_ORDER: string[] = [
   'meaning', // word shown, pick the meaning from options
+  'word-pick', // only the meaning, pick the word from options
   'lyric', // line with a gap and its translation, pick the word
   'meaning-listen', // only the sound, but picking the meaning from options
   'lyric-listen', // only the sound, pick the spelling from options
@@ -1212,9 +1229,9 @@ export function pickVersionOf<T extends { typeId?: string; typed?: boolean; spea
 }
 
 /** The quiz type a question was asked as, from how WordQuiz was set up; the id is one of QUIZ_TYPES */
-export function quizTypeId(o: { kind: QuizKind; spoken?: boolean; ipa?: boolean; listen?: boolean; typed?: boolean; blind?: boolean; wordOnly?: boolean }): string {
-  // The same when its Hint switched it to picking from 4
-  if (o.wordOnly) return 'meaning-typed';
+export function quizTypeId(o: { kind: QuizKind; spoken?: boolean; ipa?: boolean; listen?: boolean; typed?: boolean; blind?: boolean; wordOnly?: boolean; switched?: boolean }): string {
+  // Type the word stays itself when its Hint switched it to picking from 4
+  if (o.wordOnly) return o.typed || o.switched ? 'meaning-typed' : 'word-pick';
   if (o.spoken) return o.kind === 'meaning' ? (o.blind ? 'say-word-blind' : 'say-word') : o.blind ? 'say-gap-blind' : 'say-gap';
   if (o.ipa) return o.kind === 'meaning' ? 'meaning-ipa' : 'lyric-ipa';
   if (o.listen) return o.kind === 'meaning' ? 'meaning-listen' : o.typed ? 'lyric-listen-typed' : 'lyric-listen';

@@ -35,7 +35,7 @@ import { holdReviewingWords } from '../utils/reviewingWords';
 import { dueTypes, type Quiz } from '../utils/wordQuiz';
 import { offersSayIt, type SayItState } from '../utils/sayLine';
 import { easedTypeId, hintCost, hintCostLabel, hintSegmentLabel, isWritingQuiz, paidHints, PICK_SEGMENT_LABEL, writingHintCost } from '../utils/hintSection';
-import { askableTypes, countsSkill, hintedTypePoints, isRefreshDue, isTicked, QUIZ_HINT_COST, quizHintedPoints, sayItGain, scoreLevel, SKILLS, type Skill, SKILL_ICONS, SKILL_NAMES, skillType, TYPE_POINTS, wordScore } from '../utils/skills';
+import { askableTypes, countsSkill, hintedTypePoints, isBelowA1, isRefreshDue, isTicked, QUIZ_HINT_COST, quizHintedPoints, sayItGain, scoreLevel, SKILLS, type Skill, SKILL_ICONS, SKILL_NAMES, skillType, TYPE_POINTS, wordScore } from '../utils/skills';
 import ContextLyricLine from './ContextLyricLine';
 import { findWordOccurrences } from '../utils/wordOccurrences';
 import { shownDefinition } from '../utils/partOfSpeech';
@@ -1812,7 +1812,7 @@ function ReviewQuestion({
   const baseItem: ReviewItem = fallback
     ? fallback
     : noAudio
-    ? { ...askedItem, listen: false, speak: false, ipa: undefined, way: askedItem.kind === 'meaning' ? 'meaning' : 'lyric' }
+    ? { ...askedItem, listen: false, speak: false, ipa: undefined, way: askedItem.kind === 'meaning' ? 'meaning' : 'lyric', lineAfter: askedItem.kind === 'meaning' && isBelowA1(askedItem.entry.language) }
     : askedItem;
   // A typed quiz's Hint can switch it to picking from 4 for the same word and line
   // An answered quiz coming back (a reload, or Back from Look up) keeps the hints and pick switch it was answered with
@@ -1858,7 +1858,8 @@ function ReviewQuestion({
     : null;
   const songStarted = useRef(false);
   const startSong = () => {
-    if (practice || songStarted.current || !songName) return;
+    // A line that comes with the answer isn't heard before it either
+    if (practice || songStarted.current || !songName || (item.lineAfter && !answered)) return;
     songStarted.current = true;
     void playQuizSong(songName, artistName ?? '', true, song && line ? { song, line } : undefined);
   };
@@ -1885,6 +1886,10 @@ function ReviewQuestion({
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [noAudio]);
+  useEffect(() => {
+    if (answered && item.lineAfter) startSong();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [answered]);
   const updateWordEntry = useStore((s) => s.updateWordEntry);
   const [savedLine, setSavedLine] = useState(false);
   // Saying a word is asked with its IPA, as there's no spelling to go by, unless it's tried from the quiz types list
@@ -1922,8 +1927,9 @@ function ReviewQuestion({
   };
   // A lyric quiz blanks the word out of the line, and shows no line it couldn't find the word in. A
   // listening quiz shows the line and meaning once answered.
-  // An IPA quiz shows nothing but the IPA until it's answered.
-  const showLine = !!line && (kind === 'meaning' || !!lineWord) && ((!listen && !ipa) || answered);
+  // An IPA quiz shows nothing but the IPA until it's answered, and below A1 the word or its meaning is asked by itself.
+  const lineAhead = !listen && !ipa && !item.lineAfter;
+  const showLine = !!line && (kind === 'meaning' || !!lineWord) && (lineAhead || answered);
   // A lyric quiz fills the gap from the line's translation when there is one, else from the meaning.
   // A meaning quiz shows the translation once answered, since it would give the meaning away.
   // A spelling quiz shows the meaning once answered.
@@ -2011,7 +2017,7 @@ function ReviewQuestion({
   // The tapped language flag, while its list of languages is open
   const [lineLanguageFrom, setLineLanguageFrom] = useState<Rect | null>(null);
   const translationHidden = kind === 'meaning' || !!item.noTranslation;
-  const hintable = !!translation && !!line && !listen && !ipa && (!speak || sayGap) && (kind === 'meaning' || !!lineWord);
+  const hintable = !!translation && !!line && lineAhead && (!speak || sayGap) && (kind === 'meaning' || !!lineWord);
   // The meanings asked about, and their synonyms for a translation that has none of them (LYR-561)
   const askedMeanings = [context?.definition, item.target?.answer, unsaved?.definition, meaning].filter((d): d is string => !!d?.trim());
   const askedSynonyms = useSynonyms(
@@ -2303,7 +2309,7 @@ function ReviewQuestion({
           onShownEntry?.(word, quick);
         }}
         awaitsAudio={listen && !heard}
-        onReportLanguage={!practice && songId && song && line ? setLineLanguageFrom : undefined}
+        onReportLanguage={!practice && songId && song && line && !item.lineAfter ? setLineLanguageFrom : undefined}
         // Remounted for the swapped quiz, so how it's answered (typed or picked) is decided again
         key={`${noAudio ? 'swapped' : 'asked'}${pickSwitched && pickVersion ? '-pick' : ''}`}
         entry={entry}

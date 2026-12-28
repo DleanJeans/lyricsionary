@@ -659,6 +659,38 @@ def test_step():
         device.write_storage({key: kept.get(key, '[]' if key.endswith(('songs', 'words')) else '{}') for key in keys})
 
 
+def test_beginner():
+    """LYR-592: below A1 Review asks a word by itself, its line coming with the answer: Pick the meaning, then Pick the word. Only runs when named."""
+    keys = ('@lyricsionary_songs', '@lyricsionary_words', '@lyricsionary_known_lists', '@lyricsionary_levels_reached')
+    device.stop()
+    kept = device.read_storage()
+    # A word of the line that is in no question or option
+    beside = 'tombe'
+    seen = lambda: ' '.join(text for text, _, _ in device.words_on_screen()).lower()
+    try:
+        for name, asked_before, answer in (('74-beginner-meaning', (), fixtures.LEVEL_MEANING), ('75-beginner-word', ('meaning',), fixtures.LEVEL_WORD)):
+            device.stop()
+            device.write_storage(fixtures.beginner_storage(asked_before))
+            device.launch()
+            time.sleep(20)
+            device.tap_at(*wait(r'Review mode.*', 60).center)
+            time.sleep(12)
+            device.screenshot(f'{name}-asked')
+            quiz = json.loads(device.read_storage()['@lyricsionary_review_progress'])['current']['quiz']
+            assert quiz['options'][quiz['answerIndex']] == answer, f'{name}: asked {quiz}'
+            assert beside not in seen(), f'{name}: the line shows before the answer'
+            device.tap_at(*wait(answer, 30).center)
+            time.sleep(3)
+            device.tap_at(*wait(r'Check answer', 30).center)
+            time.sleep(6)
+            device.screenshot(f'{name}-answered')
+            assert beside in seen(), f'{name}: no line with the answer'
+            alive(name)
+    finally:
+        device.stop()
+        device.write_storage({key: kept.get(key, '[]' if key.endswith(('songs', 'words')) else '{}') for key in keys})
+
+
 def test_tabs():
     """LYR-493: films switching between Books and Snippets, to time it from the video. Only runs when named."""
     device.stop()
@@ -1198,13 +1230,13 @@ def main():
     device.adb('logcat', '-G', '16M', check=False)
     device.adb('logcat', '-c', check=False)
     only = os.environ.get('E2E_TESTS', '').split()
-    tests = [('screens', test_screens), ('tabs', test_tabs), ('slides', test_slides), ('library', test_library), ('import', test_import), ('read header', test_read_header), ('phrase', test_phrase), ('frame', test_frame), ('drag', test_drag), ('bars', test_bars), ('panel', test_panel), ('reimport', test_reimport), ('load', test_load), ('base', test_base), ('suggest', test_suggest), ('shake', test_shake), ('synonyms', test_synonyms), ('streaks', test_streaks), ('linemenu', test_linemenu), ('press', test_press), ('level', test_level), ('step', test_step)]
+    tests = [('screens', test_screens), ('tabs', test_tabs), ('slides', test_slides), ('library', test_library), ('import', test_import), ('read header', test_read_header), ('phrase', test_phrase), ('frame', test_frame), ('drag', test_drag), ('bars', test_bars), ('panel', test_panel), ('reimport', test_reimport), ('load', test_load), ('base', test_base), ('suggest', test_suggest), ('shake', test_shake), ('synonyms', test_synonyms), ('streaks', test_streaks), ('linemenu', test_linemenu), ('press', test_press), ('level', test_level), ('step', test_step), ('beginner', test_beginner)]
     results, failed = [], False
     seed()
     for name, test in tests:
         if only and name.split()[-1] not in only and name != 'import':
             continue
-        if name in ('tabs', 'slides', 'library', 'bars', 'load', 'base', 'suggest', 'shake', 'synonyms', 'streaks', 'linemenu', 'press', 'level', 'step') and name not in only:
+        if name in ('tabs', 'slides', 'library', 'bars', 'load', 'base', 'suggest', 'shake', 'synonyms', 'streaks', 'linemenu', 'press', 'level', 'step', 'beginner') and name not in only:
             continue
         notes.clear()
         started = time.time()

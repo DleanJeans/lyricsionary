@@ -18,7 +18,7 @@ describe('Type the word (meaning shown, word typed)', () => {
   it('stays Type the word when the hint switches it to picking from 4', () => {
     const picked = pickVersionOf(buildPreviewItem('meaning-typed', words[0], words, [])!)!;
     expect(picked).toMatchObject({ typeId: 'meaning-typed', typed: false });
-    expect(quizTypeId({ kind: 'lyric', wordOnly: true })).toBe('meaning-typed');
+    expect(quizTypeId({ kind: 'lyric', wordOnly: true, switched: true })).toBe('meaning-typed');
   });
 
   it('is its own Hard row just above Type in the blank', () => {

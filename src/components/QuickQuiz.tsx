@@ -284,7 +284,9 @@ export default function QuickQuiz({ onLeave }: { onLeave?: () => void }) {
     if (!current || !entry) return nothingIn === nextList ? <NothingAsked words={words} now={now} isExcluded={isExcluded} quiet={quiet()} /> : null;
     const { item, answer: picked } = current;
     const listen = !!item.listen;
-    const gap = item.kind === 'lyric' && !listen;
+    // Pick the word: its meaning alone, the line coming with the answer
+    const wordPick = item.way === 'word';
+    const gap = item.kind === 'lyric' && !listen && !wordPick;
     const correct = picked?.picked === item.quiz.answerIndex;
     // Once answered, the line's translation whatever was asked; before that only a gap quiz's hint
     const other = picked ? nextQuizLanguage(languages, language, nextLanguage) : undefined;
@@ -297,15 +299,20 @@ export default function QuickQuiz({ onLeave }: { onLeave?: () => void }) {
             <ListenAudio key={entry.id} entry={entry} big iconOnly />
             <Text style={styles.hint}>{item.kind === 'lyric' ? 'Which word did you hear?' : 'What does it mean?'}</Text>
           </View>
+        ) : wordPick ? (
+          <View>
+            <Text style={styles.word}>{item.target?.answer}</Text>
+            <Text style={styles.hint}>Which word means this?</Text>
+          </View>
         ) : gap ? (
           <Text style={styles.hint}>Which word is missing?</Text>
         ) : (
           <View>
             <Text style={styles.word}>{entry.word}</Text>
-            <Text style={styles.hint}>{item.line ? 'What does it mean here?' : 'What does it mean?'}</Text>
+            <Text style={styles.hint}>{item.line && !item.lineAfter ? 'What does it mean here?' : 'What does it mean?'}</Text>
           </View>
         )}
-        {item.line && item.wordAt && (!listen || picked) ? (
+        {item.line && item.wordAt && ((!listen && !item.lineAfter) || picked) ? (
           gap && !picked ? (
             <Text style={styles.line}>{gapLine(item.line, item.wordAt)}</Text>
           ) : (

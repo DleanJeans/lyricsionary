@@ -241,6 +241,29 @@ export function cefrProgress(words: WordEntry[], language: string, skill: Skill 
   return levelFor(language, skill, parts, extra / Math.max(1, best.size));
 }
 
+/**
+ * The languages (languageKey) with saved words whose Meaning is still below A1, as cefrProgress has it for each, in
+ * one go through the words: it's asked after every answer (LYR-592)
+ */
+export function languagesBelowA1(words: WordEntry[], lists?: KnownLists): Set<string> {
+  const ids = new Set(words.map((w) => w.id));
+  const byLanguage = new Map<string, Map<string, number>>();
+  for (const w of words) {
+    const key = languageKey(w.language);
+    let best = byLanguage.get(key);
+    if (!best) byLanguage.set(key, (best = new Map()));
+    const root = w.baseId && ids.has(w.baseId) ? w.baseId : w.id;
+    best.set(root, Math.max(best.get(root) ?? 0, skillWeight(w, 'meaning')));
+  }
+  const below = new Set<string>();
+  for (const [key, best] of byLanguage) {
+    let known = lists ? knownListCount(lists, key) : 0;
+    for (const weight of best.values()) known += weight;
+    if (Math.round(known) < cefrScale(key).words[0]) below.add(key);
+  }
+  return below;
+}
+
 /** The skills a language's average is of: Speaking only when it's practiced there */
 export const levelSkills = (language: string): Skill[] => SKILLS.filter((s) => s !== 'speaking' || isSpeakingOn(language));
 

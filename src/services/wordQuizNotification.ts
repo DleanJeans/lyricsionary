@@ -56,6 +56,7 @@ export function nextQuizTime(now: number, everyHours: number): number {
 
 /** The line with the word blanked out, or the word's meaning question when it has no line */
 function questionFor(item: ReviewItem, typed: boolean): string {
+  if (item.way === 'word') return `Which word means "${item.target?.answer}"?`;
   if (item.kind === 'meaning' || !item.line || !item.wordAt) return `What does "${item.entry.word}" mean?`;
   const gapped = `${item.line.slice(0, item.wordAt.start)}_____${item.line.slice(item.wordAt.end)}`;
   return `${typed ? 'Type the missing word' : 'Which word is missing?'}\n${gapped}${item.hint ? `\n${item.hint}` : ''}`;
@@ -71,7 +72,7 @@ function pickItem(words: WordEntry[], now: number): ReviewItem | null {
   const shuffled = shuffle(due).slice(0, 40);
   const items = buildReviewItems(shuffled, words, Math.random, new Map(), songs);
   // A notification shows the line's translation, so quiz types asked without it aren't sent
-  return items.find((i) => !i.lineTyping && !i.listen && !i.ipa && i.way !== 'speak' && i.way !== 'word' && !i.noTranslation && (i.quiz.options.length >= 2 || !!i.typed)) ?? null;
+  return items.find((i) => !i.lineTyping && !i.listen && !i.ipa && i.way !== 'speak' && !(i.way === 'word' && i.typed) && !i.noTranslation && (i.quiz.options.length >= 2 || !!i.typed)) ?? null;
 }
 
 /** The 3 options to show: the right one and two others, in random order */

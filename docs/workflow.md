@@ -32,6 +32,7 @@ The Plane workflow (issues, status, push comments, commit format) is in [plane-w
 - Back: add a screen's listener with `appBack.addEventListener` (src/utils/appBack.ts), never `BackHandler` itself, so an iPhone's swipe from the left edge reaches it too (LYR-536). A full screen `Modal` also wraps its content in `<SwipeBack onBack={...}>`.
 - Web keyboard shortcuts (LYR-474): a new sidebar item or header button takes a key with `shortcut()` (src/utils/webShortcuts.ts). Letters for buttons, numbers for tabs, ⇧ for the Word Editor, Esc for back or close.
 
+- Below A1 in Meaning (`isBelowA1`, kept up by the store) Review and the Quick quiz ask a word by itself first, Pick the meaning and Pick the word (`word-pick`, asked only there), with its line shown once answered (`lineAfter`), and the quizzes that need the line last (LYR-592). Pick the word is `extra`, so no score goes down for lacking it.
 - A new screen or section spinner is a `TimedSpinner` (or its screen calls `useLoadTimer`), so the loading timer in Settings > Dev times it (LYR-491); spinners inside buttons aren't timed.
 
 ## Wiktionary requests

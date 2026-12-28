@@ -18,8 +18,8 @@ export const SKILL_ICONS: Record<Skill, string> = { meaning: 'book-outline', lis
 /** The easy version of a quiz gives some help (options, the translation, the recording); the hard one none */
 export type Version = 'easy' | 'hard';
 
-/** What a word must have for a quiz type to be asked: a lyric line with it, its IPA, a recording, or Speaking on */
-type Need = 'line' | 'meaning' | 'ipa' | 'audio' | 'speak';
+/** What a word must have for a quiz type to be asked: a lyric line with it, its IPA, a recording, Speaking on, or a language still below A1 */
+type Need = 'line' | 'meaning' | 'ipa' | 'audio' | 'speak' | 'belowA1';
 
 export interface SkillType {
   /** The quiz type's id, as quizTypeId in reviewQuiz.ts gives it */
@@ -34,11 +34,15 @@ export interface SkillType {
   bonus?: boolean;
   /** Earns points like any other, but full marks never wait for it, so adding it took nothing off a word's score */
   extra?: boolean;
+  /** An easy type that still adds its points once the skill is at 50, where the others stop */
+  pastHalf?: boolean;
 }
 
 /** Every quiz type, in pairs where both versions exist, the easy one first */
 export const SKILL_TYPES: SkillType[] = [
   { id: 'meaning', name: 'Pick the meaning', version: 'easy', skills: ['meaning'], needs: [] },
+  // Below A1 only (LYR-592): the meaning alone is shown. It counts past 50, so a word a quick answer took there is still asked it
+  { id: 'word-pick', name: 'Pick the word', version: 'easy', skills: ['meaning'], needs: ['meaning', 'belowA1'], extra: true, pastHalf: true },
   { id: 'lyric', name: 'Fill in the blank', version: 'easy', skills: ['meaning'], needs: ['line'] },
   { id: 'lyric-blind', name: 'Fill in the blank', version: 'hard', skills: ['meaning'], needs: ['line'] },
   { id: 'meaning-listen', name: 'Meaning from audio', version: 'easy', skills: ['listening', 'meaning'], needs: ['audio'] },
@@ -67,6 +71,12 @@ export const SKILL_TYPES: SkillType[] = [
 
 const typesById = new Map(SKILL_TYPES.map((t) => [t.id, t]));
 export const skillType = (id: string | undefined) => (id ? typesById.get(id) : undefined);
+
+/** Whether the type's points stop at 50 in a skill */
+const stopsAtHalf = (type: SkillType) => type.version === 'easy' && !type.pastHalf;
+
+/** The Meaning quizzes that ask a word by itself, which a language below A1 is asked before any other (LYR-592) */
+export const WORD_ALONE_TYPES: readonly string[] = ['meaning', 'word-pick'];
 
 /** The rows of the word page's quiz types table: one per name, with its easy and hard type ids */
 export const SKILL_TYPE_ROWS: { name: string; easy?: string; hard?: string; skills: Skill[] }[] = (() => {
@@ -162,11 +172,21 @@ export const REFRESH_DAYS = 30;
 
 // Languages Speaking is switched off for (languageKey), set by the store from its saved setting
 let speakingOff = new Set<string>();
-let speakingChanges = 0;
+/** Counts the changes to what a language can be asked, so what was worked out before one isn't used */
+let languageChanges = 0;
 export const setSpeakingOff = (languages: string[]) => {
   speakingOff = new Set(languages.map(languageKey));
-  speakingChanges++;
+  languageChanges++;
 };
+// Languages whose Meaning is still below A1 (languageKey), set by the store from the saved words (cefr.ts languagesBelowA1)
+let belowA1: ReadonlySet<string> = new Set();
+export const setBelowA1 = (languages: ReadonlySet<string>) => {
+  if (languages.size === belowA1.size && [...languages].every((l) => belowA1.has(l))) return;
+  belowA1 = languages;
+  languageChanges++;
+};
+/** Whether the language is below A1, where a line says little as most of its other words aren't known either (LYR-592) */
+export const isBelowA1 = (language: string) => belowA1.has(languageKey(language));
 export const isSpeakingOn = (language: string) => !speakingOff.has(languageKey(language));
 
 /** What the word has for quizzes to be made from */
@@ -182,6 +202,8 @@ function hasNeed(word: SkillWord, need: Need): boolean {
       return canHear(word);
     case 'speak':
       return isSpeakingOn(word.language);
+    case 'belowA1':
+      return isBelowA1(word.language);
   }
 }
 
@@ -190,7 +212,7 @@ export const availableTypes = (word: SkillWord): readonly SkillType[] => typesFo
 
 // What's due is asked of every saved word again after each answer, and what a word can be asked only depends on which
 // of the needs it has, so the types are picked out once for each set of needs (LYR-515)
-const NEEDS: readonly Need[] = ['line', 'meaning', 'ipa', 'audio', 'speak'];
+const NEEDS: readonly Need[] = ['line', 'meaning', 'ipa', 'audio', 'speak', 'belowA1'];
 const typesByNeeds = new Map<number, { types: readonly SkillType[]; possible: Record<Skill, number> }>();
 function typesFor(word: SkillWord) {
   const has = NEEDS.reduce((mask, need, i) => (hasNeed(word, need) ? mask | (1 << i) : mask), 0);
@@ -218,7 +240,7 @@ export function countsSkill(word: SkillWord, skill: Skill): boolean {
 
 // The store makes a new object of a word that changes, so what's worked out from the others is kept: going through
 // every saved word's quiz types again after each answer took a second or more on an older phone (LYR-515). The device's
-// voices and Speaking being switched off change it too
+// voices, Speaking being switched off and the language getting to A1 change it too
 interface KeptScores {
   setup: number;
   parts: unknown[];
@@ -228,7 +250,7 @@ interface KeptScores {
 const SCORED_PARTS = ['quizTypes', 'skillCarry', 'senses', 'refresh', 'contexts', 'pronunciation', 'audio', 'language', 'quiz', 'history'] as const satisfies readonly (keyof SkillWord)[];
 const keptScores = new WeakMap<SkillWord, KeptScores>();
 function keptFor(word: SkillWord): KeptScores {
-  const setup = voicesVersion() * 1000 + speakingChanges;
+  const setup = voicesVersion() * 1000 + languageChanges;
   let kept = keptScores.get(word);
   if (!kept || kept.setup !== setup || !SCORED_PARTS.every((part, i) => kept!.parts[i] === word[part])) {
     kept = { setup, parts: SCORED_PARTS.map((part) => word[part]), points: {} };
@@ -271,7 +293,7 @@ function singlePoints(word: SkillWord, skill: Skill): number | null {
     const type = skillType(id);
     const units = typeUnits(result);
     if (!units || !type?.skills.includes(skill) || result.dropped?.includes(skill)) continue;
-    if (type.version === 'easy') easy += units;
+    if (stopsAtHalf(type)) easy += units;
     else hard += units;
   }
   const carried = unitPoints(carryEasy, carryHard);
@@ -582,16 +604,20 @@ export function askableTypes(word: SkillWord, now: number, only?: readonly Skill
 /**
  * The types that can count now (not a refresh), each with its place in askableTypes' order. A word
  * with several meanings is asked Meaning's own types about the meaning Review asks next (targetMeaning),
- * with that meaning's results; its other types go by the word's own.
+ * with that meaning's results; its other types go by the word's own. Below A1 the quizzes asking the word
+ * by itself come first and the ones needing its line last, after every other skill's (LYR-592).
  */
 function openTypes(word: SkillWord, now: number, types: readonly SkillType[]): { type: SkillType; rank: number }[] {
   const scores = skillScores(word);
   const doneToday = hardSkillsToday(word, now);
+  const beginner = isBelowA1(word.language);
   const ranked = (w: SkillWord, s: Partial<Record<Skill, number>>) => (t: SkillType) => {
     const skill = t.skills[0];
     const easyFirst = (s[skill] ?? 0) < 50 ? (t.version === 'easy' ? 0 : 1) : t.version === 'hard' ? 0 : 1;
     const wrongFirst = w.quizTypes?.[t.id] ? 0 : 1;
-    return { type: t, rank: SKILLS.indexOf(skill) * 4 + easyFirst * 2 + wrongFirst };
+    if (beginner && WORD_ALONE_TYPES.includes(t.id)) return { type: t, rank: wrongFirst - 2 };
+    const lineLast = beginner && t.needs.includes('line') ? SKILLS.length * 4 : 0;
+    return { type: t, rank: lineLast + SKILLS.indexOf(skill) * 4 + easyFirst * 2 + wrongFirst };
   };
   const key = targetMeaning(word);
   if (!key) return types.filter(isOpenType(word, scores, doneToday)).map(ranked(word, scores));
@@ -614,7 +640,7 @@ function isOpenType(word: SkillWord, scores: Partial<Record<Skill, number>>, don
     if (!(unlocked[skill] ??= isUnlocked(word, skill)) || (scores[skill] ?? 0) >= 100 || isTicked(t.id, word.quizTypes?.[t.id])) return false;
     if (t.version === 'hard' && t.skills.some((s) => doneToday.has(s))) return false;
     // An easy quiz adds nothing once every skill it counts toward is at 50, so the hard version is asked instead
-    if (t.version === 'easy' && t.skills.every((s) => (scores[s] ?? 0) >= 50)) return false;
+    if (stopsAtHalf(t) && t.skills.every((s) => (scores[s] ?? 0) >= 50)) return false;
     return true;
   };
 }
@@ -735,7 +761,7 @@ function nextTypeFor(word: SkillWord, skill: Skill, now: number): SkillType | un
     (t) =>
       t.skills.includes(skill) &&
       !isTicked(t.id, word.quizTypes?.[t.id]) &&
-      (t.version === 'hard' ? !t.skills.some((s) => doneToday.has(s)) : points < 50)
+      (t.version === 'hard' ? !t.skills.some((s) => doneToday.has(s)) : points < 50 || !stopsAtHalf(t))
   );
   const rank = (t: SkillType) =>
     (t.skills[0] === skill ? 0 : 4) + ((points < 50 ? t.version === 'easy' : t.version === 'hard') ? 0 : 2) + (word.quizTypes?.[t.id] ? 0 : 1);
@@ -935,7 +961,7 @@ function setSkill(word: SkillWord, skill: Skill, value: SkillSetting): Pick<Skil
       const type = skillType(id);
       // A guess is made at 0%, so there are no ticks above what it gives
       if (value === 100 || !type?.skills.includes(skill)) return true;
-      return value === 50 && type.version === 'easy';
+      return value === 50 && stopsAtHalf(type);
     })
   );
   return { quizTypes, skillCarry };

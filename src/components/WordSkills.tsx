@@ -7,6 +7,7 @@ import {
   availableTypes,
   meaningScores,
   senseWord,
+  isBelowA1,
   isTicked, skillType,
   targetMeaning,
   UNLOCK_MEANING,
@@ -304,7 +305,9 @@ export default function WordSkills({ entry, onPreview, onSetSkill, onSetAll }: {
   const tableSense = shownSense && senses.some((s) => s.key === shownSense) ? shownSense : senses[0]?.key;
   const resultsFor = (typeId?: string): WordEntry =>
     tableSense && skillType(typeId)?.skills[0] === 'meaning' ? { ...entry, ...senseWord(entry, tableSense), id: entry.id, word: entry.word } as WordEntry : entry;
-  const typeIds = SKILL_TYPE_ROWS.flatMap((r) => [r.easy, r.hard]).filter((id): id is string => !!id);
+  // Pick the word is asked below A1 only, so elsewhere it's a row just for a word that was asked it
+  const rows = SKILL_TYPE_ROWS.filter((r) => r.easy !== 'word-pick' || isBelowA1(entry.language) || !!resultsFor(r.easy).quizTypes?.[r.easy]);
+  const typeIds = rows.flatMap((r) => [r.easy, r.hard]).filter((id): id is string => !!id);
   const right = typeIds.filter((id) => isTicked(id, resultsFor(id).quizTypes?.[id])).length;
   const refreshAt = entry.refresh?.next;
 
@@ -349,7 +352,7 @@ export default function WordSkills({ entry, onPreview, onSetSkill, onSetAll }: {
             <Text style={[styles.cell, styles.colHead, { color: Colors.success }]}>Easy</Text>
             <Text style={[styles.cell, styles.colHead, { color: Colors.danger }]}>Hard</Text>
           </View>
-          {SKILL_TYPE_ROWS.map((row) => (
+          {rows.map((row) => (
             <View key={row.name} style={[styles.typeRow, styles.typeRowLine]}>
               <Text style={styles.typeName} numberOfLines={2}>{row.name}</Text>
               <View style={styles.typeSkills}>

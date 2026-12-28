@@ -5,9 +5,10 @@ import { dueTypes } from './wordQuiz';
 import { contextTranslation } from './wordOfTheDay';
 import { findMeaningHighlight, findPickedHighlight } from './definitionHighlight';
 import { peekSynonyms } from './meaningSynonyms';
+import { isBelowA1 } from './skills';
 
 /** The sidebar's Quick quiz (LYR-480) asks only Review's pick-from-options types about a word and its line */
-export const QUICK_READ_TYPES = ['meaning', 'lyric', 'lyric-blind'];
+export const QUICK_READ_TYPES = ['meaning', 'word-pick', 'lyric', 'lyric-blind'];
 /** And the ones picked by ear (LYR-555): Meaning from audio comes up twice as often as Hear the word */
 export const QUICK_LISTEN_TYPES = ['meaning-listen', 'lyric-listen'];
 export const QUICK_QUIZ_TYPES = [...QUICK_READ_TYPES, ...QUICK_LISTEN_TYPES];
@@ -90,9 +91,9 @@ export function quickQuizItem(list: WordEntry[], words: WordEntry[], songs: Revi
   return null;
 }
 
-/** A question to read: now and then a Fill in the blank is looked for first, for more of them */
+/** A question to read: now and then a Fill in the blank is looked for first, for more of them, but not below A1 (LYR-592) */
 export function quickReadItem(list: WordEntry[], words: WordEntry[], songs: ReviewSong[], now = Date.now(), random = Math.random): ReviewItem | null {
-  const blank = random() < BLANK_SHARE ? quickQuizItem(list, words, songs, now, random, ['lyric', 'lyric-blind']) : null;
+  const blank = !isBelowA1(list[0]?.language ?? '') && random() < BLANK_SHARE ? quickQuizItem(list, words, songs, now, random, ['lyric', 'lyric-blind']) : null;
   return blank ?? quickQuizItem(list, words, songs, now, random);
 }
 

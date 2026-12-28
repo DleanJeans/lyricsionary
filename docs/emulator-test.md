@@ -8,6 +8,9 @@ hardware for an emulator of their own.
 - After a change that can behave differently on Android: layout styles, gestures, files and storage, native modules,
   anything about importing or saving books.
 - Not on every push, and not for what a web check already covers.
+- After the push, never before: once the unit tests and the type check pass, push, then run it on the pushed commit, so
+  the requester gets the update at once and can test it too. Fix what it finds in another push. The thread's report says
+  the emulator run is still going, and the thread comes back only if it finds something.
 
 It can't check real touch feel, a phone maker's own quirks, or anything that needs a Google or Spotify sign-in.
 

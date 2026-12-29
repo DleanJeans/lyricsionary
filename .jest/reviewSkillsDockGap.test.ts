@@ -16,7 +16,8 @@ describe('review skills strip gap above the buttons', () => {
     expect(src).toContain('skillsDockUnderButtons: { marginTop: -REVIEW_CARD_GAP }');
     expect(src).toContain('skillsDockSpace: { paddingTop: SKILLS_DOCK_GAP }');
     // No space above it when nothing sits between: the quiz scrolling above is cut off right at its top edge
-    expect(src).toContain('marginTop: -REVIEW_CARD_GAP');
+    expect(src).toContain('footerGap={!dockTouching}');
+    expect(src).toContain('columnGap={REVIEW_CARD_GAP}');
     expect(src.match(/gap: REVIEW_CARD_GAP/g)?.length).toBe(2);
   });
 });
@@ -29,7 +30,7 @@ describe('review skills strip dock', () => {
     const strip = src.indexOf('<ReviewSkillsStrip entry=');
     expect(strip).toBeGreaterThan(src.indexOf('<PickCheckButton pick={pickCheck!}'));
     expect(strip).toBeGreaterThan(src.indexOf('<Text style={styles.outlineText}>Look up</Text>'));
-    expect(src).toMatch(/style=\{\[styles\.skillsDock, checkShown \|\| nextShown \? styles\.skillsDockUnderButtons : !buildingShown && styles\.skillsDockTouching, bottomPad\]\}>\s*<PanelPullDown [^>]*>[\s\S]{0,140}<View style=\{\(checkShown \|\| nextShown\) && styles\.skillsDockSpace\}>\s*<ReviewSkillsStrip/);
+    expect(src).toMatch(/style=\{\[styles\.skillsDock, \(checkShown \|\| nextShown\) && styles\.skillsDockUnderButtons, bottomPad\]\}>[\s\S]{0,200}<View style=\{\(checkShown \|\| nextShown\) && styles\.skillsDockSpace\}>\s*<ReviewSkillsStrip/);
   });
 
   it('is never hidden and popped back in', async () => {
@@ -42,7 +43,7 @@ describe('review skills strip dock', () => {
 // LYR-163: Check turns into Next in one row, and Look up slides in from the left, instead of the row popping in
 describe('review answer buttons', () => {
   const src = readFileSync(join(__dirname, '../src/components/ReviewSession.tsx'), 'utf8');
-  const row = src.slice(src.indexOf('{(checkShown || nextShown) && ('), src.indexOf('{skillsDocked && ('));
+  const row = src.slice(src.indexOf('{(checkShown || nextShown) && ('), src.indexOf('panel={skillsDocked ? ('));
 
   it('keeps one row through the answer, Check and Next in the same animated slot', () => {
     expect(row).toMatch(/<Animated\.View layout=\{LinearTransition[^>]*style=\{styles\.mainAction\}>\s*\{nextShown \? \(/);

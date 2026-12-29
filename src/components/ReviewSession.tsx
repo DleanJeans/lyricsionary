@@ -65,7 +65,7 @@ import PlayLineButton, { useLinePlayback } from './PlayLineButton';
 import LineTypingQuiz from './LineTypingQuiz';
 import HintButton from './HintButton';
 import DelayedReveal, { HINT_DELAY_MS, useDelayed } from './DelayedReveal';
-import { CardRings, CelebrationProvider, HoppingWord, PanelPullDown, Pop, useCelebrating, useCelebrations, useStage, WordCelebration } from './Celebration';
+import { CardRings, CelebrationProvider, HoppingWord, Pop, useCelebrating, useCelebrations, usePanelHeld, useStage, WordCelebration } from './Celebration';
 import SayItRow from './SayItRow';
 import SayMore from './SayMore';
 import NextQuizNote from './NextQuizNote';
@@ -1480,8 +1480,6 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
   const buildingShown = session && !finished && !typePicker && !preview && growing;
   // The skills strip is docked last, under Check or Look up / Next, so it stays put whatever the quiz type (LYR-163)
   const skillsDocked = !!session && !finished && !typePicker && !!item && !item.lineTyping;
-  // While the bonus Speaking quiz or Say the whole line is on screen, the skills panel slides down to make room (LYR-413)
-  const [sayShown, setSayShown] = useState(false);
   const checkShown = !!session && !finished && !answered && !typePicker && !!pickCheck;
   const nextShown = !!session && !finished && answered && !typePicker;
   // What sits last keeps clear of the navigation bar
@@ -1599,7 +1597,76 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
               retryCount={until && !isRetry ? 0 : retries.length}
             />
           )}
-          <MoreBelowScroll arrow={nextShown || (finished && !onDone)} handle={below} onCardsShown={setSayShown} wrapStyle={typePicker ? { display: 'none' } : inline ? styles.inlineBody : undefined} style={inline ? styles.inlineBody : undefined} contentContainerStyle={[styles.body, dockTouching && styles.bodyAboveDock]} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
+          <MoreBelowScroll arrow={nextShown || (finished && !onDone)} handle={below} wrapStyle={typePicker ? { display: 'none' } : inline ? styles.inlineBody : undefined} style={inline ? styles.inlineBody : undefined} contentContainerStyle={[styles.body, dockTouching && styles.bodyAboveDock]} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets
+            columnGap={REVIEW_CARD_GAP}
+            footerGap={!dockTouching}
+            dockColor={inline ? Colors.background : Colors.surface}
+            footer={buildingShown || checkShown || nextShown ? (
+              <>
+                {buildingShown ? <QuizBuildingBar building={growing!} inline={inline} below={(answered || !!pickCheck || skillsDocked) && !finished} /> : null}
+                {checkShown && pickCheck?.bonus ? <QuickBonusBar key={`bonus-${item!.entry.id}-${isRetry}`} {...pickCheck.bonus} /> : null}
+                {(checkShown || nextShown) && (
+                  // One row for Check and Look up / Next (LYR-163): on the answer, Check turns into Next as it narrows,
+                  // while Look up slides in from off the left edge, instead of the row popping in
+                  // Kept as a native view: flattened away, Next's layout transition also animated the row's moves up and down
+                  // and trailed behind Look up (LYR-516). Now it only animates Check narrowing into Next.
+                  <View ref={actionsRef} collapsable={false} style={[styles.actions, !skillsDocked && bottomPad]}>
+                    {nextShown && (
+                      // A sliding view keeps the spot it started in, so when the skills panel grew and the row moved up,
+                      // Look up stayed low, under the panel (LYR-392): it slides inside a plain view that moves with the row
+                      <View collapsable={false}>
+                      <Animated.View entering={SlideInLeft.duration(REVEAL_MS).easing(Easing.out(Easing.cubic))}>
+                        <BusyTouchable spinnerColor={Colors.primary}
+                          style={[styles.button, styles.outlineButton, styles.actionButton]}
+                          onPress={() => {
+                            // The answer is saved when the quiz is left; Look up shows the word as answered
+                            flushPendingQuizSaves();
+                            lookUpRef.current?.();
+                          }}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Look up ${item.entry.word} to edit it`}
+                        >
+                          <Ionicons name="search" size={16} color={Colors.primary} />
+                          <Text style={styles.outlineText}>Look up</Text>
+                        </BusyTouchable>
+                      </Animated.View>
+                      </View>
+                    )}
+                    {/* Fades in only where there was no Check to turn into Next (typed and spoken quizzes) */}
+                    <Animated.View layout={LinearTransition.duration(REVEAL_MS).easing(Easing.out(Easing.cubic))} entering={FadeIn.duration(REVEAL_MS)} style={styles.mainAction}>
+                      {nextShown ? (
+                        <BusyTouchable spinnerColor={Colors.white}
+                          style={[styles.button, styles.nextButton, styles.actionButton, waitingForQuiz && { opacity: 0.5 }]}
+                          disabled={waitingForQuiz}
+                          perfLabel="next"
+                          onPress={goNext}
+                          accessibilityRole="button"
+                          accessibilityLabel={waitingForQuiz ? 'Building the next quiz' : !lastOne && index + 1 < items.length ? 'Next word' : 'See results'}
+                        >
+                          <Text style={styles.buttonText}>
+                            {waitingForQuiz ? 'Building next quiz...' : lastOne ? 'Finish' : until && !isRetry && index + 1 < items.length ? 'Next' : index + 1 < Math.max(items.length, plannedTotal) ? `Next ${index + 1 + doneBefore}/${(isRetry ? items.length : plannedTotal) + doneBefore}` : 'Finish'}
+                          </Text>
+                        </BusyTouchable>
+                      ) : (
+                        <PickCheckButton pick={pickCheck!} style={{ flex: 1 }} />
+                      )}
+                    </Animated.View>
+                  </View>
+                )}
+              </>
+            ) : null}
+            panel={skillsDocked ? (
+              // Stays shown through the answer (no hide and pop, LYR-163): its bars and score move to the new points in place
+              <View key={`${item.entry.id}-${isRetry}`} style={[styles.skillsDock, (checkShown || nextShown) && styles.skillsDockUnderButtons, bottomPad]}>
+                {/* Its space under the buttons goes down with it, so they end up close to the bottom (LYR-413) */}
+                <View style={(checkShown || nextShown) && styles.skillsDockSpace}>
+                  <ReviewSkillsStrip entry={shownEntry?.id === item.entry.id ? shownEntry : item.entry} typeId={item.typeId} practice={isRetry || !!preview} quick={shownEntry?.id === item.entry.id && !isRetry ? shown?.quick : undefined} />
+                </View>
+              </View>
+            ) : null}
+            // Up until the skills have played on it (LYR-430)
+            usePanelHeld={usePanelHeld}
+          >
             {!session && building ? (
               <View style={[styles.summary, { paddingBottom: 16 + insets.bottom }]}>
                 <Ionicons name="hourglass-outline" size={32} color={Colors.primaryLight} />
@@ -1753,67 +1820,6 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
               </QuizResumedContext.Provider>
             )}
           </MoreBelowScroll>
-          {buildingShown ? <QuizBuildingBar building={growing!} inline={inline} below={(answered || !!pickCheck || skillsDocked) && !finished} /> : null}
-          {checkShown && pickCheck?.bonus ? <QuickBonusBar key={`bonus-${item!.entry.id}-${isRetry}`} {...pickCheck.bonus} /> : null}
-          {(checkShown || nextShown) && (
-            // One row for Check and Look up / Next (LYR-163): on the answer, Check turns into Next as it narrows,
-            // while Look up slides in from off the left edge, instead of the row popping in
-            // Kept as a native view: flattened away, Next's layout transition also animated the row's moves up and down
-            // and trailed behind Look up (LYR-516). Now it only animates Check narrowing into Next.
-            <View ref={actionsRef} collapsable={false} style={[styles.actions, !skillsDocked && bottomPad]}>
-              {nextShown && (
-                // A sliding view keeps the spot it started in, so when the skills panel grew and the row moved up,
-                // Look up stayed low, under the panel (LYR-392): it slides inside a plain view that moves with the row
-                <View collapsable={false}>
-                <Animated.View entering={SlideInLeft.duration(REVEAL_MS).easing(Easing.out(Easing.cubic))}>
-                  <BusyTouchable spinnerColor={Colors.primary}
-                    style={[styles.button, styles.outlineButton, styles.actionButton]}
-                    onPress={() => {
-                      // The answer is saved when the quiz is left; Look up shows the word as answered
-                      flushPendingQuizSaves();
-                      lookUpRef.current?.();
-                    }}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Look up ${item.entry.word} to edit it`}
-                  >
-                    <Ionicons name="search" size={16} color={Colors.primary} />
-                    <Text style={styles.outlineText}>Look up</Text>
-                  </BusyTouchable>
-                </Animated.View>
-                </View>
-              )}
-              {/* Fades in only where there was no Check to turn into Next (typed and spoken quizzes) */}
-              <Animated.View layout={LinearTransition.duration(REVEAL_MS).easing(Easing.out(Easing.cubic))} entering={FadeIn.duration(REVEAL_MS)} style={styles.mainAction}>
-                {nextShown ? (
-                  <BusyTouchable spinnerColor={Colors.white}
-                    style={[styles.button, styles.nextButton, styles.actionButton, waitingForQuiz && { opacity: 0.5 }]}
-                    disabled={waitingForQuiz}
-                    perfLabel="next"
-                    onPress={goNext}
-                    accessibilityRole="button"
-                    accessibilityLabel={waitingForQuiz ? 'Building the next quiz' : !lastOne && index + 1 < items.length ? 'Next word' : 'See results'}
-                  >
-                    <Text style={styles.buttonText}>
-                      {waitingForQuiz ? 'Building next quiz...' : lastOne ? 'Finish' : until && !isRetry && index + 1 < items.length ? 'Next' : index + 1 < Math.max(items.length, plannedTotal) ? `Next ${index + 1 + doneBefore}/${(isRetry ? items.length : plannedTotal) + doneBefore}` : 'Finish'}
-                    </Text>
-                  </BusyTouchable>
-                ) : (
-                  <PickCheckButton pick={pickCheck!} style={{ flex: 1 }} />
-                )}
-              </Animated.View>
-            </View>
-          )}
-          {skillsDocked && (
-            // Stays shown through the answer (no hide and pop, LYR-163): its bars and score move to the new points in place
-            <View key={`${item.entry.id}-${isRetry}`} style={[styles.skillsDock, checkShown || nextShown ? styles.skillsDockUnderButtons : !buildingShown && styles.skillsDockTouching, bottomPad]}>
-              <PanelPullDown down={sayShown}>
-                {/* Its space under the buttons goes with it, so they end up close to the bottom (LYR-413) */}
-                <View style={(checkShown || nextShown) && styles.skillsDockSpace}>
-                  <ReviewSkillsStrip entry={shownEntry?.id === item.entry.id ? shownEntry : item.entry} typeId={item.typeId} practice={isRetry || !!preview} quick={shownEntry?.id === item.entry.id && !isRetry ? shown?.quick : undefined} />
-                </View>
-              </PanelPullDown>
-            </View>
-          )}
           {skillsDocked ? <WordCelebration counted={SKILLS.filter((s) => countsSkill(shownEntry?.id === item.entry.id ? shownEntry : item.entry, s))} /> : null}
     </Shell>
     </CelebrationProvider>
@@ -3103,11 +3109,9 @@ const styles = StyleSheet.create({
   // The answered quiz's own gap
   sayCards: { gap: 10 },
   skillsDock: { alignSelf: 'stretch' },
-  // Under Check or Look up / Next: the space between them is inside what slides down, in place of the card's gap (LYR-153, LYR-163, LYR-413)
+  // Under Check or Look up / Next: the space between them is inside what slides down, in place of the column's gap (LYR-153, LYR-163, LYR-413)
   skillsDockUnderButtons: { marginTop: -REVIEW_CARD_GAP },
   skillsDockSpace: { paddingTop: SKILLS_DOCK_GAP },
-  // No space above it, so what scrolls is cut off right at its top edge (not when the building bar sits between)
-  skillsDockTouching: { marginTop: -REVIEW_CARD_GAP },
   actions: { flexDirection: 'row', alignSelf: 'stretch', gap: 10 },
   // Check, then Next in its place, taking the row's width beside Look up (LYR-163)
   mainAction: { flex: 1, flexDirection: 'row' },

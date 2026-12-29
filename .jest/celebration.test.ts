@@ -240,7 +240,7 @@ describe('the celebration in Review', () => {
     // ReviewSession and the question only hold the stage; following it is left to the panel, the card and the overlay
     expect(session.match(/= useCelebrating\(\)/g)).toHaveLength(1);
     expect(session.indexOf('= useCelebrating()')).toBeGreaterThan(session.indexOf('function AnsweredWordCard'));
-    expect(read('Celebration.tsx')).toMatch(/const held = active\?\.origin === 'answer' && active\.skills\.length > 0 && !done;\s*return <PullDown down=\{down && !held\}>/);
+    expect(read('Celebration.tsx')).toMatch(/usePanelHeld\(\): boolean \{[\s\S]{0,80}return active\?\.origin === 'answer' && active\.skills\.length > 0 && !done;/);
   });
 
   it('plays Speaking on the row that says it was said, as the skills panel is away then', () => {

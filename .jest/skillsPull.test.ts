@@ -1,6 +1,6 @@
 import { readFileSync } from 'fs';
 import { describe, expect, it } from 'vitest';
-import { asksPanelBack, cardsOnScreen } from '../src/utils/moreBelow';
+import { asksPanelBack } from '../src/utils/moreBelow';
 
 describe('pulling the skills panel down (LYR-394)', () => {
   const source = readFileSync('src/components/ReviewSkillsStrip.tsx', 'utf8');
@@ -17,24 +17,11 @@ describe('pulling the skills panel down (LYR-394)', () => {
 
 describe('skills panel out of the way of the bonus Speaking quiz (LYR-413)', () => {
   const session = readFileSync('src/components/ReviewSession.tsx', 'utf8');
-  const up = 199;
-  const down = 331;
-  const cards = { top: 387, height: 102 };
+  const scroll = readFileSync('src/components/MoreBelowScroll.tsx', 'utf8');
 
-  it('slides down while the cards are on screen', () => {
-    expect(session).toContain('onCardsShown={setSayShown}');
-    // Only once a celebration has played on it (LYR-430)
-    expect(session).toMatch(/<PanelPullDown down=\{sayShown\}>[\s\S]{0,250}<ReviewSkillsStrip/);
-  });
-
-  it('does not flip back when it makes the view taller, wherever it was scrolled to', () => {
-    const content = 489;
-    for (let offset = 0; offset <= content - up; offset++) {
-      if (!cardsOnScreen(cards, { offset, viewport: up, content })) continue;
-      // The taller view reaches the bottom sooner, which pulls the scroll back
-      const pulled = Math.min(offset, content - down);
-      expect(cardsOnScreen(cards, { offset: pulled, viewport: down, content })).toBe(true);
-    }
+  it('goes down while there are cards to make room for, and not while it celebrates (LYR-430)', () => {
+    expect(session).toMatch(/panel=\{skillsDocked \? \([\s\S]{0,600}<ReviewSkillsStrip/);
+    expect(scroll).toContain('const moves = hasCards && !panelHeld && !asked && height > 0;');
   });
 });
 
@@ -52,13 +39,18 @@ describe('a swipe up brings the panel back when nothing can scroll (LYR-575)', (
   });
 
   it('keeps the panel up until the cards are tapped or replaced', () => {
-    expect(scroll).toContain('(shown && panelAsked.current)');
-    expect(scroll).toMatch(/cardsTapped: \(\) => \{\s*if \(!panelAsked\.current\) return;\s*panelAsked\.current = false;/);
+    expect(scroll).toContain('!asked && height > 0');
+    expect(scroll).toMatch(/cardsTapped: \(\) => \{\s*changedAt\.current = Date\.now\(\);\s*setAsked\(false\);/);
   });
 
   it('is watched for on each platform', () => {
     expect(scroll).toContain("Platform.OS === 'android' ? <GestureDetector gesture={swipe}>");
     expect(scroll).toContain("Platform.OS === 'ios' && y >");
     expect(scroll).toContain('onTouchMove: (e: GestureResponderEvent)');
+  });
+
+  it('follows the finger that pulls it back (LYR-621)', () => {
+    expect(scroll).toContain('pulled(-e.translationY)');
+    expect(scroll).toContain('pulled(touch.current.y - finger(e).pageY)');
   });
 });

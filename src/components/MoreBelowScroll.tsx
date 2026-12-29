@@ -2,9 +2,10 @@ import { Ionicons } from '@expo/vector-icons';
 import React, { createContext, useCallback, useContext, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { Platform, ScrollView, StyleSheet, TouchableOpacity, View, type NativeScrollEvent, type NativeSyntheticEvent, type GestureResponderEvent, type ScrollViewProps, type StyleProp, type ViewStyle } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import Animated, { Easing, FadeIn, FadeOut, LinearTransition, useAnimatedStyle, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
+import Animated, { Easing, FadeIn, FadeOut, LinearTransition, useAnimatedRef, useAnimatedStyle, useDerivedValue, useScrollOffset, useSharedValue, withRepeat, withTiming, type SharedValue } from 'react-native-reanimated';
 import { Colors } from '../constants/theme';
-import { asksPanelBack, cardsOnScreen, followTo, isAtEnd, isStillBelow, pointsBelow, showsWhole, SWIPE_UP, type CardsPlace } from '../utils/moreBelow';
+import { asksPanelBack, cardsOnScreen, followTo, hasMoreBelow, isAtEnd, isStillBelow, pointsBelow, showsWhole, SWIPE_UP, type CardsPlace } from '../utils/moreBelow';
+import { endRoom, offsetShowing, panelHidden, type PanelScroll } from '../utils/panelSlide';
 import { Text } from './Text';
 
 const BOB_MS = 650;
@@ -20,9 +21,7 @@ const HAND_MS = 300;
 const WEB_STYLE = { overflowAnchor: 'none' } as unknown as ViewStyle;
 /** After the cards change size, how long layout news still coming in (on a phone it can be late, in any order) makes the scroll follow again */
 const LATE_MS = 2000;
-/** How long the cards must be off screen to count as gone: a scroll event can come before the view's new height */
-const GONE_MS = 250;
-/** The skills panel's slide back up is over by then */
+/** The skills panel's slide, when it isn't the scroll or a finger that moves it */
 const PANEL_MS = 260;
 /** The arrow waits this long, so it doesn't flash while cards change and before the scroll follows them */
 const APPEAR_MS = 200;
@@ -112,14 +111,16 @@ export function FollowedCards({ children, style }: { children: React.ReactNode; 
 }
 
 /** The circled down arrow, floating up and down; a pill when it points at a bonus Speaking quiz */
-function FloatingArrow({ bonus, onPress }: { bonus: number | null; onPress: () => void }) {
+function FloatingArrow({ bonus, onPress, covered }: { bonus: number | null; onPress: () => void; covered: SharedValue<number> }) {
   const lift = useSharedValue(0);
   useEffect(() => {
     lift.value = withRepeat(withTiming(-BOB_PX, { duration: BOB_MS, easing: Easing.inOut(Easing.quad) }), -1, true);
   }, [lift]);
   const bob = useAnimatedStyle(() => ({ transform: [{ translateY: lift.value }] }));
+  // Above what lies over the scroll's bottom
+  const above = useAnimatedStyle(() => ({ bottom: 4 + covered.value }));
   return (
-    <Animated.View entering={FadeIn} exiting={FadeOut} style={styles.spot} pointerEvents="box-none">
+    <Animated.View entering={FadeIn} exiting={FadeOut} style={[styles.spot, above]} pointerEvents="box-none">
       <Animated.View style={bob}>
         <Animated.View layout={LinearTransition.duration(200)}>
           <TouchableOpacity
@@ -148,9 +149,23 @@ type Props = ScrollViewProps & {
   /** Whether to point at what's below; the arrow still shows only while an element is wholly below */
   arrow: boolean;
   wrapStyle?: StyleProp<ViewStyle>;
-  /** Told when the FollowedCards are scrolled onto the screen and when they leave it (LYR-413) */
-  onCardsShown?: (shown: boolean) => void;
   handle?: React.Ref<MoreBelowHandle>;
+  /** What sits under the scroll: the progress bar and Look up / Next */
+  footer?: React.ReactNode;
+  /**
+   * The Skills panel, under the footer. While there are FollowedCards it goes down with them as far as the quiz is
+   * scrolled, the footer riding on it (LYR-413, LYR-621)
+   */
+  panel?: React.ReactNode;
+  /** A hook saying to keep the panel up whatever the scroll, while something plays on it */
+  usePanelHeld?: () => boolean;
+  /** The column's gap, between the scroll and the footer and within it */
+  columnGap?: number;
+  /** Whether the footer keeps that gap above it */
+  footerGap?: boolean;
+  /** Behind the footer and panel, which lie over the scroll */
+  dockColor?: string;
+  dockStyle?: StyleProp<ViewStyle>;
 };
 
 export interface MoreBelowHandle {
@@ -160,18 +175,17 @@ export interface MoreBelowHandle {
   toTop: () => void;
 }
 
+const neverHeld = () => false;
+
 /** A ScrollView with a floating arrow over its bottom edge while an element is still wholly below it (LYR-399, LYR-409) */
-export default function MoreBelowScroll({ arrow, wrapStyle, onCardsShown, handle, children, ...props }: Props) {
-  const scroll = useRef<ScrollView>(null);
+export default function MoreBelowScroll({ arrow, wrapStyle, handle, children, footer, panel, usePanelHeld = neverHeld, columnGap = 0, footerGap = true, dockColor, dockStyle, contentContainerStyle, ...props }: Props) {
+  const scroll = useAnimatedRef<Animated.ScrollView>();
+  // The scroll view's offset and heights; `content` is without the room left at its end
   const sizes = useRef({ offset: 0, viewport: 0, content: 0 });
   // Each marked element's top in the content, once measured; scrolling doesn't change it
   const marks = useRef(new Map<Mark, number | undefined>());
   const settle = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const cards = useRef<{ node: View; place?: CardsPlace } | null>(null);
-  const cardsShown = useRef(false);
-  const gone = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  // Swiped back up by hand: the panel stays until the cards are tapped or others take their place (LYR-575)
-  const panelAsked = useRef(false);
   const atEnd = useRef(false);
   // Scrolled by hand to where the cards' bottom doesn't show: they're left alone until pressed
   const away = useRef(false);
@@ -180,11 +194,51 @@ export default function MoreBelowScroll({ arrow, wrapStyle, onCardsShown, handle
   // When the cards last changed size
   const changedAt = useRef(0);
   const rising = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const risen = useRef(false);
   const following = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const appear = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const [more, setMore] = useState(false);
   const [bonus, setBonus] = useState<number | null>(null);
   const pointing = arrow && more;
+
+  // The panel's height, whether there are cards for it to make room for, and whether it was swiped back up over them
+  const [panelHeight, setPanelHeight] = useState(0);
+  const [hasCards, setHasCards] = useState(false);
+  const [asked, setAsked] = useState(false);
+  const [measured, setMeasured] = useState({ viewport: 0, content: 0 });
+  const height = panel ? panelHeight : 0;
+  const panelHeld = usePanelHeld();
+  // Pulled back up by the swipe: the panel stays until the cards are tapped or others take their place (LYR-575)
+  const moves = hasCards && !panelHeld && !asked && height > 0;
+  const room = endRoom({ ...measured, panel: height }, moves);
+  const applied = useRef(0);
+  applied.current = room;
+  const geometry = useRef<PanelScroll & { moves: boolean }>({ viewport: 0, content: 0, panel: 0, moves: false });
+  geometry.current = { viewport: sizes.current.viewport, content: sizes.current.content, panel: height, moves };
+
+  // The same on the UI thread, where the panel follows the scroll without waiting for JavaScript
+  const offset = useScrollOffset(scroll);
+  const shared = useSharedValue<PanelScroll>({ viewport: 0, content: 0, panel: 0 });
+  const synced = useSharedValue(0);
+  // How far a finger has pulled the panel back up
+  const pull = useSharedValue(0);
+  useEffect(() => {
+    shared.value = { ...measured, panel: height };
+  }, [measured, height, shared]);
+  useEffect(() => {
+    // Slides to where the scroll has it, then moves with it
+    synced.value = moves ? withTiming(1, { duration: PANEL_MS, easing: Easing.out(Easing.cubic) }) : 0;
+  }, [moves, synced]);
+  const hidden = useDerivedValue(() => Math.max(0, panelHidden(offset.value, shared.value) * synced.value - pull.value));
+  const covered = useDerivedValue(() => shared.value.panel - hidden.value);
+  const dockSlide = useAnimatedStyle(() => ({ transform: [{ translateY: hidden.value }] }));
+  // The content rides up with a panel pulled back, so nothing that was in sight ends up under it
+  const contentRide = useAnimatedStyle(() => ({ transform: [{ translateY: -pull.value }] }));
+
+  const hiddenNow = useCallback(() => (geometry.current.moves ? panelHidden(sizes.current.offset, geometry.current) : 0), []);
+  // What of the view shows above the footer
+  const visible = useCallback(() => ({ ...sizes.current, viewport: Math.max(0, sizes.current.viewport - geometry.current.panel + hiddenNow()) }), [hiddenNow]);
+
   useImperativeHandle(
     handle,
     () => ({
@@ -195,25 +249,17 @@ export default function MoreBelowScroll({ arrow, wrapStyle, onCardsShown, handle
       toTop: () => {
         clearTimeout(following.current);
         following.current = undefined;
+        clearTimeout(rising.current);
         atEnd.current = false;
         away.current = false;
-        panelAsked.current = false;
         changedAt.current = 0;
         sizes.current.offset = 0;
+        setAsked(false);
+        pull.value = 0;
         scroll.current?.scrollTo({ y: 0, animated: false });
       },
     }),
-    [pointing],
-  );
-  const showCards = useCallback(
-    (shown: boolean) => {
-      clearTimeout(gone.current);
-      gone.current = undefined;
-      if (cardsShown.current === shown || (shown && panelAsked.current)) return;
-      cardsShown.current = shown;
-      onCardsShown?.(shown);
-    },
-    [onCardsShown],
+    [pointing, pull, scroll],
   );
   const point = useCallback((down: boolean) => {
     if (down) {
@@ -229,34 +275,31 @@ export default function MoreBelowScroll({ arrow, wrapStyle, onCardsShown, handle
   }, []);
   const check = useCallback(() => {
     const at = cards.current?.place;
-    if (at && cardsShown.current) {
-      if (cardsOnScreen(at, sizes.current)) {
-        clearTimeout(gone.current);
-        gone.current = undefined;
-      } else gone.current ??= setTimeout(() => showCards(false), GONE_MS);
-    }
-    if (isAtEnd(sizes.current)) atEnd.current = true;
-    if (at && showsWhole(at, sizes.current)) away.current = false;
+    const seen = visible();
+    if (isAtEnd(seen)) atEnd.current = true;
+    if (at && showsWhole(at, seen)) away.current = false;
     // No arrow for what the scroll is already on its way to
     if (following.current) return;
     const placed = [...marks.current].filter((m): m is [Mark, number] => m[1] !== undefined);
-    point(pointsBelow(placed.map(([, top]) => top), sizes.current));
-    setBonus(placed.find(([mark, top]) => mark.points !== undefined && isStillBelow(top, sizes.current))?.[0].points ?? null);
-  }, [point, showCards]);
+    point(pointsBelow(placed.map(([, top]) => top), seen));
+    setBonus(placed.find(([mark, top]) => mark.points !== undefined && isStillBelow(top, seen))?.[0].points ?? null);
+  }, [point, visible]);
   const follow = useCallback(() => {
     const at = cards.current?.place;
-    if (!at || away.current || !cardsOnScreen(at, sizes.current)) return;
-    const y = followTo(at, atEnd.current, sizes.current);
+    if (!at || away.current || !cardsOnScreen(at, visible())) return;
+    const g = geometry.current;
+    const end = Math.max(0, g.content + endRoom(g, g.moves) - g.viewport);
+    const showing = g.moves ? offsetShowing(at.top + at.height, g) : at.top + at.height - g.viewport + g.panel;
+    const y = followTo(at, atEnd.current, visible(), { end, showing });
     if (y === null) return;
     scroll.current?.scrollTo({ y, animated: true });
-    showCards(true);
     point(false);
     clearTimeout(following.current);
     following.current = setTimeout(() => {
       following.current = undefined;
       check();
     }, FOLLOW_MS);
-  }, [check, point, showCards]);
+  }, [check, point, scroll, visible]);
   const place = useCallback((then?: () => void) => {
     const content = (scroll.current as unknown as { getInnerViewRef?: () => View | null } | null)?.getInnerViewRef?.();
     if (!content) return;
@@ -268,13 +311,13 @@ export default function MoreBelowScroll({ arrow, wrapStyle, onCardsShown, handle
       });
     }
     const card = cards.current;
-    card?.node.measureLayout(content, (_x, top, _w, height) => {
+    card?.node.measureLayout(content, (_x, top, _w, h) => {
       if (cards.current !== card) return;
-      card.place = { top, height };
+      card.place = { top, height: h };
       check();
       then?.();
     });
-  }, [check]);
+  }, [check, scroll]);
   // Now, and again once what's animating has settled
   const locate = useCallback(() => {
     // A frame later the content's new height is mostly known too; when it comes later still, this runs again
@@ -285,12 +328,12 @@ export default function MoreBelowScroll({ arrow, wrapStyle, onCardsShown, handle
     clearTimeout(settle.current);
     settle.current = setTimeout(() => place(then), SETTLE_MS);
   }, [follow, place]);
+  useEffect(() => check(), [check, height, moves]);
   useEffect(
     () => () => {
       clearTimeout(settle.current);
       clearTimeout(following.current);
       clearTimeout(appear.current);
-      clearTimeout(gone.current);
       clearTimeout(rising.current);
     },
     [],
@@ -298,7 +341,9 @@ export default function MoreBelowScroll({ arrow, wrapStyle, onCardsShown, handle
   const update = (next: Partial<typeof sizes.current>) => {
     const s = Object.assign(sizes.current, next);
     // What Android does by itself when the content gets shorter, not always saying so
-    if (next.offset === undefined) s.offset = Math.min(s.offset, Math.max(0, s.content - s.viewport));
+    if (next.offset === undefined) s.offset = Math.min(s.offset, Math.max(0, s.content + applied.current - s.viewport));
+    Object.assign(geometry.current, { viewport: s.viewport, content: s.content });
+    if (next.offset === undefined) setMeasured((was) => (was.viewport === s.viewport && was.content === s.content ? was : { viewport: s.viewport, content: s.content }));
     check();
   };
   const below = useMemo(
@@ -316,9 +361,11 @@ export default function MoreBelowScroll({ arrow, wrapStyle, onCardsShown, handle
         cards.current = node ? { node } : null;
         atEnd.current = false;
         away.current = false;
-        panelAsked.current = false;
+        clearTimeout(rising.current);
+        setHasCards(!!node);
+        setAsked(false);
+        pull.value = 0;
         if (node) locate();
-        else showCards(false);
       },
       cardsChanged: () => {
         changedAt.current = Date.now();
@@ -327,27 +374,35 @@ export default function MoreBelowScroll({ arrow, wrapStyle, onCardsShown, handle
       cardsPressed: () => {
         away.current = false;
         handUntil.current = 0;
-        // In use without having scrolled to them: they need the room as much
-        const at = cards.current?.place;
-        if (at && !showsWhole(at, sizes.current)) showCards(true);
       },
       cardsTapped: () => {
-        if (!panelAsked.current) return;
-        panelAsked.current = false;
-        const at = cards.current?.place;
-        if (at && !showsWhole(at, sizes.current)) showCards(true);
+        changedAt.current = Date.now();
+        setAsked(false);
+        locate();
       },
     }),
-    [check, locate, showCards],
+    [check, locate, pull],
   );
-  const asksNow = () => asksPanelBack(cardsShown.current, sizes.current);
-  // The panel slides up and the content rides up with it, so nothing that was in sight ends up under it (LYR-575)
+  const asksNow = () => asksPanelBack(hiddenNow() > 0, visible());
+  // The panel slides up, or on from where a finger left it, and the content rides up with it (LYR-575). Then the
+  // room at the end grows to the whole panel and the scroll takes over the ride
   const panelBack = useCallback(() => {
-    panelAsked.current = true;
-    showCards(false);
+    const to = hiddenNow();
+    if (!to) return;
+    pull.value = withTiming(to, { duration: PANEL_MS, easing: Easing.out(Easing.cubic) });
     clearTimeout(rising.current);
-    rising.current = setTimeout(() => scroll.current?.scrollToEnd({ animated: true }), PANEL_MS);
-  }, [showCards]);
+    rising.current = setTimeout(() => {
+      risen.current = true;
+      setAsked(true);
+    }, PANEL_MS);
+  }, [hiddenNow, pull]);
+  const pulled = useCallback((by: number) => {
+    pull.value = Math.min(Math.max(0, by), hiddenNow());
+  }, [hiddenNow, pull]);
+  const letGo = useCallback(() => {
+    if (pull.value > SWIPE_UP) panelBack();
+    else pull.value = withTiming(0, { duration: PANEL_MS });
+  }, [panelBack, pull]);
   // Android tells JS nothing of a drag it can't scroll with, or takes the touch for its scroll, so a gesture
   // running beside the scroll's own watches for the swipe
   const fromEnd = useRef(false);
@@ -359,25 +414,33 @@ export default function MoreBelowScroll({ arrow, wrapStyle, onCardsShown, handle
           .runOnJS(true)
           .activeOffsetY(-SWIPE_UP)
           .onBegin(() => {
-            fromEnd.current = asksPanelBack(cardsShown.current, sizes.current);
+            fromEnd.current = asksPanelBack(hiddenNow() > 0, visible());
           })
-          .onStart(() => {
-            if (fromEnd.current) panelBack();
+          .onUpdate((e) => {
+            if (fromEnd.current) pulled(-e.translationY);
+          })
+          .onEnd(() => {
+            if (fromEnd.current) letGo();
           }),
       ),
-    [panelBack],
+    [hiddenNow, letGo, pulled, visible],
   );
   const scrolled = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
     const { y } = e.nativeEvent.contentOffset;
     // iOS bounces past the end even when everything fits, which is the swipe itself
-    if (Platform.OS === 'ios' && y > Math.max(0, sizes.current.content - sizes.current.viewport) + SWIPE_UP && asksNow()) panelBack();
+    const end = Math.max(0, sizes.current.content + applied.current - sizes.current.viewport);
+    const bounced = Platform.OS === 'ios' && y > end + SWIPE_UP && geometry.current.moves && sizes.current.offset >= end;
     update({ offset: y });
+    if (bounced && !hasMoreBelow(visible())) {
+      // The bounce has already pulled the panel as far as it went
+      update({ offset: end });
+      panelBack();
+      update({ offset: y });
+    }
     const at = cards.current?.place;
-    if (!at) return;
-    if (sizes.current.offset > 0 && cardsOnScreen(at, sizes.current)) showCards(true);
-    if (Date.now() > handUntil.current) return;
-    atEnd.current = isAtEnd(sizes.current);
-    away.current = !showsWhole(at, sizes.current);
+    if (!at || Date.now() > handUntil.current) return;
+    atEnd.current = isAtEnd(visible());
+    away.current = !showsWhole(at, visible());
   };
   const grabbed = (ms: number) => {
     handUntil.current = Date.now() + ms;
@@ -404,10 +467,11 @@ export default function MoreBelowScroll({ arrow, wrapStyle, onCardsShown, handle
           },
           onTouchMove: (e: GestureResponderEvent) => {
             grabbed(HAND_MS);
-            if (touch.current.fromEnd && touch.current.y - finger(e).pageY > SWIPE_UP) {
-              touch.current.fromEnd = false;
-              panelBack();
-            }
+            if (touch.current.fromEnd) pulled(touch.current.y - finger(e).pageY);
+          },
+          onTouchEnd: () => {
+            if (touch.current.fromEnd) letGo();
+            touch.current.fromEnd = false;
           },
         }
       : undefined;
@@ -417,10 +481,12 @@ export default function MoreBelowScroll({ arrow, wrapStyle, onCardsShown, handle
     if (quiz === undefined) scroll.current?.scrollToEnd({ animated: true });
     else scroll.current?.scrollTo({ y: quiz - 8, animated: true });
   };
+  const flat = StyleSheet.flatten(contentContainerStyle) as ViewStyle | undefined;
   const view = (
-    <ScrollView
+    <Animated.ScrollView
       {...props}
       style={[Platform.OS === 'web' && WEB_STYLE, props.style]}
+      contentContainerStyle={contentContainerStyle}
       ref={scroll}
       scrollEventThrottle={16}
       onScroll={scrolled}
@@ -438,25 +504,50 @@ export default function MoreBelowScroll({ arrow, wrapStyle, onCardsShown, handle
         handUntil.current = 0;
       }}
       onLayout={(e) => update({ viewport: e.nativeEvent.layout.height })}
-      onContentSizeChange={(_, content) => {
-        update({ content });
+      onContentSizeChange={(_, total) => {
+        update({ content: total - applied.current });
+        // The room for the panel pulled back is there: scrolled by as much as the content had ridden up
+        if (risen.current) {
+          risen.current = false;
+          scroll.current?.scrollTo({ y: Math.max(0, total - sizes.current.viewport), animated: false });
+          pull.value = 0;
+        }
         locate();
       }}
     >
       <BelowContext.Provider value={below}>{children}</BelowContext.Provider>
-    </ScrollView>
+      {/* The room for the panel over the end. A view, not padding: the web says nothing of padding that changes the height */}
+      {height > 0 ? <View style={{ height: room, marginTop: -Number(flat?.gap ?? 0) }} pointerEvents="none" /> : null}
+    </Animated.ScrollView>
   );
+  const docked = !!footer || !!panel;
   return (
-    <View {...webHand} style={[styles.wrap, wrapStyle]}>
-      {Platform.OS === 'android' ? <GestureDetector gesture={swipe}>{view}</GestureDetector> : view}
-      {pointing ? <FloatingArrow bonus={bonus} onPress={onArrow} /> : null}
-    </View>
+    <>
+      <View {...webHand} style={[styles.wrap, height > 0 && styles.clip, wrapStyle]}>
+        <Animated.View style={[styles.wrap, contentRide]}>
+          {Platform.OS === 'android' ? <GestureDetector gesture={swipe}>{view}</GestureDetector> : view}
+        </Animated.View>
+        {pointing ? <FloatingArrow bonus={bonus} onPress={onArrow} covered={covered} /> : null}
+      </View>
+      {docked ? (
+        // Over the scroll's bottom by the panel's height, where it slides down and out of sight
+        <View style={[{ marginTop: -(height + columnGap) }, dockStyle]} pointerEvents="box-none">
+          <View style={styles.clip} pointerEvents="box-none">
+            <Animated.View style={[{ gap: columnGap, paddingTop: footerGap ? columnGap : 0, backgroundColor: dockColor }, dockSlide]}>
+              {footer}
+              {panel ? <View onLayout={(e) => setPanelHeight(e.nativeEvent.layout.height)}>{panel}</View> : null}
+            </Animated.View>
+          </View>
+        </View>
+      ) : null}
+    </>
   );
 }
 
 const styles = StyleSheet.create({
   // What a ScrollView takes on its own, so wrapping one doesn't change the layout
   wrap: { flexGrow: 1, flexShrink: 1 },
+  clip: { overflow: 'hidden' },
   mark: { position: 'absolute', top: 0, left: 0, width: 1, height: 1 },
   spot: { position: 'absolute', left: 0, right: 0, bottom: 4, alignItems: 'center' },
   circle: {

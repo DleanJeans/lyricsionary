@@ -534,11 +534,10 @@ export function useCelebrations(shown: WordEntry | null, questionKey: string): S
   return useMemo(() => ({ store: show.store, icons, box, word, arm: show.arm, disarm: show.disarm, check: show.check }), [show]);
 }
 
-/** The skills panel's slide: it stays up until the skills have played on it, even with the bonus Speaking quiz on screen */
-export function PanelPullDown({ down, children }: { down: boolean; children: React.ReactNode }) {
+/** Whether the skills panel stays up: until the skills have played on it, even with the bonus Speaking quiz on screen */
+export function usePanelHeld(): boolean {
   const { active, done } = useCelebrating();
-  const held = active?.origin === 'answer' && active.skills.length > 0 && !done;
-  return <PullDown down={down && !held}>{children}</PullDown>;
+  return active?.origin === 'answer' && active.skills.length > 0 && !done;
 }
 
 export function CelebrationProvider({ stage, children }: { stage: Stage; children: React.ReactNode }) {

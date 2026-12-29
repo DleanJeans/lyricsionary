@@ -47,17 +47,19 @@ export function isAtEnd(sizes: ScrollSizes): boolean {
  * else just far enough to show them down to their bottom edge. Never so far that their top goes off screen,
  * and never back up. null when nothing has to move.
  */
-export function followTo({ top, height }: CardsPlace, atEnd: boolean, sizes: ScrollSizes): number | null {
-  const end = Math.max(0, sizes.content - sizes.viewport);
+export function followTo(
+  { top, height }: CardsPlace,
+  atEnd: boolean,
+  sizes: ScrollSizes,
+  /** Where the end is and what shows the cards' bottom, when the skills panel changes them as it slides (LYR-621) */
+  { end, showing }: { end: number; showing: number } = { end: Math.max(0, sizes.content - sizes.viewport), showing: top + height - sizes.viewport },
+): number | null {
   const from = scrolledTo(sizes);
-  const to = Math.min(end, atEnd ? end : top + height - sizes.viewport, Math.max(0, top - SLACK));
+  const to = Math.min(end, atEnd ? end : showing, Math.max(0, top - SLACK));
   return to > from + 1 ? to : null;
 }
 
-/**
- * Whether the followed cards are on screen, in part at least. Showing them slides the skills panel down, which only
- * makes the view taller, so asking the view as it is can't make the panel flip back and forth (LYR-413).
- */
+/** Whether the followed cards are on screen, in part at least */
 export function cardsOnScreen({ top }: CardsPlace, sizes: ScrollSizes): boolean {
   return !isStillBelow(top, sizes);
 }
@@ -74,9 +76,9 @@ export function pointsBelow(tops: number[], sizes: ScrollSizes): boolean {
 export const SWIPE_UP = 24;
 
 /**
- * Whether a swipe up asks for the skills panel back (LYR-575): the panel is away for the cards and there was
- * nothing left to scroll when the finger went down, so the swipe can't have been meant as a scroll. With the
- * cards fitting the taller view exactly, no scroll could ever bring it back.
+ * Whether a swipe up asks for the skills panel back (LYR-575): the panel is down for the cards and there was
+ * nothing left to scroll when the finger went down, so the swipe can't have been meant as a scroll. It pulls the
+ * panel up with the finger, and it then stays until the cards are tapped.
  */
 export function asksPanelBack(panelAway: boolean, sizes: ScrollSizes): boolean {
   return panelAway && !hasMoreBelow(sizes);

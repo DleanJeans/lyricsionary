@@ -100,7 +100,7 @@ describe('gap under the quiz above the skills panel (LYR-201)', () => {
     expect(session).toMatch(/contentContainerStyle=\{\[styles\.body, dockTouching && styles\.bodyAboveDock\]\}/);
     expect(session).toContain('bodyAboveDock: { paddingBottom: SKILLS_DOCK_GAP }');
     // Under the content, not on the panel: the panel keeps its own spacing
-    expect(session).toContain('skillsDockTouching: { marginTop: -REVIEW_CARD_GAP }');
+    expect(session).toContain('footerGap={!dockTouching}');
   });
 });
 

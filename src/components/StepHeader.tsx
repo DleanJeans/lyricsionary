@@ -5,6 +5,7 @@ import { Colors } from '../constants/theme';
 import CountUpText from './CountUpText';
 import { REVEAL, REVEAL_MS } from './Reveal';
 import { Text } from './Text';
+import WorthPill from './WorthPill';
 
 interface Props {
   flag: string;
@@ -19,7 +20,7 @@ interface Props {
   fraction: number;
   close?: React.ReactNode;
   /** The shown quiz's type, under the bar; in the middle where the quiz's own parts are */
-  quiz?: { name: string; hard: boolean; refresh?: boolean; centered?: boolean };
+  quiz?: { name: string; hard: boolean; refresh?: boolean; centered?: boolean; worth?: number };
 }
 
 const number = (n: number) => n.toLocaleString('en-US');
@@ -69,6 +70,7 @@ export default function StepHeader({ flag, skill, from, goal, points, wordsLeft,
           <Text style={styles.quizName}>{quiz.name}</Text>
           <Text style={[styles.quizTag, { color: quiz.hard ? Colors.danger : Colors.success }]}>{quiz.hard ? 'Hard' : 'Easy'}</Text>
           {quiz.refresh ? <Text style={[styles.quizTag, { color: Colors.primaryLight }]}>Refresh</Text> : null}
+          {quiz.worth !== undefined ? <WorthPill points={quiz.worth} /> : null}
         </View>
       ) : null}
     </View>

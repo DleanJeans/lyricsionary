@@ -748,6 +748,15 @@ export function afterTypeAnswer(word: SkillWord, typeId: string | undefined, cor
 }
 
 /**
+ * The points a right answer to the quiz type would add to the word, over every skill it counts toward
+ * (LYR-620): 25 for each, less what hints take, and 0 where the type has nothing more to give
+ */
+export function answerGain(word: SkillWord, typeId: string | undefined, hints: number, hintPoints: number, now: number, definition?: string): number {
+  const after = { ...word, ...afterTypeAnswer(word, typeId, true, hints > 0, now, definition, hintPoints) };
+  return Math.round(SKILLS.filter((s) => countsSkill(word, s)).reduce((sum, s) => sum + Math.max(0, (skillPoints(after, s) ?? 0) - (skillPoints(word, s) ?? 0)), 0));
+}
+
+/**
  * The quiz type a whole-line answer ticks off for the skill: the word's next one not ticked yet that
  * counts toward it, its own types first, easy ones while the skill is under 50, and no hard one when
  * the skill already had one today. Locked skills count too, since the line asks them anyway.

@@ -35,7 +35,7 @@ import { holdReviewingWords } from '../utils/reviewingWords';
 import { dueTypes, type Quiz } from '../utils/wordQuiz';
 import { offersSayIt, type SayItState } from '../utils/sayLine';
 import { easedTypeId, hintCost, hintCostLabel, hintSegmentLabel, isWritingQuiz, paidHints, PICK_SEGMENT_LABEL, writingHintCost } from '../utils/hintSection';
-import { askableTypes, countsSkill, hintedTypePoints, isBelowA1, isRefreshDue, isTicked, QUIZ_HINT_COST, quizHintedPoints, sayItGain, scoreLevel, SKILLS, type Skill, SKILL_ICONS, SKILL_NAMES, skillType, TYPE_POINTS, wordScore } from '../utils/skills';
+import { answerGain, askableTypes, countsSkill, hintedTypePoints, isBelowA1, isRefreshDue, isTicked, QUIZ_HINT_COST, quizHintedPoints, sayItGain, scoreLevel, SKILLS, type Skill, SKILL_ICONS, SKILL_NAMES, skillType, TYPE_POINTS, wordScore } from '../utils/skills';
 import ContextLyricLine from './ContextLyricLine';
 import { findWordOccurrences } from '../utils/wordOccurrences';
 import { shownDefinition } from '../utils/partOfSpeech';
@@ -74,6 +74,7 @@ import { writesDone } from '../services/storageWrites';
 import { QuizStandingPill, useWarmWordRanking, WordFacts, WrongPill } from './WordStanding';
 import Reveal, { REVEAL, REVEAL_MS } from './Reveal';
 import StepHeader from './StepHeader';
+import WorthPill from './WorthPill';
 import { perfMark, perfMarkPainted, perfTime, usePerfRender } from '../utils/perfLog';
 import SwitchQuizButton from './SwitchQuizButton';
 import { enterGoesNext } from '../utils/quizKeys';
@@ -1544,6 +1545,7 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
                   <Text style={styles.typeTagName} numberOfLines={1}>{typeTag.name}</Text>
                   <Text style={[styles.typeTag, { color: typeTag.hard ? Colors.danger : Colors.success }]}>{typeTag.hard ? 'Hard' : 'Easy'}</Text>
                   {typeTag.refresh ? <Text style={[styles.typeTag, { color: Colors.primaryLight }]}>Refresh</Text> : null}
+                  {typeTag.worth !== undefined ? <WorthPill points={typeTag.worth} /> : null}
                 </View>
               ) : null}
               </View>
@@ -1828,7 +1830,7 @@ function HistoryButton({ onPress }: { onPress: () => void }) {
 }
 
 /** The quiz's type shown in the header beside "Review n of n" */
-type TypeTag = { name: string; hard: boolean; refresh?: boolean; /** The quiz's own parts sit in the middle: spoken, heard, IPA, and wide web's picks */ centered?: boolean };
+type TypeTag = { name: string; hard: boolean; refresh?: boolean; /** The quiz's own parts sit in the middle: spoken, heard, IPA, and wide web's picks */ centered?: boolean; /** Points a right answer adds */ worth?: number };
 
 /** A language's answered/total pill; the quiz's own language pops when its count goes up, after the answer has come in */
 function LanguagePill({ lang, done, all, current }: { lang: string; done: number; all: number; current: boolean }) {
@@ -2227,11 +2229,16 @@ function ReviewQuestion({
   const quizTypeName = (QUIZ_TYPES.find((t) => t.id === typeId)?.label ?? quizTypeInfo?.name)?.replace(/:? no translation$/, '').replace(/, no translation$/, '');
   const typedAnswer = (!!ipa && kind === 'lyric') || !!item.typed;
   const centeredQuiz = !!(speak || listen || ipa) || (!!isWide && !typedAnswer);
+  // What a right answer is worth now, with the hints taken; gone once answered, when the skills show what it earned.
+  // A quiz swapped for an easier pick that keeps nothing is worth 0
+  const worth = answered || practice ? undefined
+    : (pickSwitched && !!pickVersion) || easedKeeps ? 0
+    : answerGain(useStore.getState().words.find((w) => w.id === entry.id) ?? entry, typeId, quizHints, quizHintPoints, Date.now(), context?.definition);
   useEffect(() => {
-    onTypeTag(quizTypeInfo && quizTypeName ? { name: quizTypeName, hard: quizTypeInfo.version === 'hard', refresh: refreshing, centered: centeredQuiz } : null);
+    onTypeTag(quizTypeInfo && quizTypeName ? { name: quizTypeName, hard: quizTypeInfo.version === 'hard', refresh: refreshing, centered: centeredQuiz, worth } : null);
     return () => onTypeTag(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [quizTypeName, quizTypeInfo?.version, refreshing, centeredQuiz]);
+  }, [quizTypeName, quizTypeInfo?.version, refreshing, centeredQuiz, worth]);
   return (
     <View style={styles.question}>
       {/* Where the word stands in the Prioritize list, not tappable: Words would show the answer (LYR-189) */}

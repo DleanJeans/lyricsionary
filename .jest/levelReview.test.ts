@@ -2,7 +2,7 @@ import { readFileSync } from 'fs';
 import { join } from 'path';
 import { cefrOfSkills, cefrProgress, cefrSkills } from '../src/utils/cefr';
 import { answersToStep, closerLabel, nextLevel, nextLevelKind, offeredLevel, reachEndText, readyLabel, savedTarget, levelSkillLabel, targetProgress, targetSkills, wordsLeftLabel, type NextLevel } from '../src/utils/levelReview';
-import { afterTypeAnswer, easyChanges, type Skill } from '../src/utils/skills';
+import { afterTypeAnswer, answerGain, easyChanges, type Skill } from '../src/utils/skills';
 import { reviewSnapshot } from '../src/utils/reviewProgress';
 import { dueTypes, QUIZ_RULES } from '../src/utils/wordQuiz';
 
@@ -97,6 +97,18 @@ describe('Reach the next level (LYR-591)', () => {
     expect(review).toContain('const centeredQuiz = !!(speak || listen || ipa) || (!!isWide && !typedAnswer);');
     expect(levelSkillLabel('average')).toBe('Average');
     expect(levelSkillLabel('meaning')).toBe('Meaning');
+  });
+
+  it("says what a right answer to the quiz is worth, less its hints", () => {
+    const w = word('neu', {}, heard);
+    // One skill for Pick the meaning; Meaning from audio adds to two, Listening scaled to the types it has
+    expect(answerGain(w, 'meaning', 0, 25, now)).toBe(25);
+    expect(answerGain(w, 'meaning-listen', 0, 25, now)).toBe(58);
+    expect(answerGain(w, 'meaning', 1, 10, now)).toBe(10);
+    // Ticked off already: nothing more
+    expect(answerGain({ ...w, ...afterTypeAnswer(w, 'meaning', true, false, now) }, 'meaning', 0, 25, now)).toBe(0);
+    expect(src('components/ReviewSession.tsx')).toContain('<WorthPill points={typeTag.worth} />');
+    expect(src('components/StepHeader.tsx')).toContain('<WorthPill points={quiz.worth} />');
   });
 
   it('really reaches the step once enough of its words are answered right', () => {

@@ -174,9 +174,6 @@ export function nextLevel(p: CefrProgress, words: WordEntry[], now: number, pool
 /** "1 word to A0.1", what's left as the level card says it */
 export const wordsLeftLabel = (left: { goal: string; wordsLeft: number }) => `${left.wordsLeft.toLocaleString('en-US')} ${left.wordsLeft === 1 ? 'word' : 'words'} to ${left.goal}`;
 
-/** "350 points left", beside the bar of a review that goes on until a step */
-export const pointsLeftLabel = (points: number) => `${points.toLocaleString('en-US')} ${points === 1 ? 'point' : 'points'} left`;
-
 export const levelSkillName = (skill: LevelSkill) => (skill === 'average' ? 'average' : SKILL_NAMES[skill]);
 
 /** "Meaning" or "Average": whose level a review goes for, beside its bar */

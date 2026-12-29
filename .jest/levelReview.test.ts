@@ -1,7 +1,7 @@
 import { readFileSync } from 'fs';
 import { join } from 'path';
 import { cefrOfSkills, cefrProgress, cefrSkills } from '../src/utils/cefr';
-import { answersToStep, closerLabel, nextLevel, nextLevelKind, offeredLevel, reachEndText, readyLabel, savedTarget, levelSkillLabel, pointsLeftLabel, targetProgress, targetSkills, wordsLeftLabel, type NextLevel } from '../src/utils/levelReview';
+import { answersToStep, closerLabel, nextLevel, nextLevelKind, offeredLevel, reachEndText, readyLabel, savedTarget, levelSkillLabel, targetProgress, targetSkills, wordsLeftLabel, type NextLevel } from '../src/utils/levelReview';
 import { afterTypeAnswer, easyChanges, type Skill } from '../src/utils/skills';
 import { reviewSnapshot } from '../src/utils/reviewProgress';
 import { dueTypes, QUIZ_RULES } from '../src/utils/wordQuiz';
@@ -73,8 +73,6 @@ describe('Reach the next level (LYR-591)', () => {
     expect(targetProgress(target, known(130))).toMatchObject({ points: 0, fraction: 1 });
     // Words lost on the way leave the bar empty, not below it
     expect(targetProgress(target, known(10)).fraction).toBe(0);
-    expect(pointsLeftLabel(6450)).toBe('6,450 points left');
-    expect(pointsLeftLabel(1)).toBe('1 point left');
   });
 
   it('starts the bar empty where the review started', () => {
@@ -84,17 +82,19 @@ describe('Reach the next level (LYR-591)', () => {
     expect(targetProgress(target, known(65)).fraction).toBe(1);
   });
 
-  it('shows the flag, the points and the step bar in the review header', () => {
+  it('shows the step header: flag, skill, points counting down, the bar between the steps and the words to go', () => {
     const review = src('components/ReviewSession.tsx');
-    expect(review).toContain('getFlagForLanguage(until.language)');
-    expect(review).toContain('<ProgressFill fraction={toStep.fraction} delay={REVEAL.fill} duration={REVEAL_MS} />');
-    // Whose level it is: a skill's or the average's
-    expect(review).toContain('<Text style={styles.stepPoints}>{levelSkillLabel(until.skill)}</Text>');
+    expect(review).toContain('flag={getFlagForLanguage(until.language)}');
+    expect(review).toContain('skill={levelSkillLabel(until.skill)}');
+    expect(review).toContain('from={cefrStep(cefrScale(until.language), until.goalWords - 1).label}');
+    expect(review).toContain('points={toStep.points}');
+    const header = src('components/StepHeader.tsx');
+    expect(header).toContain('<CountUpText style={styles.number} value={points} format={number} />');
+    expect(header).toContain("'words'} to go");
+    expect(header).toContain("textAlign: 'right'");
+    expect(header).toContain("justifyContent: 'center'");
     expect(levelSkillLabel('average')).toBe('Average');
     expect(levelSkillLabel('meaning')).toBe('Meaning');
-    // The points count down to their new number
-    expect(review).toContain('<CountUpText style={styles.stepPoints} value={toStep.points} format={pointsLeftLabel} />');
-    expect(review).toContain('pointsLeftLabel(toStep.points)');
   });
 
   it('really reaches the step once enough of its words are answered right', () => {

@@ -73,7 +73,7 @@ import { canAskSpeaking } from '../services/speechRecognition';
 import { writesDone } from '../services/storageWrites';
 import { QuizStandingPill, useWarmWordRanking, WordFacts, WrongPill } from './WordStanding';
 import Reveal, { REVEAL, REVEAL_MS } from './Reveal';
-import CountUpText from './CountUpText';
+import StepHeader from './StepHeader';
 import { perfMark, perfMarkPainted, perfTime, usePerfRender } from '../utils/perfLog';
 import SwitchQuizButton from './SwitchQuizButton';
 import { enterGoesNext } from '../utils/quizKeys';
@@ -85,8 +85,8 @@ import { useAnswerIpa } from '../hooks/useAnswerIpa';
 import QuickBonusBar from './QuickBonusBar';
 import { seenInLines, seenLinesOf, type SeenLine } from '../utils/quickBonus';
 import { dueCountAt } from '../utils/reviewReminder';
-import { cefrOfSkills, type CefrProgress } from '../utils/cefr';
-import { levelNow, levelSkillLabel, nextLevel, offeredLevel, pointsLeftLabel, targetProgress, wordsLeftLabel, type LevelTarget } from '../utils/levelReview';
+import { cefrOfSkills, type CefrProgress, cefrScale, cefrStep } from '../utils/cefr';
+import { levelNow, levelSkillLabel, nextLevel, offeredLevel, targetProgress, wordsLeftLabel, type LevelTarget } from '../utils/levelReview';
 import { levelQuizWords, levelQuizzes } from '../navigation/levelReview';
 import { useNextLevels } from '../hooks/useNextLevels';
 import { NextLevelStrip, ReachEnd } from './ReachLevel';
@@ -232,11 +232,11 @@ function Shell({ inline, visible = true, onRequestClose, isWide, children }: { i
 const GAP = '_____';
 
 /** The bar's fill, sliding to its new width as each quiz is answered */
-function ProgressFill({ fraction, delay = 0, duration = 450 }: { fraction: number; delay?: number; duration?: number }) {
+function ProgressFill({ fraction }: { fraction: number }) {
   const width = useSharedValue(fraction);
   useEffect(() => {
-    width.value = withDelay(delay, withTiming(Math.max(0, Math.min(1, fraction)), { duration, easing: Easing.out(Easing.cubic) }));
-  }, [fraction, delay, duration, width]);
+    width.value = withTiming(Math.max(0, Math.min(1, fraction)), { duration: 450, easing: Easing.out(Easing.cubic) });
+  }, [fraction, width]);
   const style = useAnimatedStyle(() => ({ width: `${width.value * 100}%` }));
   return <Animated.View style={[styles.progressFill, style]} />;
 }
@@ -1232,8 +1232,6 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
   const reviewLabel = until && toStep
     ? toStep.reached ? `${until.goal} reached` : wordsLeftLabel({ goal: until.goal, wordsLeft: toStep.wordsLeft })
     : `Review ${index + 1 + doneBefore} of ${plannedTotal + doneBefore}`;
-  // The level's flag leads the header of a review that goes on until a step
-  const headerFlag = until && toStep && !isRetry ? `${getFlagForLanguage(until.language)} ` : '';
   // The last quiz built so far is answered while more are coming: Next waits for the next one
   const waitingForQuiz = (!!growing || (untilMore && !lastOne)) && index + 1 >= firstTries.length;
   const finished = !!session && index >= items.length && !growing && !untilMore;
@@ -1490,6 +1488,20 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
   // so the quiz's content ends with this gap, clear of the panel once scrolled to the bottom (LYR-201)
   const dockTouching = skillsDocked && !checkShown && !nextShown && !buildingShown;
   const bottomPad = !inline && buildingShown ? { paddingBottom: Math.max(insets.bottom, 48) / 2 } : null;
+  const closeButtons = (
+    <>
+      {!inline && (
+        <TouchableOpacity {...shortcut('A')} onPress={onClose} disabled={!!building} style={building ? { opacity: 0.3 } : undefined} hitSlop={8} accessibilityRole="button" accessibilityLabel="Close review">
+          <Ionicons name="close" size={22} color={Colors.textSecondary} />
+        </TouchableOpacity>
+      )}
+      {showsCancelReview(inline, !!session, finished) && (
+        <TouchableOpacity {...shortcut('A')} onPress={chooseAgain} hitSlop={8} accessibilityRole="button" accessibilityLabel={cancelReviewLabel(!!onChoose, !!onDone)}>
+          <Ionicons name="close" size={22} color={Colors.textSecondary} />
+        </TouchableOpacity>
+      )}
+    </>
+  );
   return (
     <CelebrationProvider stage={celebrations}>
     <Shell inline={inline} visible={!hidden} onRequestClose={onClose} isWide={isWide}>
@@ -1500,41 +1512,48 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
               ))}
             </View>
           )}
-          <View style={styles.header}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flexShrink: 1 }}>
-            <Text style={styles.title}>
-              {!session
-                ? `${dueItems.length} words due`
-                : preview
-                  ? 'Preview, not saved'
-                  : finished
-                  ? 'Review done'
-                  : isRetry
-                    ? `Once more: ${index - firstTries.length + 1} of ${retries.length}`
-                    : `${headerFlag}${reviewLabel}`}
-            </Text>
-            {typeTag && session && !finished && !typePicker ? (
-              <View style={styles.typeTagRow}>
-                <Text style={styles.typeTagName} numberOfLines={1}>{typeTag.name}</Text>
-                <Text style={[styles.typeTag, { color: typeTag.hard ? Colors.danger : Colors.success }]}>{typeTag.hard ? 'Hard' : 'Easy'}</Text>
-                {typeTag.refresh ? <Text style={[styles.typeTag, { color: Colors.primaryLight }]}>Refresh</Text> : null}
+          {until && toStep && !isRetry && !!session && !finished && !typePicker ? (
+            <StepHeader
+              flag={getFlagForLanguage(until.language)}
+              skill={levelSkillLabel(until.skill)}
+              from={cefrStep(cefrScale(until.language), until.goalWords - 1).label}
+              goal={until.goal}
+              points={toStep.points}
+              wordsLeft={toStep.wordsLeft}
+              fraction={toStep.fraction}
+              close={closeButtons}
+              quiz={typeTag ?? undefined}
+            />
+          ) : (
+            <>
+            <View style={styles.header}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flexShrink: 1 }}>
+              <Text style={styles.title}>
+                {!session
+                  ? `${dueItems.length} words due`
+                  : preview
+                    ? 'Preview, not saved'
+                    : finished
+                    ? 'Review done'
+                    : isRetry
+                      ? `Once more: ${index - firstTries.length + 1} of ${retries.length}`
+                      : reviewLabel}
+              </Text>
+              {typeTag && session && !finished && !typePicker ? (
+                <View style={styles.typeTagRow}>
+                  <Text style={styles.typeTagName} numberOfLines={1}>{typeTag.name}</Text>
+                  <Text style={[styles.typeTag, { color: typeTag.hard ? Colors.danger : Colors.success }]}>{typeTag.hard ? 'Hard' : 'Easy'}</Text>
+                  {typeTag.refresh ? <Text style={[styles.typeTag, { color: Colors.primaryLight }]}>Refresh</Text> : null}
+                </View>
+              ) : null}
               </View>
-            ) : null}
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16 }}>
+                {!session && <HistoryButton onPress={() => { stepAside(); openReviewHistory(); }} />}
+                {closeButtons}
+              </View>
             </View>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16 }}>
-              {!session && <HistoryButton onPress={() => { stepAside(); openReviewHistory(); }} />}
-              {!inline && (
-                <TouchableOpacity {...shortcut('A')} onPress={onClose} disabled={!!building} style={building ? { opacity: 0.3 } : undefined} hitSlop={8} accessibilityRole="button" accessibilityLabel="Close review">
-                  <Ionicons name="close" size={22} color={Colors.textSecondary} />
-                </TouchableOpacity>
-              )}
-              {showsCancelReview(inline, !!session, finished) && (
-                <TouchableOpacity {...shortcut('A')} onPress={chooseAgain} hitSlop={8} accessibilityRole="button" accessibilityLabel={cancelReviewLabel(!!onChoose, !!onDone)}>
-                  <Ionicons name="close" size={22} color={Colors.textSecondary} />
-                </TouchableOpacity>
-              )}
-            </View>
-          </View>
+            </>
+          )}
           {typePicker && (
             <ScrollView style={inline ? styles.inlineBody : undefined} contentContainerStyle={[styles.body, { paddingBottom: 16 + insets.bottom }]}>
               <Text style={styles.summaryText}>Try a quiz type</Text>
@@ -1568,17 +1587,7 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
               </TouchableOpacity>
             </ScrollView>
           )}
-          {session && !finished && !typePicker && (until && toStep && !isRetry ? (
-            // A bar of the step itself, full once it's reached, with the points it still takes
-            <View style={styles.stepRow} accessibilityLabel={`${levelSkillLabel(until.skill)}: ${toStep.reached ? `${until.goal} reached` : `${pointsLeftLabel(toStep.points)} to ${until.goal}`}`}>
-              <Text style={styles.stepPoints}>{levelSkillLabel(until.skill)}</Text>
-              <View style={[styles.progressBar, styles.stepBar]}>
-                {/* Fills as the points count down, when the answer's other numbers move */}
-                <ProgressFill fraction={toStep.fraction} delay={REVEAL.fill} duration={REVEAL_MS} />
-              </View>
-              <CountUpText style={styles.stepPoints} value={toStep.points} format={pointsLeftLabel} />
-            </View>
-          ) : (
+          {session && !finished && !typePicker && !(until && toStep && !isRetry) && (
             <SegmentedProgress
               done={bar.results.length}
               answers={bar.results}
@@ -1587,7 +1596,7 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
               firstTotal={plannedTotal + doneBefore}
               retryCount={until && !isRetry ? 0 : retries.length}
             />
-          ))}
+          )}
           <MoreBelowScroll arrow={nextShown || (finished && !onDone)} handle={below} onCardsShown={setSayShown} wrapStyle={typePicker ? { display: 'none' } : inline ? styles.inlineBody : undefined} style={inline ? styles.inlineBody : undefined} contentContainerStyle={[styles.body, dockTouching && styles.bodyAboveDock]} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
             {!session && building ? (
               <View style={[styles.summary, { paddingBottom: 16 + insets.bottom }]}>
@@ -2880,9 +2889,6 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   segments: { flexDirection: 'row', gap: 3 },
-  stepRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  stepBar: { flex: 1 },
-  stepPoints: { fontSize: 12, fontWeight: '700', color: Colors.textSecondary, fontVariant: ['tabular-nums'] },
   segment: { flex: 1, height: 4, borderRadius: 2, backgroundColor: Colors.surfaceLight, overflow: 'hidden' },
   progressFill: {
     height: '100%',

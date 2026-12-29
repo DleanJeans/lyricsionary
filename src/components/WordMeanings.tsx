@@ -5,7 +5,7 @@ import Animated, { FadeIn, FadeOut, LayoutAnimationConfig, LinearTransition } fr
 import { Colors, getMasteryLevelColor } from '../constants/theme';
 import { barTapValue, pillColumnWidth, pillRoom, type MeaningBar } from '../utils/meaningBars';
 import { scoreLevel, type SkillSetting } from '../utils/skills';
-import type { SavedMeaning, SuggestedMeaning } from '../utils/wordMeanings';
+import type { SavedMeaning, SuggestedMeaning, SuggestionList } from '../utils/wordMeanings';
 import { useBarUndos, type Undo } from './barUndo';
 import MarqueeRow from './MarqueeRow';
 import WordTypeGroups from './WordTypeGroups';
@@ -24,6 +24,8 @@ const PILL_HEIGHT = 36;
 interface WordMeaningsProps {
   saved: SavedMeaning[];
   suggested: SuggestedMeaning[];
+  /** Whether those show: in full, behind a line that opens them, or not, as the open context card has them (LYR-629) */
+  list: SuggestionList;
   /** The meaning picked: a saved one's contexts, or the unsaved sentence using a Wiktionary one, are outlined */
   selectedKey?: string;
   onSelect: (key: string | undefined) => void;
@@ -40,14 +42,22 @@ interface WordMeaningsProps {
  * Word Details' Meanings: a solid pill for each meaning the contexts use (tap to highlight those
  * contexts) beside its Meaning bar (tap a half to set it),
  * and dashed pills for Wiktionary meanings no context uses yet (tap to jump to an unsaved sentence
- * using it, when there is one; nothing is saved)
+ * using it, when there is one; nothing is saved). While a context card is open those are in the card instead
  */
-export default function WordMeanings({ saved, suggested, selectedKey, onSelect, bars, unsavedPoints = 0, onSetMeaning, scope }: WordMeaningsProps) {
+export default function WordMeanings({ saved, suggested, list, selectedKey, onSelect, bars, unsavedPoints = 0, onSetMeaning, scope }: WordMeaningsProps) {
   const undos = useBarUndos(`meanings ${scope}`);
   // The rows' width and each pill's own, which size the pills' column
   const [rowWidth, setRowWidth] = useState(0);
   const [pillWidths, setPillWidths] = useState<Record<string, number>>({});
-  if (saved.length === 0 && suggested.length === 0) return null;
+  const [listOpen, setListOpen] = useState(false);
+  const listed = list !== 'hidden' && suggested.length > 0;
+  if (saved.length === 0 && !listed) return null;
+  const more = `${suggested.length} ${saved.length > 0 ? 'more ' : ''}on Wiktionary`;
+  const toggleList = () => {
+    setListOpen(!listOpen);
+    // A sentence outlined by one of these meanings, which are about to be out of sight
+    if (listOpen && selectedKey && suggested.some((m) => m.key === selectedKey)) onSelect(undefined);
+  };
   const nameWidth = pillColumnWidth(saved.flatMap((m) => pillWidths[m.key] || []), rowWidth);
   const nameStyle = [styles.name, nameWidth !== undefined && { width: nameWidth }];
   return (
@@ -55,7 +65,7 @@ export default function WordMeanings({ saved, suggested, selectedKey, onSelect, 
     <View style={styles.section}>
       <View style={styles.header}>
         <Text style={styles.label}>Meanings</Text>
-        {suggested.length > 0 && <Text style={styles.hint}>dashed = from Wiktionary</Text>}
+        {listed && list === 'full' && <Text style={styles.hint}>dashed = from Wiktionary</Text>}
       </View>
       {saved.length > 0 && (
         <View style={styles.rows} onLayout={(e) => setRowWidth(e.nativeEvent.layout.width)}>
@@ -164,7 +174,22 @@ export default function WordMeanings({ saved, suggested, selectedKey, onSelect, 
           })}
         </View>
       )}
-      {suggested.length > 0 && (
+      {listed && list === 'line' && (
+        <TouchableOpacity
+          style={styles.more}
+          onPress={toggleList}
+          accessibilityRole="button"
+          accessibilityLabel={more}
+          accessibilityState={{ expanded: listOpen }}
+        >
+          <Ionicons name="book-outline" size={15} color={Colors.primaryLight} />
+          <Text style={styles.moreText}>{more}</Text>
+          <Ionicons name={listOpen ? 'chevron-up' : 'chevron-down'} size={14} color={Colors.primaryLight} />
+        </TouchableOpacity>
+      )}
+      {listed && (list === 'full' || listOpen) && (
+        // The list comes and goes at once; only a meaning joining or leaving it fades
+        <LayoutAnimationConfig skipEntering skipExiting>
         <WordTypeGroups items={suggested} chipHeight={PILL_HEIGHT}>
           {(meaning) => (
             <Animated.View key={meaning.key} style={styles.chip} {...ANIMATE}>
@@ -172,6 +197,7 @@ export default function WordMeanings({ saved, suggested, selectedKey, onSelect, 
             </Animated.View>
           )}
         </WordTypeGroups>
+        </LayoutAnimationConfig>
       )}
     </View>
     </LayoutAnimationConfig>
@@ -222,6 +248,8 @@ const styles = StyleSheet.create({
     color: Colors.textSecondary,
   },
   rows: { gap: 2 },
+  more: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 6, minHeight: 40 },
+  moreText: { fontSize: 14, color: Colors.primaryLight },
   measure: { height: 0, overflow: 'hidden' },
   measureRoom: { width: 2000, alignItems: 'flex-start' },
   row: { flexDirection: 'row', alignItems: 'center', gap: 8 },

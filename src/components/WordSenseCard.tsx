@@ -10,7 +10,7 @@ import MarqueeRow from './MarqueeRow';
 import Animated, { LinearTransition } from 'react-native-reanimated';
 import AnimatedHeight from './AnimatedHeight';
 import { PickGhosts, PICK_MS, usePickFlight } from './SuggestionFlight';
-import { arranged, chipId, NO_SLOTS, suggestionKey, swapped, swapPartner } from '../utils/suggestionSlots';
+import { pickedSuggestion } from '../utils/wordMeanings';
 import SongContextBlock from './SongContextBlock';
 import LineNote from './LineNote';
 import LowercaseIcon from './LowercaseIcon';
@@ -24,7 +24,7 @@ import WordTypeGroups from './WordTypeGroups';
 import SelectableTranslation from './SelectableTranslation';
 import type { WiktionaryDefinition } from '../utils/wiktionary';
 import { suggestEmoji } from '../utils/emojiSuggestion';
-import { findPartOfSpeech, PARTS_OF_SPEECH, shownDefinition, typedOver, type PartOfSpeech } from '../utils/partOfSpeech';
+import { findPartOfSpeech, normalizePartOfSpeech, PARTS_OF_SPEECH, shownDefinition, typedOver, type PartOfSpeech } from '../utils/partOfSpeech';
 
 interface WordSenseCardProps {
   context: string;
@@ -176,19 +176,19 @@ export default function WordSenseCard({
 
   const pickFlight = usePickFlight();
   const { flight } = pickFlight;
-  const [slots, setSlots] = useState(NO_SLOTS);
+  // Wiktionary's meanings, each in its own place. The one in the meaning box stays among them, outlined (LYR-629)
+  const suggestions = isRemoved ? [] : definitionSuggestions ?? [];
+  const pickedMeaning = pickedSuggestion(suggestions, definition, shownType);
   const pickSuggestion = (suggestion: WiktionaryDefinition) => {
-    const old = swapPartner(definitionSuggestions ?? [], definition, suggestion);
-    const key = suggestionKey(suggestion);
-    void pickFlight.pick(
-      chipId(slots, key),
-      shownDefinition(suggestion.text, suggestion.partOfSpeech),
-      shown,
-      !!old,
-      () => {
-        if (old) setSlots((current) => swapped(current, key, suggestionKey(old)));
-        onDefinitionChange(suggestion.text);
-      }
+    if (suggestion === pickedMeaning) return;
+    const type = normalizePartOfSpeech(suggestion.partOfSpeech);
+    // The same word as another type: only the type changes
+    if (suggestion.text === definition) {
+      if (type) onPartOfSpeechChange?.(type);
+      return;
+    }
+    void pickFlight.pick(suggestionKey(suggestion), shownDefinition(suggestion.text, suggestion.partOfSpeech), shown, () =>
+      onDefinitionChange(suggestion.text, undefined, type)
     );
   };
 
@@ -244,9 +244,6 @@ export default function WordSenseCard({
       ) : null}
     </>
   ) : null;
-
-  // The Wiktionary meanings to pick from, without the one already in the field
-  const otherSuggestions = isRemoved ? [] : arranged(definitionSuggestions ?? [], slots).filter((s) => (s.description ?? s.text) !== definition);
 
   const open = expanded || isRemoved;
   // The line's note lives on the song, so it shows on every word's card for this line and under it in Learn
@@ -486,7 +483,6 @@ export default function WordSenseCard({
           <View
             ref={pickFlight.box}
             collapsable={false}
-            onLayout={pickFlight.onBoxLayout}
             style={[styles.meaningWrap, !canLowercase && styles.meaningWrapFill, flight && styles.unseen]}
           >
             <Text style={styles.meaningMeasure}>{shown || 'Definition'}</Text>
@@ -642,39 +638,38 @@ export default function WordSenseCard({
         </View>
       ) : null}
       {isRemoved && noteSong ? <LineNote key={context} song={noteSong} line={context} style={styles.lineNote} /> : null}
-      {!isRemoved && !!definitionSuggestions?.length && (
-        // Slides to its new height as chips leave or wrap differently
+      {suggestions.length > 0 && (
+        // Slides to its new height as more chips come
         <AnimatedHeight>
-          {otherSuggestions.length > 0 && (
-            <View style={styles.suggestions}>
-              <Text style={styles.suggestionsLabel}>Wiktionary</Text>
-              <WordTypeGroups items={otherSuggestions} chipHeight={SUGGESTION_HEIGHT}>
-                {(suggestion) => {
-                  const text = shownDefinition(suggestion.description ?? suggestion.text, suggestion.partOfSpeech);
-                  const id = chipId(slots, suggestionKey(suggestion));
-                  return (
-                    <Animated.View
-                      key={id}
-                      ref={pickFlight.chipRef(id)}
-                      collapsable={false}
-                      onLayout={pickFlight.onChipLayout(id)}
-                      style={styles.suggestionSlot}
-                      layout={LinearTransition.duration(PICK_MS)}
+          <View style={styles.suggestions}>
+            <Text style={styles.suggestionsLabel}>Wiktionary</Text>
+            <WordTypeGroups items={suggestions} chipHeight={SUGGESTION_HEIGHT}>
+              {(suggestion) => {
+                const text = shownDefinition(suggestion.description ?? suggestion.text, suggestion.partOfSpeech);
+                const id = suggestionKey(suggestion);
+                const picked = suggestion === pickedMeaning;
+                return (
+                  <Animated.View
+                    key={id}
+                    ref={pickFlight.chipRef(id)}
+                    collapsable={false}
+                    style={styles.suggestionSlot}
+                    layout={LinearTransition.duration(PICK_MS)}
+                  >
+                    <TouchableOpacity
+                      style={[styles.suggestionButton, picked && styles.suggestionPicked]}
+                      onPress={() => pickSuggestion(suggestion)}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Use definition: ${text}`}
+                      accessibilityState={{ selected: picked }}
                     >
-                      <TouchableOpacity
-                        style={styles.suggestionButton}
-                        onPress={() => pickSuggestion(suggestion)}
-                        accessibilityRole="button"
-                        accessibilityLabel={`Use definition: ${text}`}
-                      >
-                        <Text style={[styles.suggestionText, flight?.chip === id && styles.unseen]}>{text}</Text>
-                      </TouchableOpacity>
-                    </Animated.View>
-                  );
-                }}
-              </WordTypeGroups>
-            </View>
-          )}
+                      <Text style={styles.suggestionText}>{text}</Text>
+                    </TouchableOpacity>
+                  </Animated.View>
+                );
+              }}
+            </WordTypeGroups>
+          </View>
         </AnimatedHeight>
       )}
 
@@ -725,6 +720,8 @@ const ARROW_SIZE = 32;
 const SUGGESTION_HEIGHT = 36;
 // The hold hint shows from this many highlighted words
 const HINT_WORDS = 3;
+/** One of Wiktionary's meanings, told from the same word as another type */
+const suggestionKey = (s: WiktionaryDefinition) => `${s.partOfSpeech}-${s.description ?? s.text}`;
 const LOWERCASE_HEIGHT = 28;
 // The meaning and its invisible copy must lay out alike
 const MEANING_TEXT = { fontSize: 15, lineHeight: 20, paddingVertical: (ROW_HEIGHT - 2 - 20) / 2 };
@@ -1052,6 +1049,14 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     borderWidth: 1,
     borderColor: Colors.border,
+  },
+  // Its thicker border takes from its padding, so the chip keeps its size
+  suggestionPicked: {
+    borderWidth: 2,
+    paddingHorizontal: 11,
+    paddingVertical: 7,
+    borderColor: Colors.primaryLight,
+    backgroundColor: 'rgba(108, 92, 231, 0.18)',
   },
   suggestionText: {
     color: Colors.text,

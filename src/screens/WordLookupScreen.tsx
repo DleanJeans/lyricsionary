@@ -71,7 +71,8 @@ import WordSenseList, { type WordSenseData } from '../components/WordSenseList';
 import { keptMeaning } from '../utils/keptMeaning';
 import { followLineMeanings, isHiddenBare, isHiddenBlank } from '../utils/hiddenBlankSense';
 import WordMeanings from '../components/WordMeanings';
-import { wordMeanings } from '../utils/wordMeanings';
+import { suggestionList, wordMeanings } from '../utils/wordMeanings';
+import { useOpenContext } from '../hooks/useOpenContext';
 import { Colors, ui, Radius } from '../constants/theme';
 import { getEndonym, isSameLanguage } from '../constants/languages';
 import { isIpaKept, isWordIgnored, useStore } from '../store/useStore';
@@ -1354,7 +1355,10 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
     () => wordMeanings(wordSenses.filter((b) => !isHiddenBare(b, wordSenses)), shownSuggestions, unsavedContexts),
     [wordSenses, shownSuggestions, unsavedContexts]
   );
-  const hasMeanings = meaningPills.saved.length + meaningPills.suggested.length > 0;
+  const openContext = useOpenContext(wordSenses, cardAnchor.openUid, !(source === 'Words' && !songId), cardAnchor.showTop);
+  // Wiktionary's meanings show once: in the open card, else up in the Meanings section (LYR-629)
+  const meaningList = suggestionList(openContext.uid !== undefined, openContext.hasCards);
+  const hasMeanings = meaningPills.saved.length > 0 || (meaningList !== 'hidden' && meaningPills.suggested.length > 0);
   // Each saved meaning's Meaning bar, from the word or the base or form holding its cards (LYR-424)
   const bars = useMemo(
     () =>
@@ -1386,7 +1390,7 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
   const [highlightedMeaning, setHighlightedMeaning] = useState<string | undefined>();
   // A meaning nothing uses anymore (edited away, removed, saved) stops highlighting
   const shownMeaning = meaningPills.saved.some((m) => m.key === highlightedMeaning) ? highlightedMeaning : undefined;
-  const highlightedUnsaved = meaningPills.suggested.find((m) => m.key === highlightedMeaning)?.unsavedKey;
+  const highlightedUnsaved = meaningList === 'hidden' ? undefined : meaningPills.suggested.find((m) => m.key === highlightedMeaning)?.unsavedKey;
   const unsavedCardRefs = useRef(new Map<string, View>());
   const selectMeaning = (key: string | undefined) => {
     setHighlightedMeaning(key);
@@ -2039,6 +2043,7 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
             key={lookupKey}
             saved={meaningPills.saved}
             suggested={meaningPills.suggested}
+            list={meaningList}
             selectedKey={shownMeaning ?? (highlightedUnsaved ? highlightedMeaning : undefined)}
             onSelect={selectMeaning}
             bars={bars}
@@ -2069,12 +2074,12 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
             onEmojiPress={setEmojiPickerIndex}
             onRemoveWordSense={removeWordSense}
             onUndoRemove={undoRemoveWordSense}
-            openByDefault={!(source === 'Words' && !songId)}
+            openUid={openContext.uid}
+            onOpen={openContext.open}
             highlightedMeaning={shownMeaning}
-            anchorUid={cardAnchor.openUid}
             cardRef={cardAnchor.cardRef}
             onCardLayout={cardAnchor.hold}
-            onFold={cardAnchor.showTop}
+            onFold={openContext.fold}
             onTranslationPicked={(block, text) => {
               // Kept on the saved word at once, unless other edits wait for Save, which then keeps it with them
               if (hasChanges) return;

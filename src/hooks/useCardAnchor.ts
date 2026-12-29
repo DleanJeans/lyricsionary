@@ -270,7 +270,10 @@ export function useCardAnchor(
       if (!card || !contentRef.current) return;
       card.measureLayout(contentRef.current, (_x, y) => {
         const top = y + spacer();
-        if (top < scrollY.current) scrollRef.current?.scrollTo({ y: Math.max(0, top - START_OFFSET), animated: true });
+        if (top >= scrollY.current) return;
+        // Where this scroll takes the page counts, also right after the page was put in place
+        put.current = null;
+        scrollRef.current?.scrollTo({ y: Math.max(0, top - START_OFFSET), animated: true });
       });
     },
     /** A card is about to be edited: it stays where it is while what's above it changes height */

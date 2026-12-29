@@ -64,3 +64,24 @@ export function wordMeanings(
   }
   return { saved, suggested };
 }
+
+/**
+ * How the Meanings section shows the Wiktionary meanings no context uses, so they're on the page only once (LYR-629): not at
+ * all while a context card is open, which has them itself; as one line that opens them while every card is folded; and in
+ * full for a word with no card
+ */
+export type SuggestionList = 'hidden' | 'line' | 'full';
+export const suggestionList = (cardOpen: boolean, hasCards: boolean): SuggestionList => (cardOpen ? 'hidden' : hasCards ? 'line' : 'full');
+
+/** The Wiktionary meaning a context's definition is, of the same word type when several say the same. Undefined for one typed */
+export function pickedSuggestion(
+  suggestions: WiktionaryDefinition[],
+  definition: string,
+  partOfSpeech?: PartOfSpeech
+): WiktionaryDefinition | undefined {
+  const key = meaningKey(definition);
+  if (!key) return undefined;
+  const same = suggestions.filter((s) => s.text === definition || s.description === definition);
+  const found = same.length ? same : suggestions.filter((s) => meaningKey(s.text) === key);
+  return found.find((s) => normalizePartOfSpeech(s.partOfSpeech) === partOfSpeech) ?? found[0];
+}

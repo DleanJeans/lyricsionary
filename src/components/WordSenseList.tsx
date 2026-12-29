@@ -2,7 +2,7 @@ import { bookLabels, useBooks, type BookLabel } from '../store/useBooks';
 import { useSnippets } from '../store/useSnippets';
 import { snippetIdOf, snippetPlace, snippetSource } from '../utils/snippets/snippets';
 import { isHiddenBare, isHiddenBlank } from '../utils/hiddenBlankSense';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import WordSenseCard from './WordSenseCard';
 import DeepLWorker from './DeepLWorker';
@@ -17,7 +17,6 @@ import type { WiktionaryDefinition } from '../utils/wiktionary';
 import type { PartOfSpeech } from '../utils/partOfSpeech';
 import type { BookPlace, HighlightPart } from '../types';
 import { meaningKey } from '../utils/wordMeanings';
-import { openContextUid } from '../utils/openContext';
 
 export interface WordSenseData {
   uid: number;
@@ -73,18 +72,17 @@ interface WordSenseListProps {
   onEmojiPress: (index: number) => void;
   onRemoveWordSense: (index: number) => void;
   onUndoRemove: () => void;
-  /** False when opened from the Words screen: no context is open until one is tapped */
-  openByDefault?: boolean;
+  /** The one card that's open (useOpenContext): it has Wiktionary's suggestions, the others fold */
+  openUid?: number;
+  onOpen: (uid: number) => void;
   /** A meaning picked in the Meanings section: its contexts are outlined, the others dimmed */
   highlightedMeaning?: string;
-  /** The card a lookup opened onto, open unless another one is tapped (LYR-259) */
-  anchorUid?: number;
   /** Each card's view, to keep it where it was on screen across a lookup */
   cardRef?: (uid: number, view: View | null) => void;
   /** A card moved or changed size */
   onCardLayout?: () => void;
   /** A card was folded with its arrow (LYR-426) */
-  onFold?: (uid: number) => void;
+  onFold: (uid: number) => void;
   /** A sentence of the version beside a book was picked as a context's translation (LYR-237), to keep on the saved word */
   onTranslationPicked?: (block: WordSenseData, text: string) => void;
 }
@@ -123,9 +121,9 @@ export default function WordSenseList({
   onEmojiPress,
   onRemoveWordSense,
   onUndoRemove,
-  openByDefault = true,
+  openUid,
+  onOpen,
   highlightedMeaning,
-  anchorUid,
   cardRef,
   onCardLayout,
   onFold,
@@ -197,7 +195,6 @@ export default function WordSenseList({
     setTranslating(null);
   };
 
-  // One context is open at a time, so its Wiktionary suggestions show once; the others fold
   // A book read with a version beside it (LYR-237): the tapped sentence's match there, and the sentence picker
   const besideLookup = useBesideSentences((s) => s.lookup);
   const besidePicks = useBesideSentences((s) => s.picks);
@@ -217,26 +214,7 @@ export default function WordSenseList({
     setPickingUid(null);
   };
 
-  const [openUid, setOpenUid] = useState<number | undefined>();
-  const [foldedUid, setFoldedUid] = useState<number | undefined>();
-  const openCard = (uid: number) => {
-    setOpenUid(uid);
-    setFoldedUid(undefined);
-  };
-  const foldCard = (uid: number) => {
-    setFoldedUid(uid);
-    onFold?.(uid);
-  };
   const isHidden = (block: WordSenseData) => isHiddenBlank(block) || isHiddenBare(block, wordSenses);
-  const shownSenses = wordSenses.filter((b) => !isHidden(b));
-  const shownOpenUid = openContextUid(wordSenses, shownSenses, { openUid, foldedUid, anchorUid, openByDefault });
-  // Open a context as soon as it's added
-  const previousCount = useRef(wordSenses.length);
-  useEffect(() => {
-    const last = wordSenses[wordSenses.length - 1];
-    if (wordSenses.length > previousCount.current && last?.isNew) setOpenUid(last.uid);
-    previousCount.current = wordSenses.length;
-  }, [wordSenses]);
 
   const items: SenseListItem[] = [];
   let senseIndex = 0;
@@ -375,9 +353,9 @@ export default function WordSenseList({
               besideMissing={beside && !shownTranslation ? `No sure match in ${besideTitle} for this sentence.` : undefined}
               onPickSentence={beside ? () => setPickingUid(block.uid) : undefined}
               onWordPress={onWordPress ? (tapped, tappedOccurrence) => onWordPress(tapped, tappedOccurrence, block) : undefined}
-              expanded={block.uid === shownOpenUid}
-              onExpand={() => openCard(block.uid)}
-              onCollapse={() => foldCard(block.uid)}
+              expanded={block.uid === openUid}
+              onExpand={() => onOpen(block.uid)}
+              onCollapse={() => onFold(block.uid)}
             />
           </View>
         );

@@ -1,12 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { View, StyleSheet, type LayoutChangeEvent } from 'react-native';
+import { View, StyleSheet } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 import { Colors } from '../constants/theme';
 
 /**
- * LYR-563: picking a Wiktionary meaning sends its text from the chip up into the meaning box, and the meaning it
- * replaced either down into that chip (when the two swap) or out of sight. The meaning itself is set at once; only
- * copies of the two texts move, over the real ones, which stay unseen until the copies arrive.
+ * LYR-563: picking a Wiktionary meaning sends a copy of its text from the chip up into the meaning box, where the meaning
+ * it replaced fades. The chip stays as it is (LYR-629). The meaning itself is set at once; the box's own text stays
+ * unseen until the copy arrives.
  */
 
 export const PICK_MS = 280;
@@ -19,8 +19,7 @@ const LINE = 20;
 
 type Node = View | null | undefined;
 interface Point { x: number; y: number; fontSize: number }
-interface Size { width: number; height: number }
-type Layout = Size & { x: number; y: number };
+interface Layout { x: number; y: number; width: number; height: number }
 
 export interface PickFlight {
   id: number;
@@ -28,15 +27,9 @@ export interface PickFlight {
   text: string;
   from: Point;
   box: Point;
-  /** The replaced meaning, and the chip it goes to when they swap */
+  /** The replaced meaning */
   old: string;
-  chip?: string;
-  chipAt: Point;
   room: number;
-  chipLayout?: Layout;
-  boxHeight?: number;
-  /** How far the chip and what's above it moved, once laid out */
-  shift: { x: number; y: number };
 }
 
 const measure = (node: Node) =>
@@ -51,8 +44,6 @@ export function usePickFlight() {
   const root = useRef<View>(null);
   const box = useRef<View>(null);
   const chips = useRef(new Map<string, View>());
-  const chipLayouts = useRef(new Map<string, Layout>());
-  const boxHeight = useRef(0);
   const picks = useRef(0);
 
   useEffect(() => {
@@ -62,30 +53,21 @@ export function usePickFlight() {
   }, [flight?.id]);
 
   /** Notes where things are, then runs `apply`, which changes the meaning */
-  const pick = async (chip: string, text: string, old: string, swaps: boolean, apply: () => void) => {
+  const pick = async (chip: string, text: string, old: string, apply: () => void) => {
     if (reduced) return apply();
     const [outer, from, to] = await Promise.all([measure(root.current), measure(chips.current.get(chip)), measure(box.current)]);
     if (outer && from && to) {
-      const chipAt = { x: from.x - outer.x + CHIP_INSET, y: from.y - outer.y + (from.height - LINE) / 2, fontSize: 14 };
       setFlight({
         id: ++picks.current,
         text,
-        from: chipAt,
+        from: { x: from.x - outer.x + CHIP_INSET, y: from.y - outer.y + (from.height - LINE) / 2, fontSize: 14 },
         box: { x: to.x - outer.x, y: to.y - outer.y + BOX_INSET, fontSize: 15 },
         old,
-        chip: swaps ? chip : undefined,
-        chipAt,
         room: outer.width,
-        chipLayout: chipLayouts.current.get(chip),
-        boxHeight: boxHeight.current,
-        shift: { x: 0, y: 0 },
       });
     }
     apply();
   };
-
-  const shiftBy = (x: number, y: number) =>
-    setFlight((f) => (f && (x || y) ? { ...f, shift: { x: f.shift.x + x, y: f.shift.y + y } } : f));
 
   return {
     flight,
@@ -95,18 +77,6 @@ export function usePickFlight() {
     chipRef: (id: string) => (node: View | null) => {
       if (node) chips.current.set(id, node);
       else chips.current.delete(id);
-    },
-    onChipLayout: (id: string) => (e: LayoutChangeEvent) => {
-      const layout = e.nativeEvent.layout;
-      const before = chipLayouts.current.get(id);
-      chipLayouts.current.set(id, layout);
-      if (flight?.chip === id && before) shiftBy(layout.x - before.x, layout.y - before.y);
-    },
-    onBoxLayout: (e: LayoutChangeEvent) => {
-      const { height } = e.nativeEvent.layout;
-      // A meaning that wraps differently pushes the chips down or up
-      if (flight && boxHeight.current) shiftBy(0, height - boxHeight.current);
-      boxHeight.current = height;
     },
   };
 }
@@ -136,15 +106,13 @@ function Ghost({ text, from, to, room, fade = false }: { text: string; from: Poi
   );
 }
 
-/** The two texts on their way; put it last inside the view `root` measures */
+/** The copy on its way, and the old meaning; put it last inside the view `root` measures */
 export function PickGhosts({ flight }: { flight: PickFlight | null }) {
   if (!flight) return null;
-  const { id, text, from, box, old, chip, chipAt, room, shift } = flight;
+  const { id, text, from, box, old, room } = flight;
   return (
     <View style={StyleSheet.absoluteFill} pointerEvents="none" aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-      {old ? (
-        <Ghost key={`old-${id}`} text={old} from={box} to={chip ? { ...chipAt, x: chipAt.x + shift.x, y: chipAt.y + shift.y } : box} room={room} fade={!chip} />
-      ) : null}
+      {old ? <Ghost key={`old-${id}`} text={old} from={box} to={box} room={room} fade /> : null}
       <Ghost key={`new-${id}`} text={text} from={from} to={box} room={room} />
     </View>
   );

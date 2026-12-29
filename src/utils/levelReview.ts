@@ -179,6 +179,9 @@ export const pointsLeftLabel = (points: number) => `${points.toLocaleString('en-
 
 export const levelSkillName = (skill: LevelSkill) => (skill === 'average' ? 'average' : SKILL_NAMES[skill]);
 
+/** "Meaning" or "Average": whose level a review goes for, beside its bar */
+export const levelSkillLabel = (skill: LevelSkill) => (skill === 'average' ? 'Average' : SKILL_NAMES[skill]);
+
 /** "3.5", as words get closer in quarters */
 export const closerLabel = (words: number) => (Math.round(words * 10) / 10 || 0.1).toLocaleString('en-US');
 

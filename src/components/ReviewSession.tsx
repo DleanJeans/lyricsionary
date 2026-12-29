@@ -86,7 +86,7 @@ import QuickBonusBar from './QuickBonusBar';
 import { seenInLines, seenLinesOf, type SeenLine } from '../utils/quickBonus';
 import { dueCountAt } from '../utils/reviewReminder';
 import { cefrOfSkills, type CefrProgress } from '../utils/cefr';
-import { levelNow, nextLevel, offeredLevel, pointsLeftLabel, targetProgress, wordsLeftLabel, type LevelTarget } from '../utils/levelReview';
+import { levelNow, levelSkillLabel, nextLevel, offeredLevel, pointsLeftLabel, targetProgress, wordsLeftLabel, type LevelTarget } from '../utils/levelReview';
 import { levelQuizWords, levelQuizzes } from '../navigation/levelReview';
 import { useNextLevels } from '../hooks/useNextLevels';
 import { NextLevelStrip, ReachEnd } from './ReachLevel';
@@ -1570,7 +1570,8 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
           )}
           {session && !finished && !typePicker && (until && toStep && !isRetry ? (
             // A bar of the step itself, full once it's reached, with the points it still takes
-            <View style={styles.stepRow} accessibilityLabel={toStep.reached ? `${until.goal} reached` : `${pointsLeftLabel(toStep.points)} to ${until.goal}`}>
+            <View style={styles.stepRow} accessibilityLabel={`${levelSkillLabel(until.skill)}: ${toStep.reached ? `${until.goal} reached` : `${pointsLeftLabel(toStep.points)} to ${until.goal}`}`}>
+              <Text style={styles.stepPoints}>{levelSkillLabel(until.skill)}</Text>
               <View style={[styles.progressBar, styles.stepBar]}>
                 {/* Fills as the points count down, when the answer's other numbers move */}
                 <ProgressFill fraction={toStep.fraction} delay={REVEAL.fill} duration={REVEAL_MS} />

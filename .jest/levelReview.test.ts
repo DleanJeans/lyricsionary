@@ -1,7 +1,7 @@
 import { readFileSync } from 'fs';
 import { join } from 'path';
 import { cefrOfSkills, cefrProgress, cefrSkills } from '../src/utils/cefr';
-import { answersToStep, closerLabel, nextLevel, nextLevelKind, offeredLevel, reachEndText, readyLabel, savedTarget, pointsLeftLabel, targetProgress, targetSkills, wordsLeftLabel, type NextLevel } from '../src/utils/levelReview';
+import { answersToStep, closerLabel, nextLevel, nextLevelKind, offeredLevel, reachEndText, readyLabel, savedTarget, levelSkillLabel, pointsLeftLabel, targetProgress, targetSkills, wordsLeftLabel, type NextLevel } from '../src/utils/levelReview';
 import { afterTypeAnswer, easyChanges, type Skill } from '../src/utils/skills';
 import { reviewSnapshot } from '../src/utils/reviewProgress';
 import { dueTypes, QUIZ_RULES } from '../src/utils/wordQuiz';
@@ -88,6 +88,10 @@ describe('Reach the next level (LYR-591)', () => {
     const review = src('components/ReviewSession.tsx');
     expect(review).toContain('getFlagForLanguage(until.language)');
     expect(review).toContain('<ProgressFill fraction={toStep.fraction} delay={REVEAL.fill} duration={REVEAL_MS} />');
+    // Whose level it is: a skill's or the average's
+    expect(review).toContain('<Text style={styles.stepPoints}>{levelSkillLabel(until.skill)}</Text>');
+    expect(levelSkillLabel('average')).toBe('Average');
+    expect(levelSkillLabel('meaning')).toBe('Meaning');
     // The points count down to their new number
     expect(review).toContain('<CountUpText style={styles.stepPoints} value={toStep.points} format={pointsLeftLabel} />');
     expect(review).toContain('pointsLeftLabel(toStep.points)');

@@ -91,7 +91,10 @@ describe('Reach the next level (LYR-591)', () => {
     const header = src('components/StepHeader.tsx');
     expect(header).toContain('<CountUpText style={styles.number} value={points} format={number} />');
     expect(header).toContain("'words'} to go");
-    expect(header).toContain("textAlign: 'right'");
+    // The quizzes to go on the left, the words to go on the right
+    expect(review).toContain('quizzesLeft={toStep.answers}');
+    expect(header).toContain('value={quizzesLeft} format={quizzesToGo}');
+    expect(header).toContain("toGo: { marginLeft: 'auto' }");
     // The quiz type is on the left, in the middle only for quizzes drawn there
     expect(header).toContain('quiz.centered && styles.quizCentered');
     expect(review).toContain('const centeredQuiz = !!(speak || listen || ipa) || (!!isWide && !typedAnswer);');

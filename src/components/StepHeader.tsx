@@ -17,6 +17,8 @@ interface Props {
   goal: string;
   points: number;
   wordsLeft: number;
+  /** The right answers the step still takes */
+  quizzesLeft: number;
   /** How far from the review's start to the step, 0 to 1 */
   fraction: number;
   close?: React.ReactNode;
@@ -28,9 +30,10 @@ interface Props {
 }
 
 const number = (n: number) => n.toLocaleString('en-US');
+const quizzesToGo = (n: number) => `${number(n)} ${n === 1 ? 'quiz' : 'quizzes'} to go`;
 
 /** The header of a review that goes on until a level step (LYR-620): skill and points left, then the bar between the steps */
-export default function StepHeader({ flag, skill, from, goal, points, wordsLeft, fraction, close, quiz, quizKey, right }: Props) {
+export default function StepHeader({ flag, skill, from, goal, points, wordsLeft, quizzesLeft, fraction, close, quiz, quizKey, right }: Props) {
   const width = useSharedValue(fraction);
   useEffect(() => {
     // Fills as the points count down, when the answer's other numbers move
@@ -113,7 +116,10 @@ export default function StepHeader({ flag, skill, from, goal, points, wordsLeft,
       </View>
       <View style={styles.row}>
         <View style={styles.side} />
-        <Text style={styles.toGo}>{toGo}</Text>
+        <View style={styles.left}>
+          {quizzesLeft ? <CountUpText style={styles.leftText} value={quizzesLeft} format={quizzesToGo} /> : null}
+          <Text style={[styles.leftText, styles.toGo]}>{toGo}</Text>
+        </View>
         <View style={styles.side} />
       </View>
       {quiz ? (
@@ -156,7 +162,9 @@ const styles = StyleSheet.create({
   pillGoal: { borderColor: Colors.primary, color: Colors.primaryLight },
   track: { flex: 1, height: 8, borderRadius: 4, backgroundColor: Colors.surfaceLight, overflow: 'hidden' },
   fill: { height: '100%', backgroundColor: Colors.primary },
-  toGo: { flex: 1, textAlign: 'right', fontSize: 12, fontWeight: '700', color: Colors.textSecondary },
+  left: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', columnGap: 8 },
+  leftText: { fontSize: 12, fontWeight: '700', color: Colors.textSecondary },
+  toGo: { marginLeft: 'auto' },
   quiz: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 8, marginTop: 8 },
   quizCentered: { justifyContent: 'center' },
   quizName: { fontSize: 14, color: Colors.textSecondary },

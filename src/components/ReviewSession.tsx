@@ -1520,6 +1520,7 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
               goal={until.goal}
               points={toStep.points}
               wordsLeft={toStep.wordsLeft}
+              quizzesLeft={toStep.answers}
               fraction={toStep.fraction}
               close={closeButtons}
               quiz={typeTag ?? undefined}

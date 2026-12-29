@@ -10,7 +10,7 @@ export APP_VARIANT=free
 pnpm install --frozen-lockfile
 # Rebuilding ios/ reinstalls CocoaPods, so only do it when something that shapes it has changed
 # (find fails on a path that isn't there, such as a plist never downloaded, so that's ignored)
-inputs="$({ find package.json pnpm-lock.yaml app.json app.config.js plugins patches assets GoogleService-Info-free.plist \
+inputs="$({ find package.json pnpm-lock.yaml app.json app.config.js plugins modules patches assets GoogleService-Info-free.plist \
   -type f ! -name .DS_Store 2>/dev/null || true; } | LC_ALL=C sort | xargs shasum | shasum)"
 stamp=ios/.native-inputs
 if [[ "${1:-}" != --clean && -f $stamp && "$(cat "$stamp")" == "$inputs" ]]; then

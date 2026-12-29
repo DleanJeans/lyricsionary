@@ -12,6 +12,9 @@ vi.mock('../src/components/GlassHeader', () => ({
   GlassScroll: ({ children }: { children?: React.ReactNode }) => React.createElement('main', null, children),
 }));
 
+// Only the iPhone's own part of a full page screenshot (LYR-628)
+vi.mock('expo', () => ({ requireOptionalNativeModule: () => null }));
+
 import ReaderList from '../src/components/ReaderList';
 import { moreRows, openingRows, pageChars, rowLengths, rowsOnPage, rowsToKeep } from '../src/utils/books/pageOpen';
 import { singleRows } from '../src/utils/books/align';

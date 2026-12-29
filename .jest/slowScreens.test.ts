@@ -66,7 +66,7 @@ describe('screens left behind draw nothing (the focus hook drew the whole screen
   });
 
   it("the sentences sheet draws only the sentences scrolled to", () => {
-    expect(read('src/components/WordFrequency.tsx')).toMatch(/<FlatList\s+data=\{sentences\}/);
+    expect(read('src/components/WordFrequency.tsx')).toMatch(/<PageList\s+data=\{sentences\}/);
   });
 });
 

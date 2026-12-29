@@ -118,6 +118,7 @@ import ChapterListDialog from '../components/ChapterListDialog';
 import ChapterSelectButton from '../components/ChapterSelectButton';
 import ChapterEndLink from '../components/ChapterEndLink';
 import ReaderList, { type ReaderListHandle } from '../components/ReaderList';
+import PageList from '../components/PageList';
 import { pageChars, rowLengths } from '../utils/books/pageOpen';
 import { useBookPreload, wordsToPreload } from '../hooks/useBookPreload';
 import { useNativeLanguages } from '../utils/nativeLanguages';
@@ -2276,7 +2277,7 @@ export default function ReadScreen() {
         <GlassPlace glass={glass} />
 
         {searchOpen && searchScope === 'book' && searchText.trim() ? (
-          <FlatList
+          <PageList
             key="results"
             data={bookMatches?.matches ?? []}
             keyExtractor={(m) => `${m.chapter}:${m.paragraph}:${m.sentence}`}

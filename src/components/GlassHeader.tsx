@@ -7,6 +7,8 @@ import { Colors } from '../constants/theme';
 import { useGlassRoom, type GlassHeader } from '../hooks/useGlassHeader';
 import { Glass, OVER_TEXT_BARS } from '../navigation/floatingTabBar';
 import { GLASS_BAR_GAP, GLASS_BAR_HEIGHT, GLASS_FADE_BELOW, GLASS_ICON, SOLID_BAR_BELOW, SOLID_BAR_OVER, SOLID_PILL, glassFade, glassFadeOpacity, glassHiddenAfter } from '../utils/glassHeader';
+import { useFullPageList } from '../services/fullPage';
+import PageList from './PageList';
 import { gradientStyle } from '../utils/gradientStyle';
 import { scrolledTo } from '../utils/hidingRows';
 
@@ -167,7 +169,7 @@ type GlassListProps<T> = FlatListProps<T> & { glass: GlassHeader | null | undefi
 
 /** A list inside a GlassPane: its rows start under the glass header, which follows its scrolling */
 export function GlassList<T>({ glass, view, ref, ...props }: GlassListProps<T>) {
-  return glass ? <FollowedList glass={glass} view={view} listRef={ref} {...props} /> : <FlatList ref={ref} {...props} />;
+  return glass ? <FollowedList glass={glass} view={view} listRef={ref} {...props} /> : <PageList ref={ref} {...props} />;
 }
 
 const AnimatedFlatList = Animated.createAnimatedComponent(FlatList) as unknown as typeof FlatList;
@@ -175,7 +177,7 @@ const AnimatedFlatList = Animated.createAnimatedComponent(FlatList) as unknown a
 function FollowedList<T>({ glass, view, listRef, onScroll, onScrollBeginDrag, contentContainerStyle, ...props }: FlatListProps<T> & { glass: GlassHeader; view: string; listRef?: React.Ref<FlatList<T>> }) {
   const room = useGlassRoom(glass, view);
   const follow = useFollow(glass, { onScroll, onScrollBeginDrag });
-  return <AnimatedFlatList<T> ref={listRef} {...props} contentContainerStyle={[contentContainerStyle, { paddingTop: room }]} onScroll={follow} scrollEventThrottle={16} />;
+  return <AnimatedFlatList<T> ref={listRef} {...props} contentContainerStyle={[contentContainerStyle, { paddingTop: room }]} onScroll={follow} scrollEventThrottle={16} {...useFullPageList()} />;
 }
 
 /** One view of a screen with a glass header. It reaches up behind the header, and what isn't a GlassList in it needs a GlassUnder */

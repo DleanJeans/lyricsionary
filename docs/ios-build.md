@@ -28,7 +28,7 @@ Both signed profiles use the `preview` update channel, like the preview APK.
 `pnpm iphone` builds the app on a Mac with Xcode and installs it on a plugged-in iPhone. It's a Release build with its code
 inside, so it opens without the Mac. Apple stops it opening 7 days after each install; running the command again brings it
 back with its data, as long as the app isn't deleted first. It makes the `ios` folder and installs CocoaPods again only
-when dependencies, app config, plugins, patches or assets changed; `pnpm iphone --clean` forces it.
+when dependencies, app config, plugins, modules, patches or assets changed; `pnpm iphone --clean` forces it.
 
 scripts/installIphone.js then calls Apple's own tools (`xcodebuild`, `devicectl`). `expo run:ios` can't be used with Xcode 27
 until SDK 56: it looks for the Simulator app, which Xcode 27 no longer has, even for a real iPhone.
@@ -67,6 +67,11 @@ updates too, so it needs its own channel first.
   The page doesn't slide with the finger.
 - The tab bar floats over the screens, in Liquid Glass on iOS 26 or later. An app built before `expo-glass-effect` was added
   shows the same bar solid until it's built again (`pnpm iphone`).
+- Full page screenshots (LYR-628, `modules/full-page-screenshot`): take a screenshot, tap its preview, then Full Page. iOS gets
+  the page that takes up most of the screen as one PDF page, without the fixed header and bars, up to 14,400 points (about 20
+  screens) around the place shown. A long list that fills a screen is a `HidingList`, `GlassList` or `PageList`, which draw the
+  rows they left out while it's made (`src/services/fullPage.ts`). An app built before this only offers the screen, until it's
+  built again.
 - Now Playing (reading the song from Spotify's notification): not possible on iOS, so its button and notification don't show.
 - The one-word quiz notification: its buttons answer in the background only on Android. With the app closed, an answer may
   wait until the app is opened.

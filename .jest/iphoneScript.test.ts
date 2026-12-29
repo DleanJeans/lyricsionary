@@ -35,6 +35,11 @@ describe('pnpm iphone', () => {
     writeFileSync(path.join(dir, 'plugins/new.js'), 'module.exports = 1;');
     expect(prebuilds()).toBe(true);
     expect(prebuilds()).toBe(false);
+    // The app's own native code (LYR-628)
+    mkdirSync(path.join(dir, 'modules'));
+    writeFileSync(path.join(dir, 'modules/New.swift'), 'import UIKit');
+    expect(prebuilds()).toBe(true);
+    expect(prebuilds()).toBe(false);
     expect(prebuilds('--clean')).toBe(true);
     rmSync(dir, { recursive: true, force: true });
   });

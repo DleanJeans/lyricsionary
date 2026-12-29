@@ -64,9 +64,10 @@ const FAR_PAGES = 9;
 
 /**
  * The rows to keep drawn in full, the others being blanks of the same height. An end that reaches the last row drawn
- * is left open, so rows that join there are drawn. `kept` comes back as it was while it still does.
+ * is left open, so rows that join there are drawn. `kept` comes back as it was while it still does. `more`: that many
+ * pages more each way.
  */
-export function rowsToKeep(kept: DrawnRows, heights: (number | undefined)[], { first, last }: DrawnRows, top: number, offset: number, pageHeight: number): DrawnRows {
+export function rowsToKeep(kept: DrawnRows, heights: (number | undefined)[], { first, last }: DrawnRows, top: number, offset: number, pageHeight: number, more = 0): DrawnRows {
   const within = (pages: number): DrawnRows => {
     let from = last;
     let to = first;
@@ -79,8 +80,8 @@ export function rowsToKeep(kept: DrawnRows, heights: (number | undefined)[], { f
     }
     return { first: from <= first ? 0 : from, last: to >= last ? heights.length : to };
   };
-  const near = within(NEAR_PAGES);
-  const far = within(FAR_PAGES);
+  const near = within(NEAR_PAGES + more);
+  const far = within(FAR_PAGES + more);
   if (kept.first <= near.first && kept.last >= Math.min(near.last, last) && kept.first >= far.first && Math.min(kept.last, last) <= far.last) return kept;
-  return within(KEEP_PAGES);
+  return within(KEEP_PAGES + more);
 }

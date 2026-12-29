@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import React, { useMemo, useState } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { FlatList, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { StyleSheet, TouchableOpacity, View } from 'react-native';
 import AppModal from './AppModal';
 import { Colors } from '../constants/theme';
 import { openWordDetails } from '../navigation/embeddedLookup';
@@ -15,6 +15,7 @@ import { peekSynonyms } from '../utils/meaningSynonyms';
 import { findSavedWord } from '../utils/wordForms';
 import { wordSentences } from '../utils/reviewQuiz';
 import ContextLyricLine from './ContextLyricLine';
+import PageList from './PageList';
 import { Text } from './Text';
 
 type Entry = Pick<WordEntry, 'word' | 'language' | 'contexts' | 'definitions'>;
@@ -55,7 +56,7 @@ export default function WordFrequency({ entry, onLookUpWord, guardOpen, pill = f
             </View>
             {/* A list that draws the sentences as they scroll into view: a common word is in hundreds of
                 them, and drawing all of them at once held the tap up for seconds on a phone */}
-            <FlatList
+            <PageList
               data={sentences}
               keyExtractor={(sentence) => sentence.line}
               contentContainerStyle={[styles.list, { paddingBottom: bottomSpace }]}

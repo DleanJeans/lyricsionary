@@ -1,12 +1,13 @@
 import { Ionicons } from '@expo/vector-icons';
 import { RouteProp, useFocusEffect, useNavigation, useRoute } from '@react-navigation/native';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { FlatList, Pressable, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { appBack } from '../utils/appBack';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import TimedSpinner from '../components/TimedSpinner';
 import BackHeader from '../components/BackHeader';
 import Chip from '../components/Chip';
+import PageList from '../components/PageList';
 import ScreenWrapper from '../components/ScreenWrapper';
 import { Text } from '../components/Text';
 import { getFlagForLanguage, getLanguageNameFromCode } from '../constants/languages';
@@ -219,7 +220,7 @@ function ReviewList({ reviews, onOpen }: { reviews: ReviewLog[]; onOpen: (id: st
         </ScrollView>
       )}
       {/* A list that draws only what's on screen: months of reviews are hundreds of cards */}
-      <FlatList
+      <PageList
         data={rows}
         keyExtractor={(row) => row.key}
         renderItem={({ item: row }) =>

@@ -4,6 +4,7 @@ import { moreRows, openingRows, rowsOnPage, rowsToKeep, type DrawnRows } from '.
 import type { ParagraphPair } from '../utils/books/align';
 import { GlassScroll } from './GlassHeader';
 import type { GlassHeader } from '../hooks/useGlassHeader';
+import { FULL_PAGE_SCREENS, useFullPage } from '../services/fullPage';
 
 /** Pages of text kept drawn past the screen, below and above */
 const PAGES_BELOW = 4;
@@ -92,8 +93,10 @@ function OpenedList({ ref, rows, lengths, page, openAt, onOpened, onRowsShown, r
   const toldScroll = useRef(0);
   const stepTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const shownTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const latest = useRef({ rows, lengths, page, drawn, onOpened, onRowsShown });
-  latest.current = { rows, lengths, page, drawn, onOpened, onRowsShown };
+  // More of the chapter for a full page screenshot (LYR-628)
+  const more = useFullPage((s) => (s.on ? FULL_PAGE_SCREENS : 0));
+  const latest = useRef({ rows, lengths, page, drawn, more, onOpened, onRowsShown });
+  latest.current = { rows, lengths, page, drawn, more, onOpened, onRowsShown };
 
   /** Web: how tall the page was right before rows join above it */
   const contentBefore = useRef<number | null>(null);
@@ -135,18 +138,22 @@ function OpenedList({ ref, rows, lengths, page, openAt, onOpened, onRowsShown, r
     const { first, last } = now.drawn;
     const above = offset.current - top.current;
     const below = top.current + heightOf(first, last) - offset.current - pageHeight.current;
-    const wantBelow = last < now.rows.length - 1 && below < PAGES_BELOW * pageHeight.current;
-    const wantAbove = first > 0 && above < PAGES_ABOVE * pageHeight.current;
+    const wantBelow = last < now.rows.length - 1 && below < Math.max(PAGES_BELOW, now.more) * pageHeight.current;
+    const wantAbove = first > 0 && above < Math.max(PAGES_ABOVE, now.more) * pageHeight.current;
     if (wantBelow && (!wantAbove || below <= Math.max(above, pageHeight.current))) setDrawn(moreRows(now.drawn, now.lengths, now.page, 'below'));
     else if (wantAbove) {
       contentBefore.current = scrollNode()?.scrollHeight ?? null;
       setDrawn(moreRows(now.drawn, now.lengths, now.page, 'above'));
     }
-    setKept((k) => rowsToKeep(k, heights.current, now.drawn, top.current, offset.current, pageHeight.current));
+    setKept((k) => rowsToKeep(k, heights.current, now.drawn, top.current, offset.current, pageHeight.current, now.more));
   };
   const stepSoon = (ms = NEXT_STEP_MS) => {
     if (stepTimer.current === null) stepTimer.current = setTimeout(step, ms);
   };
+
+  useEffect(() => {
+    if (opened.current) stepSoon();
+  }, [more]);
 
   const noteShown = () => {
     if (shownTimer.current !== null) return;

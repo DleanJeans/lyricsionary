@@ -315,6 +315,32 @@ export function meaningsOverlap(a: string, b: string): boolean {
   return contentWords(b).some((word) => words.has(word));
 }
 
+// Words for one and the same meaning, so "mine" isn't a wrong answer for "my" (LYR-624)
+const SAME_SENSE: Record<string, string> = { mine: 'my', yours: 'your', ours: 'our', hers: 'her', theirs: 'their', an: 'a' };
+
+/**
+ * Each meaning in a definition, whole: "my, mine (possessive)" is "my". meaningsOverlap can't tell that
+ * "my", "a" or "of the" are shared, since they're made of small words only (LYR-624)
+ */
+const senseKeys = cachedText((text: string) =>
+  meanings(text.replace(/\([^)]*\)/g, ' ').replace(/\/| or /g, ';')).map((sense) => {
+    const bare = sense.replace(/\s+/g, ' ').replace(/^(a|an|the) (?=\S)/, '');
+    return SAME_SENSE[bare] ?? bare;
+  })
+);
+
+/** Whether the word is another form of the target's, e.g. voulez of vouloir, so their meaning is one */
+function formOfSame(target: WordEntry, other: WordEntry): boolean {
+  const spelled = (forms: string[] | undefined, word: string) => !!forms?.some((f) => f.toLowerCase() === word.toLowerCase());
+  return (
+    other.baseId === target.id ||
+    target.baseId === other.id ||
+    (!!target.baseId && other.baseId === target.baseId) ||
+    spelled(target.forms, other.word) ||
+    spelled(other.forms, target.word)
+  );
+}
+
 const similarLength = (a: string, b: string) =>
   Math.max(a.length, b.length) <= 2 * Math.max(1, Math.min(a.length, b.length));
 
@@ -495,6 +521,7 @@ const otherWords = (target: QuizTarget, words: WordEntry[]) => {
       !(heard.length && soundAlike(heard, soundForms(w))) &&
       spellingKey(w.word, german) !== word &&
       !excluded.has(w.word.toLowerCase()) &&
+      !formOfSame(target.entry, w) &&
       languageKey(w.language) === language
   );
 };
@@ -541,8 +568,10 @@ export function buildMeaningQuiz(target: QuizTarget, words: WordEntry[], random 
     ...(target.synonyms ?? []),
     ...peekSynonyms(meaningsKnown, target.entry.language).map((s) => s.text),
   ];
-  // A meaning sharing a content word with one of the word's own would be right too (meaningsOverlap)
+  // A meaning sharing a content word with one of the word's own would be right too (meaningsOverlap),
+  // and so would one of the same small words, e.g. "my" (senseKeys)
   const ownWords = new Set(ownMeanings.flatMap(contentWords));
+  const ownSenses = new Set(ownMeanings.flatMap(senseKeys));
   // Options show verbs without their "to", e.g. "take" for "to take"
   const answer = shownDefinition(target.answer, target.partOfSpeech);
   // "to take" with no type yet is the same option as a verb's "take"
@@ -558,7 +587,7 @@ export function buildMeaningQuiz(target: QuizTarget, words: WordEntry[], random 
     for (const sense of senses) {
       const text = sense.text?.trim() && shownDefinition(sense.text.trim(), sense.partOfSpeech);
       if (!text || seen.has(optionKey(text))) continue;
-      if (contentWords(text).some((w) => ownWords.has(w))) continue;
+      if (contentWords(text).some((w) => ownWords.has(w)) || senseKeys(text).some((k) => ownSenses.has(k))) continue;
       seen.add(optionKey(text));
       const sameType = !!target.partOfSpeech && sense.partOfSpeech === target.partOfSpeech;
       candidates.push({
@@ -589,12 +618,20 @@ export function buildLyricQuiz(target: QuizTarget, words: WordEntry[], random = 
   // Asked from the meaning alone, a word with a meaning like it, or like a synonym of it, would be right too
   const asked = { text: target.answer, partOfSpeech: target.partOfSpeech };
   const askedWords = new Set(target.byMeaning ? [target.answer, ...(target.synonyms ?? []), ...peekSynonyms([asked], target.entry.language).map((s) => s.text)].flatMap(contentWords) : []);
+  // In every quiz, a word sharing one of the answer's meanings word for word is never a wrong option (LYR-624).
+  // The target's `answer` is the meaning asked where it has one, and the word itself where the gap has none
+  const ownMeanings = [...(target.byMeaning || target.answer !== answer ? [asked] : []), ...knownMeanings(target.entry)];
+  const ownSenses = new Set(
+    [...(target.synonyms ?? []), ...ownMeanings.map((d) => d.text), ...peekSynonyms(ownMeanings, target.entry.language).map((s) => s.text)].flatMap(senseKeys)
+  );
+  const meansTheSame = (word: WordEntry) =>
+    knownMeanings(word).some((m) => contentWords(m.text).some((w) => askedWords.has(w)) || senseKeys(m.text).some((k) => ownSenses.has(k)));
   for (const word of otherWords(target, words)) {
     if (seen.has(spellingKey(word.word, german))) continue;
     if (german && isCapitalized(word.word) !== isCapitalized(answer)) continue;
     // A contraction of the answer (or of another option) would be right too
     if (isContractionPair(word.word, answer) || taken.has(word.word)) continue;
-    if (askedWords.size && knownMeanings(word).some((m) => contentWords(m.text).some((w) => askedWords.has(w)))) continue;
+    if (meansTheSame(word)) continue;
     seen.add(spellingKey(word.word, german));
     taken.add(word.word);
     const sameType = !!target.partOfSpeech && (word.contexts ?? []).some((c) => c.partOfSpeech === target.partOfSpeech);

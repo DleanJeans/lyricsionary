@@ -1828,7 +1828,7 @@ function HistoryButton({ onPress }: { onPress: () => void }) {
 }
 
 /** The quiz's type shown in the header beside "Review n of n" */
-type TypeTag = { name: string; hard: boolean; refresh?: boolean };
+type TypeTag = { name: string; hard: boolean; refresh?: boolean; /** The quiz's own parts sit in the middle: spoken, heard, IPA, and wide web's picks */ centered?: boolean };
 
 /** A language's answered/total pill; the quiz's own language pops when its count goes up, after the answer has come in */
 function LanguagePill({ lang, done, all, current }: { lang: string; done: number; all: number; current: boolean }) {
@@ -2225,11 +2225,13 @@ function ReviewQuestion({
   // The quiz type's name and whether it's the Easy or Hard version; a refresh is always Hard
   const quizTypeInfo = skillType(typeId);
   const quizTypeName = (QUIZ_TYPES.find((t) => t.id === typeId)?.label ?? quizTypeInfo?.name)?.replace(/:? no translation$/, '').replace(/, no translation$/, '');
+  const typedAnswer = (!!ipa && kind === 'lyric') || !!item.typed;
+  const centeredQuiz = !!(speak || listen || ipa) || (!!isWide && !typedAnswer);
   useEffect(() => {
-    onTypeTag(quizTypeInfo && quizTypeName ? { name: quizTypeName, hard: quizTypeInfo.version === 'hard', refresh: refreshing } : null);
+    onTypeTag(quizTypeInfo && quizTypeName ? { name: quizTypeName, hard: quizTypeInfo.version === 'hard', refresh: refreshing, centered: centeredQuiz } : null);
     return () => onTypeTag(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [quizTypeName, quizTypeInfo?.version, refreshing]);
+  }, [quizTypeName, quizTypeInfo?.version, refreshing, centeredQuiz]);
   return (
     <View style={styles.question}>
       {/* Where the word stands in the Prioritize list, not tappable: Words would show the answer (LYR-189) */}

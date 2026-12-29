@@ -18,8 +18,8 @@ interface Props {
   /** How far from the review's start to the step, 0 to 1 */
   fraction: number;
   close?: React.ReactNode;
-  /** The shown quiz's type, under the bar */
-  quiz?: { name: string; hard: boolean; refresh?: boolean };
+  /** The shown quiz's type, under the bar; in the middle where the quiz's own parts are */
+  quiz?: { name: string; hard: boolean; refresh?: boolean; centered?: boolean };
 }
 
 const number = (n: number) => n.toLocaleString('en-US');
@@ -65,7 +65,7 @@ export default function StepHeader({ flag, skill, from, goal, points, wordsLeft,
         <View style={styles.side} />
       </View>
       {quiz ? (
-        <View style={styles.quiz}>
+        <View style={[styles.quiz, quiz.centered && styles.quizCentered]}>
           <Text style={styles.quizName}>{quiz.name}</Text>
           <Text style={[styles.quizTag, { color: quiz.hard ? Colors.danger : Colors.success }]}>{quiz.hard ? 'Hard' : 'Easy'}</Text>
           {quiz.refresh ? <Text style={[styles.quizTag, { color: Colors.primaryLight }]}>Refresh</Text> : null}
@@ -92,7 +92,8 @@ const styles = StyleSheet.create({
   track: { flex: 1, height: 8, borderRadius: 4, backgroundColor: Colors.surfaceLight, overflow: 'hidden' },
   fill: { height: '100%', backgroundColor: Colors.primary },
   toGo: { flex: 1, textAlign: 'right', fontSize: 12, fontWeight: '700', color: Colors.textSecondary },
-  quiz: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', columnGap: 8, marginTop: 8 },
+  quiz: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 8, marginTop: 8 },
+  quizCentered: { justifyContent: 'center' },
   quizName: { fontSize: 14, color: Colors.textSecondary },
   quizTag: { fontSize: 14, fontWeight: '700' },
 });

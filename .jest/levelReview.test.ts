@@ -92,7 +92,9 @@ describe('Reach the next level (LYR-591)', () => {
     expect(header).toContain('<CountUpText style={styles.number} value={points} format={number} />');
     expect(header).toContain("'words'} to go");
     expect(header).toContain("textAlign: 'right'");
-    expect(header).toContain("justifyContent: 'center'");
+    // The quiz type is on the left, in the middle only for quizzes drawn there
+    expect(header).toContain('quiz.centered && styles.quizCentered');
+    expect(review).toContain('const centeredQuiz = !!(speak || listen || ipa) || (!!isWide && !typedAnswer);');
     expect(levelSkillLabel('average')).toBe('Average');
     expect(levelSkillLabel('meaning')).toBe('Meaning');
   });

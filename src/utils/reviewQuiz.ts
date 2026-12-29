@@ -45,7 +45,7 @@ export interface ReviewItem {
   forced?: boolean;
   /** Asked without the line's translation or meaning to go by, until answered */
   noTranslation?: boolean;
-  /** Asked by the word or its meaning alone: its line and the line's translation come with the answer (LYR-592) */
+  /** Asked by its meaning alone: its line and the line's translation come with the answer (LYR-592) */
   lineAfter?: boolean;
   /** Asked with no audio button, until a hint shows it (say the word) */
   blindAudio?: boolean;
@@ -821,7 +821,7 @@ export function* reviewItems(
       typeId: plan.id,
       typed: plan.typed,
       noTranslation: plan.noTranslation,
-      lineAfter: way === 'word' || (way === 'meaning' && isBelowA1(entry.language)) || undefined,
+      lineAfter: way === 'word' || undefined,
       blindAudio: plan.blindAudio,
       hint: way === 'word' ? answer : kind === 'lyric' ? (wordAt && (other ? otherTranslation : context?.translation?.trim())) || answer : undefined,
       target,

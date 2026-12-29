@@ -5,7 +5,7 @@ import { buildReviewItems, pickVersionOf, quizTypeId, buildPreviewItem } from '.
 import { afterTypeAnswer, askableTypes, availableTypes, easyChanges, isBelowA1, setBelowA1, skillPoints, skillsForSetting, wordScore } from '../src/utils/skills';
 import { buildLyricQuiz } from '../src/utils/wordQuiz';
 
-// LYR-592: below A1 a word is asked by itself (Pick the meaning, Pick the word) before anything that leans on its line
+// LYR-592: below A1 a word is asked Pick the meaning and Pick the word before anything that leans on its line
 const word = (text: string, definition: string, more: Partial<WordEntry> = {}): WordEntry => ({
   id: text,
   word: text,
@@ -27,9 +27,10 @@ beforeEach(() => setBelowA1(new Set(['french'])));
 afterEach(() => setBelowA1(new Set()));
 
 describe('Review below A1', () => {
-  it('asks the word alone, its line coming after the answer', () => {
+  it("asks Pick the meaning first, with the word's line (LYR-625)", () => {
     const item = first(words[0]);
-    expect(item).toMatchObject({ typeId: 'meaning', way: 'meaning', lineAfter: true, line: 'Je vois porte' });
+    expect(item).toMatchObject({ typeId: 'meaning', way: 'meaning', line: 'Je vois porte' });
+    expect(item.lineAfter).toBeFalsy();
   });
 
   it('then asks Pick the word from the meaning alone', () => {

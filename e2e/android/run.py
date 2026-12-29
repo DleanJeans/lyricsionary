@@ -737,7 +737,7 @@ def test_step():
 
 
 def test_beginner():
-    """LYR-592: below A1 Review asks a word by itself, its line coming with the answer: Pick the meaning, then Pick the word. Only runs when named."""
+    """LYR-592: below A1 Review asks Pick the meaning with the word's line (LYR-625), then Pick the word, its line coming with the answer. Only runs when named."""
     keys = ('@lyricsionary_songs', '@lyricsionary_words', '@lyricsionary_known_lists', '@lyricsionary_levels_reached')
     device.stop()
     kept = device.read_storage()
@@ -755,7 +755,10 @@ def test_beginner():
             device.screenshot(f'{name}-asked')
             quiz = json.loads(device.read_storage()['@lyricsionary_review_progress'])['current']['quiz']
             assert quiz['options'][quiz['answerIndex']] == answer, f'{name}: asked {quiz}'
-            assert beside not in seen(), f'{name}: the line shows before the answer'
+            if asked_before:
+                assert beside not in seen(), f'{name}: the line shows before the answer'
+            else:
+                assert beside in seen(), f'{name}: no line with the question'
             device.tap_at(*wait(answer, 30).center)
             time.sleep(3)
             device.tap_at(*wait(r'Check answer', 30).center)

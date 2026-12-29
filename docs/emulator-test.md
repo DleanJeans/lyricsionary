@@ -39,7 +39,7 @@ It can't check real touch feel, a phone maker's own quirks, or anything that nee
 | press | Only when named, and nightly (with streaks): every button Android can list on the main screens, up to 40 minutes (LYR-578) |
 | level | Only when named: a new CEFR level after a guess in a song, at Review done, and of the average, without and with motion, to look at (LYR-580) |
 | step | Only when named: a tenth of a CEFR level after a guess in a song and at Review done, without and with motion, and the places a level shows, to look at (LYR-583); the button to the next tenth starts its review from Review setup and the sidebar (LYR-591) |
-| beginner | Only when named: below A1, Review asks a word by itself, first its meaning and then the word for a meaning, and its line comes with the answer (LYR-592) |
+| beginner | Only when named: below A1, Review asks Pick the meaning with the word's line (LYR-625), then Pick the word, whose line comes with the answer (LYR-592) |
 | profiles | Only when named: a profile added, used with a book of its own, left and removed: every key and file of the first one stays identical (LYR-602) |
 | reimport | The book is reimported with 2.5 MB of saved words, the app is closed half way, then it's reimported again (LYR-468, LYR-475) |
 

@@ -35,7 +35,7 @@ import { holdReviewingWords } from '../utils/reviewingWords';
 import { dueTypes, type Quiz } from '../utils/wordQuiz';
 import { offersSayIt, type SayItState } from '../utils/sayLine';
 import { easedTypeId, hintCost, hintCostLabel, hintSegmentLabel, isWritingQuiz, paidHints, PICK_SEGMENT_LABEL, writingHintCost } from '../utils/hintSection';
-import { answerGain, askableTypes, countsSkill, hintedTypePoints, isBelowA1, isRefreshDue, isTicked, QUIZ_HINT_COST, quizHintedPoints, sayItGain, scoreLevel, SKILLS, type Skill, SKILL_ICONS, SKILL_NAMES, skillType, TYPE_POINTS, wordScore } from '../utils/skills';
+import { answerGain, askableTypes, countsSkill, hintedTypePoints, isRefreshDue, isTicked, QUIZ_HINT_COST, quizHintedPoints, sayItGain, scoreLevel, SKILLS, type Skill, SKILL_ICONS, SKILL_NAMES, skillType, TYPE_POINTS, wordScore } from '../utils/skills';
 import ContextLyricLine from './ContextLyricLine';
 import { findWordOccurrences } from '../utils/wordOccurrences';
 import { shownDefinition } from '../utils/partOfSpeech';
@@ -1932,7 +1932,7 @@ function ReviewQuestion({
   const baseItem: ReviewItem = fallback
     ? fallback
     : noAudio
-    ? { ...askedItem, listen: false, speak: false, ipa: undefined, way: askedItem.kind === 'meaning' ? 'meaning' : 'lyric', lineAfter: askedItem.kind === 'meaning' && isBelowA1(askedItem.entry.language) }
+    ? { ...askedItem, listen: false, speak: false, ipa: undefined, way: askedItem.kind === 'meaning' ? 'meaning' : 'lyric' }
     : askedItem;
   // A typed quiz's Hint can switch it to picking from 4 for the same word and line
   // An answered quiz coming back (a reload, or Back from Look up) keeps the hints and pick switch it was answered with
@@ -2047,7 +2047,7 @@ function ReviewQuestion({
   };
   // A lyric quiz blanks the word out of the line, and shows no line it couldn't find the word in. A
   // listening quiz shows the line and meaning once answered.
-  // An IPA quiz shows nothing but the IPA until it's answered, and below A1 the word or its meaning is asked by itself.
+  // An IPA quiz shows nothing but the IPA until it's answered, and Pick the word nothing but the meaning.
   const lineAhead = !listen && !ipa && !item.lineAfter;
   const showLine = !!line && (kind === 'meaning' || !!lineWord) && (lineAhead || answered);
   // A lyric quiz fills the gap from the line's translation when there is one, else from the meaning.

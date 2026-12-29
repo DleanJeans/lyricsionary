@@ -9,6 +9,7 @@ import { isLanguage } from '../languages';
 import { firstIpa, splitIpas } from './ipaList';
 import { peekSynonyms } from './meaningSynonyms';
 import { peekWiktionaryDefinitions } from './wiktionary';
+import { splitElisionParts } from './wordTransform';
 import { meanings, savedTypeOf, shownDefinition, type PartOfSpeech } from './partOfSpeech';
 import { afterLineAnswer, afterSayIt, afterTypeAnswer, askableSkillMask, askableTypes, earnsBonus, easyChanges, hasFirstTryBonus, isEasyAnswer, meaningFor, meaningKeys, quickNote, nextAskableAt, SAY_IT_TYPE, scoreLevel, skillMask, skillPoints, SKILLS, skillType, wordScore, type Skill, type SkillType } from './skills';
 import { wordMeanings } from './wordMeanings';
@@ -753,7 +754,8 @@ const spokenForm = (text: string) => withoutAccents(typedForm(text)).replace(/[^
  * Whether what a speech recognizer heard counts as the word. Looser than typing, since a recognizer
  * can't hear capitals, accents, apostrophes or hyphens and often mishears a letter: any of its guesses
  * counts, spacing and punctuation are ignored (j'ai = jai = j ai), the word may sit among extra words
- * it heard, and a long enough word may be one letter off.
+ * it heard, and a long enough word may be one letter off, though not by leaving out an elided start:
+ * "amore" isn't l'amore (LYR-626).
  */
 export function checkSpokenAnswer(heardAlternatives: string[], answer: string): boolean {
   const target = spokenForm(answer);
@@ -762,13 +764,16 @@ export function checkSpokenAnswer(heardAlternatives: string[], answer: string): 
   // Voiced and unvoiced pairs are easy to mishear (b/p, d/t, g/k), so they count as the same sound
   const soft = (t: string) => t.replace(/b/g, 'p').replace(/d/g, 't').replace(/g/g, 'k');
   const softTarget = soft(target);
+  // The word without its elided start, e.g. amore of l'amore, or l’amore with a curly apostrophe
+  const rest = splitElisionParts(answer.replace(/[\u2018\u2019\u02BC]/g, "'"))?.pop();
+  const softRest = rest ? soft(spokenForm(rest)) : null;
   return heardAlternatives.some((heard) => {
     const forms = [spokenForm(heard), ...heard.split(/\s+/).map(spokenForm)].filter(Boolean);
     return forms.some(
       (f) =>
         f === target ||
         soft(f) === softTarget ||
-        (allowed > 0 && Math.abs(f.length - target.length) <= allowed && editDistance(soft(f), softTarget) <= allowed)
+        (allowed > 0 && soft(f) !== softRest && Math.abs(f.length - target.length) <= allowed && editDistance(soft(f), softTarget) <= allowed)
     );
   });
 }

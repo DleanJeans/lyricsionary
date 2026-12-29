@@ -5,6 +5,7 @@ import { Colors, Radius } from '../constants/theme';
 import { useStore } from '../store/useStore';
 import type { Song, WordEntry } from '../types';
 import { ctxForWords, lineLanguagesOf, lineWordFinder } from '../utils/lineLanguage';
+import { writtenIpa } from '../utils/wordForms';
 import { linePoints, restsIn, SAY_LINE_TYPE, sayLineWords, type SavedSayLine, type SayLineWord } from '../utils/sayLine';
 import { SaidStage } from './Celebration';
 import { BelowMark } from './MoreBelowScroll';
@@ -45,7 +46,8 @@ export default function SayMore({ entry, line, song, open, onOpen, progress, onP
   const { play, ready } = useLinePlayback(song, line);
   // Set by the press on Say the whole line, so the panel it opens starts the mic
   const pressed = useRef(false);
-  const [picked, setPicked] = useState<WordEntry | null>(null);
+  // The line's word tapped, as the line writes it: C'è, though it counts for the saved è (LYR-626)
+  const [picked, setPicked] = useState<SayLineWord | null>(null);
   // A line with no song behind it is read in the word's language
   const findEntry = song ? lineWordFinder(song, line, words, ctxForWords(words)).findEntry : ctxForWords(words)([entry.language]).findSavedEntry;
   const said = new Set([entry.id, ...others]);
@@ -97,13 +99,14 @@ export default function SayMore({ entry, line, song, open, onOpen, progress, onP
         </View>
       ) : picked ? (
         <SayOne
-          key={picked.id}
-          entry={picked}
-          points={alone.find((w) => w.entry?.id === picked.id)?.points ?? 0}
+          key={picked.start}
+          entry={picked.entry!}
+          text={picked.text}
+          points={picked.points}
           onClose={() => setPicked(null)}
           onSaid={() => {
-            void recordWordSaid(picked.id);
-            onOther(picked.id);
+            void recordWordSaid(picked.entry!.id);
+            onOther(picked.entry!.id);
             setPicked(null);
           }}
         />
@@ -115,7 +118,7 @@ export default function SayMore({ entry, line, song, open, onOpen, progress, onP
           </View>
           <View style={styles.chips}>
             {alone.map((word, i) => (
-              <Chip key={i} word={word} said={!!word.entry && said.has(word.entry.id)} now={now} onPress={() => setPicked(word.entry!)} />
+              <Chip key={i} word={word} said={!!word.entry && said.has(word.entry.id)} now={now} onPress={() => setPicked(word)} />
             ))}
           </View>
         </View>
@@ -164,9 +167,9 @@ function Chip({ word, said, now, onPress }: { word: SayLineWord; said: boolean; 
   );
 }
 
-/** One other word of the line said into the mic, which starts listening as it opens */
-function SayOne({ entry, points, onSaid, onClose }: { entry: WordEntry; points: number; onSaid: () => void; onClose: () => void }) {
-  const speech = useSpeakWord({ word: entry.word, ipa: entry.pronunciation, language: entry.language, active: true, done: false, onRight: onSaid });
+/** One other word of the line said into the mic, which starts listening as it opens; the whole of `text`, as its chip shows it */
+function SayOne({ entry, text, points, onSaid, onClose }: { entry: WordEntry; text: string; points: number; onSaid: () => void; onClose: () => void }) {
+  const speech = useSpeakWord({ word: text, ipa: writtenIpa(entry, text), language: entry.language, active: true, done: false, onRight: onSaid });
   useEffect(() => {
     if (speech.mode === 'recognizer') speech.listen();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -177,14 +180,14 @@ function SayOne({ entry, points, onSaid, onClose }: { entry: WordEntry; points: 
         {speech.mode !== 'dictation' && <MicButton speech={speech} small />}
         <View style={styles.text}>
           <Text style={styles.one}>
-            Say <Text style={styles.oneWord}>{entry.word}</Text> for Speaking
+            Say <Text style={styles.oneWord}>{text}</Text> for Speaking
           </Text>
           <Text style={styles.status}>{speech.mode === 'dictation' ? speech.note ?? 'Dictate it in the box below' : speakStatus(speech)}</Text>
         </View>
         <View style={styles.pill}>
           <Text style={styles.pillText}>+{points}</Text>
         </View>
-        <TouchableOpacity onPress={onClose} hitSlop={6} accessibilityRole="button" accessibilityLabel={`Don't say ${entry.word}`}>
+        <TouchableOpacity onPress={onClose} hitSlop={6} accessibilityRole="button" accessibilityLabel={`Don't say ${text}`}>
           <Ionicons name="close" size={20} color={Colors.textSecondary} />
         </TouchableOpacity>
       </View>

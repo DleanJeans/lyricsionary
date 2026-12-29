@@ -10,6 +10,7 @@ import { scoreColor } from '../utils/scoreColor';
 import { skillPoints } from '../utils/skills';
 import { isCjkWord } from '../utils/cjkWords';
 import { findSaidBySound, heardToLookUp } from '../utils/soundsAlike';
+import { writtenIpa } from '../utils/wordForms';
 import { heardWord, liveSaid, newlySaid, restsIn, saysAlone, resumedLineWords, sayLineWords, type SavedSayLine, type SayLineWord } from '../utils/sayLine';
 import LinePanel from './LinePanel';
 import { HeardTry, MicButton, SpeakDictation, speakStatus, useSpeakWord } from './SpeakWord';
@@ -120,7 +121,7 @@ export default function SayLine({ line, language, findEntry, onPlay, onClose, on
     const others = heardToLookUp(alternatives, Infinity).filter((heard) => solo !== null || !words.some((w) => heardWord([heard], w.text)));
     if (!open.length || !others.length) return;
     const mine = attempt.current;
-    void findSaidBySound(open.map((i) => ({ text: words[i].text, ipa: words[i].entry?.pronunciation })), others.slice(0, 4), language).then((found) => {
+    void findSaidBySound(open.map((i) => ({ text: words[i].text, ipa: words[i].entry && writtenIpa(words[i].entry!, words[i].text) })), others.slice(0, 4), language).then((found) => {
       if (mine === attempt.current && found.size) markSaid([...found.keys()].map((n) => open[n]), solo);
     });
   };

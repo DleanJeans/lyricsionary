@@ -26,6 +26,14 @@ export const formIpa = (entry: WordEntry, spelling: string | undefined): string 
   return key ? entry.formIpas[key] || undefined : undefined;
 };
 
+/**
+ * The IPA saved for a word as a line writes it, to tell by sound whether it was said: the form's own, or the
+ * word's where it's written as saved. None for another spelling such as C'è of è, or è's IPA would let "è"
+ * pass for the whole of it (LYR-626).
+ */
+export const writtenIpa = (entry: WordEntry, written: string): string | undefined =>
+  formIpa(entry, written) ?? (written.toLowerCase() === entry.word.replace(/[\u2018\u2019]/g, "'").toLowerCase() ? entry.pronunciation : undefined);
+
 /** A word starting with a capital letter that isn't all capitals, e.g. Leben but not RER */
 export const isCapitalizedWord = (word: string): boolean => {
   const first = word.charAt(0);

@@ -1,10 +1,10 @@
 import { Ionicons } from '@expo/vector-icons';
 import React, { createContext, useCallback, useContext, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
-import { Platform, ScrollView, StyleSheet, TouchableOpacity, View, type NativeScrollEvent, type NativeSyntheticEvent, type GestureResponderEvent, type ScrollViewProps, type StyleProp, type ViewStyle } from 'react-native';
+import { Dimensions, Platform, ScrollView, StyleSheet, TouchableOpacity, View, type NativeScrollEvent, type NativeSyntheticEvent, type GestureResponderEvent, type ScrollViewProps, type StyleProp, type ViewStyle } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { Easing, FadeIn, FadeOut, LinearTransition, useAnimatedRef, useAnimatedStyle, useDerivedValue, useScrollOffset, useSharedValue, withRepeat, withTiming, type SharedValue } from 'react-native-reanimated';
 import { Colors } from '../constants/theme';
-import { asksPanelBack, cardsOnScreen, followTo, hasMoreBelow, isAtEnd, isStillBelow, pointsBelow, showsWhole, SWIPE_UP, type CardsPlace } from '../utils/moreBelow';
+import { asksPanelBack, cardsOnScreen, followTo, hasMoreBelow, isAtEnd, isStillBelow, pointsBelow, showsWhole, SWIPE_UP, type CardsPlace, type ShownArea } from '../utils/moreBelow';
 import { endRoom, offsetShowing, panelHidden, type PanelScroll } from '../utils/panelSlide';
 import { Text } from './Text';
 
@@ -25,6 +25,8 @@ const LATE_MS = 2000;
 const PANEL_MS = 260;
 /** The arrow waits this long, so it doesn't flash while cards change and before the scroll follows them */
 const APPEAR_MS = 200;
+/** What the floating arrow covers of the view's bottom: its circle, its gap and its bobbing */
+const ARROW_ROOM = 36 + 4 + BOB_PX;
 
 /** An element of the scroll view that may start under its bottom edge; `points` for a bonus Speaking quiz */
 type Mark = { node: View; points?: number };
@@ -41,7 +43,17 @@ const BelowContext = createContext<{
   cardsPressed: () => void;
   /** They were tapped, not swiped over */
   cardsTapped: () => void;
+  shownArea: () => Promise<ShownArea | null>;
 } | null>(null);
+
+/**
+ * What of the window the scroll around an element shows, above the arrow and whatever lies over its bottom;
+ * the whole window outside a MoreBelowScroll, null while the scroll isn't laid out
+ */
+export function useShownArea(): () => Promise<ShownArea | null> {
+  const scroll = useContext(BelowContext);
+  return useCallback(() => scroll?.shownArea() ?? Promise.resolve({ top: 0, bottom: Dimensions.get('window').height }), [scroll]);
+}
 
 /**
  * For an element's own View: the arrow shows only while an element marked with this is wholly off screen.
@@ -200,6 +212,10 @@ export default function MoreBelowScroll({ arrow, wrapStyle, handle, children, fo
   const [more, setMore] = useState(false);
   const [bonus, setBonus] = useState<number | null>(null);
   const pointing = arrow && more;
+  const pointingNow = useRef(pointing);
+  pointingNow.current = pointing;
+  // Around the scroll, to tell where on the window it shows
+  const frame = useRef<View>(null);
 
   // The panel's height, whether there are cards for it to make room for, and whether it was swiped back up over them
   const [panelHeight, setPanelHeight] = useState(0);
@@ -346,6 +362,17 @@ export default function MoreBelowScroll({ arrow, wrapStyle, handle, children, fo
     if (next.offset === undefined) setMeasured((was) => (was.viewport === s.viewport && was.content === s.content ? was : { viewport: s.viewport, content: s.content }));
     check();
   };
+  const shownArea = useCallback(
+    () =>
+      new Promise<ShownArea | null>((done) => {
+        if (!frame.current?.measureInWindow) return done(null);
+        frame.current.measureInWindow((_x, top, _w, h) => {
+          const covered = geometry.current.panel - hiddenNow() + (pointingNow.current ? ARROW_ROOM : 0);
+          done(h > 0 ? { top, bottom: top + h - covered } : null);
+        });
+      }),
+    [hiddenNow],
+  );
   const below = useMemo(
     () => ({
       add: (mark: Mark) => {
@@ -380,8 +407,9 @@ export default function MoreBelowScroll({ arrow, wrapStyle, handle, children, fo
         setAsked(false);
         locate();
       },
+      shownArea,
     }),
-    [check, locate, pull],
+    [check, locate, pull, shownArea],
   );
   const asksNow = () => asksPanelBack(hiddenNow() > 0, visible());
   // The panel slides up, or on from where a finger left it, and the content rides up with it (LYR-575). Then the
@@ -523,7 +551,7 @@ export default function MoreBelowScroll({ arrow, wrapStyle, handle, children, fo
   const docked = !!footer || !!panel;
   return (
     <>
-      <View {...webHand} style={[styles.wrap, height > 0 && styles.clip, wrapStyle]}>
+      <View {...webHand} ref={frame} collapsable={false} style={[styles.wrap, height > 0 && styles.clip, wrapStyle]}>
         <Animated.View style={[styles.wrap, contentRide]}>
           {Platform.OS === 'android' ? <GestureDetector gesture={swipe}>{view}</GestureDetector> : view}
         </Animated.View>

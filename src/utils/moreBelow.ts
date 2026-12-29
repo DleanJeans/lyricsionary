@@ -83,3 +83,29 @@ export const SWIPE_UP = 24;
 export function asksPanelBack(panelAway: boolean, sizes: ScrollSizes): boolean {
   return panelAway && !hasMoreBelow(sizes);
 }
+
+/** Where something stands down the window */
+export interface Span {
+  y: number;
+  height: number;
+}
+
+/** The part of the window a scroll shows, without what lies over its bottom */
+export interface ShownArea {
+  top: number;
+  bottom: number;
+}
+
+/** How much of the view a card taller than it has to fill to count as in view */
+const FILLS = 0.9;
+
+/**
+ * Whether a card is fully scrolled into view, with the part of it that's about to animate (LYR-630). A card taller
+ * than the view can't be, so it has to fill nearly all of it instead.
+ */
+export function fullyInView(card: Span, part: Span, { top, bottom }: ShownArea): boolean {
+  const room = bottom - top;
+  const shows = Math.min(card.y + card.height, bottom) - Math.max(card.y, top);
+  const whole = part.y >= top - SLACK && part.y + part.height <= bottom + SLACK;
+  return whole && shows >= (card.height <= room + SLACK ? card.height : room * FILLS) - SLACK;
+}

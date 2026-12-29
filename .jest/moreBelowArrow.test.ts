@@ -1,6 +1,6 @@
 import { readFileSync } from 'fs';
 import { join } from 'path';
-import { followTo, hasMoreBelow, isStillBelow, pointsBelow } from '../src/utils/moreBelow';
+import { followTo, fullyInView, hasMoreBelow, isStillBelow, pointsBelow } from '../src/utils/moreBelow';
 
 const at = (offset: number, viewport: number, content: number) => ({ offset, viewport, content });
 const read = (path: string) => readFileSync(join(__dirname, '../src/components', path), 'utf8');
@@ -145,5 +145,35 @@ describe('the arrow on Review done', () => {
   it('floats over the scroll, with no row of its own under it', () => {
     expect(read('MoreBelowScroll.tsx')).not.toMatch(/arrowRow|ARROW_ROW/);
     expect(read('ReviewSession.tsx')).not.toContain('arrowRow');
+  });
+});
+
+// LYR-630: the level up badge popped at the bottom edge, behind the arrow
+describe('level up once Level progress is fully in view', () => {
+  const area = { top: 100, bottom: 700 };
+  const pill = (y: number) => ({ y, height: 24 });
+
+  it('waits while the card runs past the bottom', () => {
+    expect(fullyInView({ y: 600, height: 400 }, pill(660), area)).toBe(false);
+    expect(fullyInView({ y: 320, height: 400 }, pill(380), area)).toBe(false);
+    expect(fullyInView({ y: 300, height: 400 }, pill(360), area)).toBe(true);
+  });
+
+  it('waits while its top is scrolled off', () => {
+    expect(fullyInView({ y: 60, height: 400 }, pill(120), area)).toBe(false);
+  });
+
+  it('takes a card taller than the view once it fills it, its badge showing', () => {
+    expect(fullyInView({ y: 400, height: 900 }, pill(460), area)).toBe(false);
+    expect(fullyInView({ y: 150, height: 900 }, pill(210), area)).toBe(true);
+    expect(fullyInView({ y: -200, height: 900 }, pill(300), area)).toBe(true);
+    expect(fullyInView({ y: -200, height: 900 }, pill(40), area)).toBe(false);
+    expect(fullyInView({ y: -200, height: 900 }, pill(690), area)).toBe(false);
+  });
+
+  it('is what Review done goes by, above the arrow', () => {
+    expect(read('ReviewLevelGraphs.tsx')).toContain('fullyInView(box, pill, area)');
+    expect(read('ReviewLevelGraphs.tsx')).toContain('useShownArea()');
+    expect(read('MoreBelowScroll.tsx')).toContain('pointingNow.current ? ARROW_ROOM : 0');
   });
 });

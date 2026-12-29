@@ -1,11 +1,11 @@
 import { Ionicons } from '@expo/vector-icons';
 import { shortcut } from '../utils/webShortcuts';
 import React, { useEffect } from 'react';
-import { StyleSheet, TouchableOpacity, View } from 'react-native';
+import { StyleProp, StyleSheet, TouchableOpacity, View, ViewStyle } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { Colors } from '../constants/theme';
 import { useFloatingBarSpace } from '../navigation/floatingTabBar';
-import { backToReviewText, dismissBackToReview, goBackToReview, useBackToReview } from '../navigation/backToReview';
+import { backToReviewText, dismissBackToReview, goBackToReview, useBackToReview, type ReviewPlace } from '../navigation/backToReview';
 import { useIsReviewHosted } from '../navigation/reviewHost';
 import { Text } from './Text';
 
@@ -21,16 +21,37 @@ export default function BackToReviewStrip({ inline = false }: { inline?: boolean
   const place = useBackToReview((s) => s.place);
   const reviewHosted = useIsReviewHosted();
   const barSpace = useFloatingBarSpace();
-  const shown = fromReview && reviewHosted && !!place;
-  const text = place ? backToReviewText(place) : null;
-  const fraction = useSharedValue(text?.progress ?? 0);
-  useEffect(() => {
-    fraction.value = withTiming(text?.progress ?? 0, { duration: 300 });
-  }, [text?.progress, fraction]);
-  const fill = useAnimatedStyle(() => ({ width: `${fraction.value * 100}%` }));
-  if (!shown || !text) return null;
+  if (!fromReview || !reviewHosted || !place) return null;
   return (
-    <View style={[styles.strip, !inline && barSpace > 0 && { bottom: 12 + barSpace }, inline && styles.inline]}>
+    <ReviewCard
+      place={place}
+      onBack={goBackToReview}
+      onHide={dismissBackToReview}
+      style={[styles.floating, !inline && barSpace > 0 && { bottom: 12 + barSpace }, inline && styles.inline]}
+    />
+  );
+}
+
+interface ReviewCardProps {
+  place: ReviewPlace;
+  /** A review to the next level (LYR-591): "9 words to A0.1", on a line under the count */
+  goal?: string;
+  onBack: () => void;
+  onHide: () => void;
+  /** Where the card sits; the card itself looks the same everywhere */
+  style?: StyleProp<ViewStyle>;
+}
+
+/** Where the running review is, with Back to it: Words' strip, and Learn's while the song shows (LYR-623) */
+export function ReviewCard({ place, goal, onBack, onHide, style }: ReviewCardProps) {
+  const text = backToReviewText(place);
+  const fraction = useSharedValue(text.progress);
+  useEffect(() => {
+    fraction.value = withTiming(text.progress, { duration: 300 });
+  }, [text.progress, fraction]);
+  const fill = useAnimatedStyle(() => ({ width: `${fraction.value * 100}%` }));
+  return (
+    <View style={[styles.strip, style]}>
       <View style={styles.info}>
         <Text style={[styles.title, { fontSize: 14 }]}>{text.title}</Text>
         <View style={styles.subRow}>
@@ -50,15 +71,16 @@ export default function BackToReviewStrip({ inline = false }: { inline?: boolean
             </>
           )}
         </View>
+        {!!goal && <Text style={[styles.sub, { fontSize: 12 }]}>{goal}</Text>}
         <View style={styles.track}>
           <Animated.View style={[styles.fill, fill]} />
         </View>
       </View>
-      <TouchableOpacity {...shortcut('Q')} style={styles.back} onPress={goBackToReview} accessibilityRole="button" accessibilityLabel="Back to review">
+      <TouchableOpacity {...shortcut('Q')} style={styles.back} onPress={onBack} accessibilityRole="button" accessibilityLabel="Back to review">
         <Ionicons name="arrow-undo" size={16} color="#fff" />
         <Text style={[styles.backLabel, { fontSize: 14 }]}>Back</Text>
       </TouchableOpacity>
-      <TouchableOpacity onPress={dismissBackToReview} hitSlop={10} accessibilityRole="button" accessibilityLabel="Hide">
+      <TouchableOpacity onPress={onHide} hitSlop={10} accessibilityRole="button" accessibilityLabel="Hide">
         <Ionicons name="close" size={18} color={Colors.textSecondary} />
       </TouchableOpacity>
     </View>
@@ -66,11 +88,9 @@ export default function BackToReviewStrip({ inline = false }: { inline?: boolean
 }
 
 const styles = StyleSheet.create({
+  // Words on phones: over the list, at the bottom
+  floating: { position: 'absolute', left: 10, right: 10, bottom: 12, zIndex: 1000 },
   strip: {
-    position: 'absolute',
-    left: 10,
-    right: 10,
-    bottom: 12,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
@@ -80,7 +100,6 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     paddingHorizontal: 12,
     paddingVertical: 10,
-    zIndex: 1000,
     elevation: 8,
     shadowColor: '#000',
     shadowOpacity: 0.5,

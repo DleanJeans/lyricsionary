@@ -102,7 +102,8 @@ import { useLearnSplit } from '../hooks/useLearnSplit';
 import { reviewItemSongId, type ReviewStatus } from '../components/ReviewSession';
 import ReviewHeader, { ReviewSwitches } from '../components/ReviewHeader';
 import { QuizAwayContext } from '../hooks/useAnswerTimer';
-import { dismissBackToReview, setReviewPlace } from '../navigation/backToReview';
+import { dismissBackToReview, reviewPlaceOf, setReviewPlace } from '../navigation/backToReview';
+import { ReviewCard } from '../components/BackToReviewStrip';
 import { LearnModeSwitch, type LearnMode } from '../components/LearnActionBar';
 import ReviewSourceSwitch from '../components/ReviewSourceSwitch';
 import { isReviewStarted } from '../utils/reviewStarted';
@@ -829,7 +830,7 @@ export default function LearnScreen() {
     // The review has its first screen up: the launch loading screen goes (LYR-158)
     launchReviewShown();
     setReviewStatus(status);
-    setReviewPlace(status.item && !status.finished ? { index: status.index, total: status.total, word: status.item.entry.word, language: status.item.entry.language, answered: status.answered, correct: status.correct } : null);
+    setReviewPlace(status.item && !status.finished ? reviewPlaceOf(status) : null);
     if (status.item) setPlaceholderSong(null);
     const songId = status.item ? reviewItemSongId(status.item) : undefined;
     setQuizLockedSong(lockedSongFor({ hasItem: !!status.item, finished: status.finished, answered: status.answered }, songId));
@@ -2740,18 +2741,13 @@ export default function LearnScreen() {
       )}
       {hostedReview && !inQuiz && !stripDismissed && !!reviewStatus?.item && (
         <Animated.View exiting={SlideOutUp.duration(220)} style={styles.reviewStripWrap}>
-        <TouchableOpacity style={styles.reviewStrip} onPress={showQuiz} accessibilityRole="button" accessibilityLabel="Back to the review">
-          <Ionicons name="flash-outline" size={16} color={Colors.primaryLight} />
-          <Text style={styles.reviewStripText} numberOfLines={1}>
-            <Text style={[styles.reviewStripText, styles.reviewStripStrong]}>
-              {reviewStatus?.label ?? 'Review'}
-            </Text>
-            {' · Go back'}
-          </Text>
-          <TouchableOpacity onPress={() => setStripDismissed(true)} hitSlop={10} accessibilityRole="button" accessibilityLabel="Hide this">
-            <Ionicons name="close" size={18} color={Colors.textSecondary} />
-          </TouchableOpacity>
-        </TouchableOpacity>
+        <ReviewCard
+          place={reviewPlaceOf(reviewStatus)}
+          goal={reviewStatus.goal}
+          onBack={showQuiz}
+          onHide={() => setStripDismissed(true)}
+          style={styles.reviewCard}
+        />
         </Animated.View>
       )}
       </GlassRows>
@@ -3473,6 +3469,8 @@ const styles = StyleSheet.create({
   headerGlass: { backgroundColor: 'transparent', paddingHorizontal: 0, paddingTop: 0, paddingBottom: 0, zIndex: 3 },
   headerGlassRows: { paddingHorizontal: 16, paddingBottom: 12 },
   reviewStripWrap: { zIndex: 0 },
+  // Where the song's slim banner was: the card casts no shadow onto the lyrics here
+  reviewCard: { marginHorizontal: 12, marginTop: 8, shadowOpacity: 0, elevation: 0 },
   // Names folded up beside the buttons: keep room above the colored bar
   headerCompactPad: { paddingBottom: 12 },
   songRating: { marginHorizontal: 16, marginTop: 6 },

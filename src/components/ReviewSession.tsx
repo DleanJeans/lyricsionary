@@ -169,6 +169,8 @@ export interface ReviewStatus {
   correct?: boolean;
   /** Where the review is, as its header says it, e.g. Review 3 of 20 */
   label: string;
+  /** A review to the next level: how far that is, e.g. 9 words to A0.1 */
+  goal?: string;
   /** Asking how many (a single language's count screen), where Learn keeps its header */
   counting?: boolean;
 }
@@ -1372,7 +1374,7 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
   }, [roundRunning]);
   useEffect(() => {
     const label = !session ? 'Review' : finished ? 'Review done' : isRetry ? `Once more: ${index - firstTries.length + 1} of ${retries.length}` : reviewLabel;
-    onStatus?.({ item: session && !finished && !typePicker ? item : undefined, index: index + doneBefore, total: plannedTotal + doneBefore, finished, answered, correct: answered ? answers[index] : undefined, label, counting: !session });
+    onStatus?.({ item: session && !finished && !typePicker ? item : undefined, index: index + doneBefore, total: plannedTotal + doneBefore, finished, answered, correct: answered ? answers[index] : undefined, label, goal: until && toStep ? reviewLabel : undefined, counting: !session });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [item, index, doneBefore, items.length, plannedTotal, reviewLabel, finished, answered, answers[index], !!session, typePicker]);
   // The bar: the answers from before a reload, right or wrong, then this round's

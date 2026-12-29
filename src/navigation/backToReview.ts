@@ -14,6 +14,17 @@ export interface ReviewPlace {
   correct?: boolean;
 }
 
+/** The place a review's status is at */
+export function reviewPlaceOf(status: {
+  index: number;
+  total: number;
+  item?: { entry: { word: string; language?: string } };
+  answered?: boolean;
+  correct?: boolean;
+}): ReviewPlace {
+  return { index: status.index, total: status.total, word: status.item?.entry.word, language: status.item?.entry.language, answered: status.answered, correct: status.correct };
+}
+
 interface BackToReviewState {
   /** Words was opened from a review quiz's Top #n pill, and the strip back to it shows */
   fromReview: boolean;

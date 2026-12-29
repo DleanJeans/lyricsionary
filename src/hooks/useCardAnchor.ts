@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, type RefObject } from 'react';
 import { Platform, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollView, type View } from 'react-native';
-import { anchorScroll, findAnchorBlock, isNearTop, keptScroll, pagePlace, staysPut, START_OFFSET, topIn, type CardAnchor } from '../utils/cardAnchor';
+import { anchorScroll, findAnchorBlock, foldedScroll, heightOf, isNearTop, keptScroll, pagePlace, staysPut, START_OFFSET, topIn, type CardAnchor } from '../utils/cardAnchor';
 import type { WordSenseData } from '../components/WordSenseList';
 
 /**
@@ -264,16 +264,19 @@ export function useCardAnchor(
         () => done(undefined),
       );
     },
-    /** A card folded from its bottom corner (LYR-426) may start above the screen: the page goes back up to it */
-    showTop(uid: number) {
+    /** A card was folded from its bottom corner (LYR-426). `below` is the page's room under its content */
+    showTop(uid: number, below: number) {
       const card = cards.current.get(uid);
       if (!card || !contentRef.current) return;
+      const height = heightOf(contentRef.current);
       card.measureLayout(contentRef.current, (_x, y) => {
-        const top = y + spacer();
-        if (top >= scrollY.current) return;
+        const room = spacer();
+        const end = height === undefined ? Infinity : room + height + below;
+        const next = foldedScroll(y + room, scrollY.current, end, viewportHeight.current, room);
+        if (next > scrollY.current - 1) return;
         // Where this scroll takes the page counts, also right after the page was put in place
         put.current = null;
-        scrollRef.current?.scrollTo({ y: Math.max(0, top - START_OFFSET), animated: true });
+        scrollRef.current?.scrollTo({ y: next, animated: true });
       });
     },
     /** A card is about to be edited: it stays where it is while what's above it changes height */

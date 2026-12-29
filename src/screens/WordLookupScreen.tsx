@@ -1355,7 +1355,7 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
     () => wordMeanings(wordSenses.filter((b) => !isHiddenBare(b, wordSenses)), shownSuggestions, unsavedContexts),
     [wordSenses, shownSuggestions, unsavedContexts]
   );
-  const openContext = useOpenContext(wordSenses, cardAnchor.openUid, !(source === 'Words' && !songId), cardAnchor.showTop);
+  const openContext = useOpenContext(wordSenses, cardAnchor.openUid, !(source === 'Words' && !songId), (uid) => cardAnchor.showTop(uid, detailsEnd));
   // Wiktionary's meanings show once: in the open card, else up in the Meanings section (LYR-629)
   const meaningList = suggestionList(openContext.uid !== undefined, openContext.hasCards);
   const hasMeanings = meaningPills.saved.length > 0 || (meaningList !== 'hidden' && meaningPills.suggested.length > 0);

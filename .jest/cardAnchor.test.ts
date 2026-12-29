@@ -1,5 +1,5 @@
 import fs from 'fs';
-import { anchorScroll, findAnchorBlock, isNearTop, START_OFFSET } from '../src/utils/cardAnchor';
+import { anchorScroll, findAnchorBlock, foldedScroll, isNearTop, START_OFFSET } from '../src/utils/cardAnchor';
 import { openWordDetails, useEmbeddedLookup } from '../src/navigation/embeddedLookup';
 
 describe('keeping a context card in place across a lookup (LYR-259)', () => {
@@ -58,5 +58,25 @@ describe('Word Details opens at the looked-up line\'s card (LYR-268)', () => {
     openWordDetails({ word: 'a' });
     expect(useEmbeddedLookup.getState().opens).toBe(2);
     useEmbeddedLookup.setState({ hosted: null, params: null });
+  });
+});
+
+describe('where the page goes once a card is folded (LYR-629)', () => {
+  it('stays when the card starts in view and the page is still long enough', () => {
+    expect(foldedScroll(500, 400, 1200, 700)).toBe(400);
+  });
+
+  it('goes up to a card that starts above the screen', () => {
+    expect(foldedScroll(500, 900, 2000, 700)).toBe(500 - START_OFFSET);
+  });
+
+  it('shows what is above the cards when the page got too short to scroll that far', () => {
+    expect(foldedScroll(190, 180, 420, 700)).toBe(0);
+    expect(foldedScroll(500, 480, 1000, 700)).toBe(300);
+  });
+
+  it('leaves blank room on top out of view, and never scrolls down', () => {
+    expect(foldedScroll(190, 180, 420, 700, 40)).toBe(40);
+    expect(foldedScroll(190, 20, 420, 700, 40)).toBe(20);
   });
 });

@@ -58,7 +58,17 @@ export function staysPut(cardsY: number, scrollY: number): boolean {
   return scrollY >= cardsY;
 }
 
-interface Box { getBoundingClientRect?: () => { top: number; width: number } }
+/**
+ * LYR-629: where the page scrolls once a card is folded: up to the card if it starts above the screen (LYR-426), and as far
+ * as a page now shorter needs to end at the bottom of the screen, so what's above the cards comes into view rather than
+ * empty room below them. `pageEnd` is how far down the page's content goes, `spacer` its blank room on top.
+ */
+export function foldedScroll(cardY: number, scrollY: number, pageEnd: number, viewportHeight: number, spacer = 0): number {
+  const up = cardY < scrollY ? cardY - START_OFFSET : scrollY;
+  return Math.min(scrollY, Math.max(spacer, Math.min(up, Math.round(pageEnd - viewportHeight))));
+}
+
+interface Box { getBoundingClientRect?: () => { top: number; width: number; height: number } }
 
 /** A view's top within another as last laid out, drawn yet or not. Undefined while either isn't there */
 export function topIn(view: unknown, page: unknown): number | undefined {
@@ -66,6 +76,11 @@ export function topIn(view: unknown, page: unknown): number | undefined {
   const around = (page as Box | null | undefined)?.getBoundingClientRect?.();
   // A view that isn't laid out has no size
   return box?.width && around?.width ? box.top - around.top : undefined;
+}
+
+/** A view's height as last laid out. Undefined while it isn't there */
+export function heightOf(view: unknown): number | undefined {
+  return (view as Box | null | undefined)?.getBoundingClientRect?.().height || undefined;
 }
 
 /**

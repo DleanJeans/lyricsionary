@@ -2,7 +2,7 @@ import type { WordEntry } from '../types';
 import { isCjkWord } from './cjkWords';
 import { splitLyricTokens } from './cleanLyrics';
 import { lineWordsAt } from './lineQuiz';
-import { afterLineAnswer, afterSayBonus, afterTypeAnswer, countsSkill, skillPoints } from './skills';
+import { afterLineAnswer, afterSayBonus, afterTypeAnswer, BONUS_SAY_POINTS, countsSkill, skillPoints, toppedUpSay } from './skills';
 import { checkSpokenAnswer, isSkillCoolingDown, skillRestedAt } from './wordQuiz';
 
 /**
@@ -49,7 +49,7 @@ export interface SavedSayLine {
   practice?: boolean;
 }
 
-/** A hint of the say-it row, each 5 off the 25: the word's IPA, or its recording played */
+/** A hint of the say-it row, each 5 off its 35: the word's IPA, or its recording played */
 export type SayItHint = 'ipa' | 'audio';
 
 /** The say-it row's state, kept with the answered question so a reload or Back from Look up brings it back */
@@ -99,6 +99,20 @@ export function sayLineEarn(entry: WordEntry | undefined, now: number): Pick<Say
   const after = skillPoints({ ...entry, ...afterLineAnswer(entry, SAY_LINE_TYPE, true, now) }, 'speaking') ?? 0;
   const points = Math.round(after - before);
   return points > 0 ? { earn: 'points', points } : { earn: 'full', points: 0 };
+}
+
+/**
+ * The line's words as Say another word offers them after a review answer: each one still to earn is worth
+ * the bonus say's points (LYR-627), or what's left to 100, rather than a quiz's.
+ */
+export function sayAloneWords(line: string, findEntry: (word: string) => WordEntry | undefined, now: number): SayLineWord[] {
+  return sayLineWords(line, findEntry, now).map((word) => {
+    if (word.earn !== 'points' || !word.entry) return word;
+    const entry = word.entry;
+    const said = { ...entry, ...afterLineAnswer(entry, SAY_LINE_TYPE, true, now) };
+    const after = { ...said, ...toppedUpSay(entry, said, BONUS_SAY_POINTS, now) };
+    return { ...word, points: Math.round((skillPoints(after, 'speaking') ?? 0) - (skillPoints(entry, 'speaking') ?? 0)) };
+  });
 }
 
 /** All the points a line can earn, said right to its last word (LYR-586) */

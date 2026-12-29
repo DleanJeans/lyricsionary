@@ -1,15 +1,20 @@
 import type { WordEntry } from '../types';
 import { SAY_LINE_TYPE, restsIn, type SayLineWord } from './sayLine';
-import { isSpeakingOn, SAY_IT_TYPE } from './skills';
+import { BONUS_SAY_POINTS, isSpeakingOn, SAY_IT_TYPE, scoreLevel, toppedUpSay, wordScore } from './skills';
 import { lineAnswerChanges } from './wordQuiz';
 
 /**
  * Saying a word from Word Details (LYR-375) earns what saying it in a whole line does (sayLineEarn):
  * the word's next Speaking quiz type, Say the word first, and nothing while Speaking rests or is full.
  * These are the changes to the saved word, and the quiz type ticked off, for its history.
+ * `bonus`: said on its own after a review answer (Say another word), which is worth the bonus say's points (LYR-627).
  */
-export function wordSaidChanges(entry: WordEntry, now: number) {
-  const changes = lineAnswerChanges(entry, SAY_LINE_TYPE, true, now);
+export function wordSaidChanges(entry: WordEntry, now: number, bonus = false) {
+  let changes = lineAnswerChanges(entry, SAY_LINE_TYPE, true, now);
+  if (bonus) {
+    const topped = toppedUpSay(entry, { ...entry, ...changes }, BONUS_SAY_POINTS, now);
+    changes = { ...changes, ...topped, masteryLevel: scoreLevel(wordScore({ ...entry, ...changes, ...topped })) };
+  }
   const type =
     Object.entries(changes.quizTypes ?? {}).find(([id, r]) => r.correct && !entry.quizTypes?.[id]?.correct)?.[0] ?? SAY_IT_TYPE;
   return { changes, type };

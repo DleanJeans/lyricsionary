@@ -6,7 +6,7 @@ import { useStore } from '../store/useStore';
 import type { Song, WordEntry } from '../types';
 import { ctxForWords, lineLanguagesOf, lineWordFinder } from '../utils/lineLanguage';
 import { writtenIpa } from '../utils/wordForms';
-import { linePoints, restsIn, SAY_LINE_TYPE, sayLineWords, type SavedSayLine, type SayLineWord } from '../utils/sayLine';
+import { linePoints, restsIn, SAY_LINE_TYPE, sayAloneWords, sayLineWords, type SavedSayLine, type SayLineWord } from '../utils/sayLine';
 import { SaidStage } from './Celebration';
 import { BelowMark } from './MoreBelowScroll';
 import { useLinePlayback } from './PlayLineButton';
@@ -35,7 +35,7 @@ interface Props {
 
 /**
  * Under the say-it row once the quiz's word is said (LYR-374): say any other saved word of its line on
- * its own, for what saying it anywhere earns, then the whole line (Learn's Say the line) for a bonus on
+ * its own, for the bonus say's 35 (LYR-627), then the whole line (Learn's Say the line) for a bonus on
  * every saved word once each word of it is right.
  */
 export default function SayMore({ entry, line, song, open, onOpen, progress, onProgress, others, lineEarned, onOther, onLine }: Props) {
@@ -53,7 +53,7 @@ export default function SayMore({ entry, line, song, open, onOpen, progress, onP
   const said = new Set([entry.id, ...others]);
   const now = Date.now();
   // What each word would earn said on its own, and what the whole line would
-  const alone = sayLineWords(line, findEntry, now);
+  const alone = sayAloneWords(line, findEntry, now);
   if (alone.length < 2) return null;
   const toEarn = linePoints(sayLineWords(line, findEntry, now, said));
 
@@ -105,7 +105,7 @@ export default function SayMore({ entry, line, song, open, onOpen, progress, onP
           points={picked.points}
           onClose={() => setPicked(null)}
           onSaid={() => {
-            void recordWordSaid(picked.entry!.id);
+            void recordWordSaid(picked.entry!.id, true);
             onOther(picked.entry!.id);
             setPicked(null);
           }}

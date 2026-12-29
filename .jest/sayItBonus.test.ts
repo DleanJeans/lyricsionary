@@ -4,7 +4,7 @@ import { offersSayIt as offers } from '../src/utils/sayLine';
 import { isDue, isSkillCoolingDown, answerChanges, sayItChanges } from '../src/utils/wordQuiz';
 import { useStore } from '../src/store/useStore';
 import type { WordEntry } from '../src/types';
-import { afterSayIt, afterTypeAnswer, isUnlocked, SAY_IT_TYPE, sayItGain, sayItPoints, sayItType, setSpeakingOff, skillPoints, typeUnits, type SkillWord } from '../src/utils/skills';
+import { afterSayIt, afterTypeAnswer, isUnlocked, SAY_IT_TYPE, sayItGain, sayItPoints, sayItType, setSpeakingOff, skillPoints, type SkillWord } from '../src/utils/skills';
 
 vi.mock('@react-native-async-storage/async-storage', async () => ({
   default: (await vi.importActual<any>('@react-native-async-storage/async-storage/jest/async-storage-mock')).default,
@@ -51,13 +51,34 @@ describe('say the word after a right review answer for Speaking (LYR-205)', () =
     expect(skillPoints(said, 'speaking')!).toBeGreaterThan(skillPoints(w, 'speaking') ?? 0);
   });
 
-  it('keeps 5 less for each hint (Show IPA, Play audio), and still offers it until a clean say', () => {
-    expect([0, 1, 2].map(sayItPoints)).toEqual([25, 20, 15]);
+  it('adds 35, 5 less for each hint (Show IPA, Play audio), so 25 with both, and ticks the type off either way (LYR-627)', () => {
+    expect([0, 1, 2].map(sayItPoints)).toEqual([35, 30, 25]);
     const w = unlocked();
-    const hinted = { ...w, ...afterSayIt(w, 2, start) };
-    expect(hinted.quizTypes?.[SAY_IT_TYPE]).toMatchObject({ correct: false, points: 15 });
-    expect(typeUnits(hinted.quizTypes?.[SAY_IT_TYPE])).toBeCloseTo(0.6);
-    expect(offersSayIt(hinted)).toBe(true);
+    for (const hints of [0, 1, 2]) {
+      expect(sayItGain(w, hints, start)).toBe(sayItPoints(hints));
+      const said = { ...w, ...afterSayIt(w, hints, start) };
+      expect(skillPoints(said, 'speaking')).toBe(sayItPoints(hints));
+      expect(said.quizTypes?.[SAY_IT_TYPE]).toEqual({ correct: true, at: start });
+    }
+  });
+
+  it('adds 35 even when the easy half has room for less, and never passes 100 (LYR-627)', () => {
+    // Said in a whole line before: 10 carried in the easy half, so the next easy type alone adds only 15
+    const lineBonus = { ...answer(unlocked(), 'say-word'), skillCarry: { speaking: { easy: 0.4 } } };
+    expect(skillPoints(lineBonus, 'speaking')).toBe(35);
+    expect(sayItType(lineBonus, start)).toBe('say-gap');
+    expect(sayItGain(lineBonus, 0, start)).toBe(35);
+    expect(sayItGain(lineBonus, 2, start)).toBe(25);
+    const nearly = { ...unlocked(), skillCarry: { speaking: { easy: 2, hard: 1.6 } } };
+    expect(skillPoints(nearly, 'speaking')).toBe(90);
+    expect(sayItGain(nearly, 0, start)).toBe(10);
+  });
+
+  it('keeps the extra when the next easy type is ticked off (LYR-627)', () => {
+    let w = unlocked();
+    w = { ...w, ...afterSayIt(w, 0, start) };
+    expect(skillPoints(w, 'speaking')).toBe(35);
+    expect(skillPoints(answer(w, 'say-gap', start + DAY), 'speaking')).toBe(60);
   });
 
   it('counts as the next Speaking type each time, one hard one a day, until Speaking is full (LYR-390)', () => {
@@ -72,7 +93,8 @@ describe('say the word after a right review answer for Speaking (LYR-205)', () =
       expect(skillPoints(w, 'speaking')).toBe(before + gain);
       at += DAY;
     }
-    expect(types).toEqual(['say-word', 'say-gap', 'say-word-blind', 'say-gap-blind']);
+    // 35, 70, 100: three says fill Speaking (LYR-627)
+    expect(types).toEqual(['say-word', 'say-gap', 'say-word-blind']);
     expect(skillPoints(w, 'speaking')).toBe(100);
     // A hard type was said today: nothing left to earn until tomorrow
     const half = ['say-word', 'say-gap', 'say-word-blind'].reduce((x, id) => answer(x, id), unlocked());

@@ -851,7 +851,7 @@ export function afterRetryMiss(word: SkillWord, typeId: string, now: number, def
   }
   // No tick of its own to take away: the points carried over from its old level go down a step
   const carry = word.skillCarry?.[main];
-  const step = carry?.hard ? { hard: carry.hard - 1 } : carry?.easy ? { easy: carry.easy - 1 } : undefined;
+  const step = carry?.hard ? { hard: Math.max(0, carry.hard - 1) } : carry?.easy ? { easy: Math.max(0, carry.easy - 1) } : undefined;
   let w: SkillWord = carry && step ? { ...word, skillCarry: { ...word.skillCarry, [main]: { ...carry, ...step } } } : word;
   if (!step) {
     const shared = Object.entries(word.quizTypes ?? {})
@@ -1047,15 +1047,41 @@ export const SAY_IT_TYPE = 'say-word';
 /** The quiz type saying the word counts as now (LYR-390): its next Speaking type not ticked off yet, Say the word first */
 export const sayItType = (word: SkillWord, now: number): string => nextTypeFor(word, 'speaking', now)?.id ?? SAY_IT_TYPE;
 
-/** What the quiz type said keeps: its 25 points, less 5 for each hint taken (the IPA, the recording) */
-export const sayItPoints = (hints: number) => hintedTypePoints(hints);
+/**
+ * Speaking points a word said in a review's bonus adds (LYR-627): the say-it row and Say another word. The
+ * word's IPA and recording are hidden there, so it's 10 over a quiz that shows both.
+ */
+export const BONUS_SAY_POINTS = 35;
+
+/** What saying it in the say-it row is worth: 5 less for each hint taken (the IPA, the recording), so 25 with both */
+export const sayItPoints = (hints: number) => BONUS_SAY_POINTS - HINT_COST * hints;
 
 /**
- * What saying the word after a review answer changes: its next Speaking type ticked off, or with hints the
- * points kept. A type that counts toward Meaning too gives no single meaning of several its points, as saying a line does.
+ * Adds what a bonus say (`after`: `before` with its Speaking type ticked off) is still short of `target`
+ * Speaking points, as carried credit in the hard half: the easy half stops at 50, which would swallow it
+ * once the next easy type is ticked. Nothing more when the say ticked nothing off.
+ */
+export function toppedUpSay(before: SkillWord, after: SkillWord, target: number, now: number): SkillChanges {
+  const changes = { quizTypes: after.quizTypes, skillCarry: after.skillCarry, refresh: after.refresh, senses: after.senses };
+  const from = skillPoints(before, 'speaking') ?? 0;
+  const at = skillPoints(after, 'speaking') ?? 0;
+  const short = Math.min(target - (at - from), 100 - at);
+  if (at <= from || short <= 0 || !countsSkill(after, 'speaking')) return changes;
+  const carry = after.skillCarry?.speaking;
+  const skillCarry = { ...after.skillCarry, speaking: { ...carry, hard: (carry?.hard ?? 0) + short / TYPE_POINTS } };
+  let refresh = after.refresh;
+  if (wordScore({ ...after, skillCarry }) >= 100 && wordScore(before) < 100) refresh = { step: refresh?.step ?? 0, next: now + REFRESH_DAYS * DAY_MS * 2 ** (refresh?.step ?? 0) };
+  return { ...changes, skillCarry, refresh };
+}
+
+/**
+ * What saying the word after a review answer changes: its next Speaking type ticked off, hints or not, and
+ * Speaking topped up to what the say is worth (sayItPoints). With both hints that's a quiz's own 25. A type that
+ * counts toward Meaning too gives no single meaning of several its points, as saying a line does.
  */
 export function afterSayIt(word: SkillWord, hints: number, now: number): SkillChanges {
-  return typeAnswer(word, sayItType(word, now), true, hints > 0, now, undefined, hints > 0 ? sayItPoints(hints) : 0);
+  const said = typeAnswer(word, sayItType(word, now), true, false, now);
+  return toppedUpSay(word, { ...word, ...said }, sayItPoints(hints), now);
 }
 
 /** The Speaking points saying the word now adds, with that many hints taken */

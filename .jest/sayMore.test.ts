@@ -1,4 +1,5 @@
-import { reviewLineEarn, SAY_LINE_TYPE, sayLineEarn, sayLineWords } from '../src/utils/sayLine';
+import { reviewLineEarn, SAY_LINE_TYPE, sayAloneWords, sayLineEarn, sayLineWords } from '../src/utils/sayLine';
+import { wordSaidChanges } from '../src/utils/sayWord';
 import { afterSayBonus, SAY_LINE_BONUS, setSpeakingOff, skillPoints } from '../src/utils/skills';
 import { lineAnswerChanges } from '../src/utils/wordQuiz';
 import { describeWordEvent } from '../src/utils/wordHistory';
@@ -37,6 +38,16 @@ describe('say the whole line after a review answer (LYR-374)', () => {
     const w = word('garde');
     expect(reviewLineEarn(w, false, now).earn).toBe('none');
     expect(afterSayBonus(w, now).skillCarry).toBe(w.skillCarry);
+  });
+
+  it('gives a word said on its own there 35, where Word Details’ mic gives a quiz’s 25 (LYR-627)', () => {
+    const w = word('garde');
+    const chip = () => sayAloneWords('Je garde la lumière', (t) => (t === 'garde' ? w : undefined), now).find((x) => x.entry)!;
+    expect(chip()).toMatchObject({ earn: 'points', points: 35 });
+    expect(speaking({ ...w, ...wordSaidChanges(w, now, true).changes })).toBe(35);
+    expect(wordSaidChanges(w, now, true).type).toBe('say-word');
+    expect(speaking({ ...w, ...wordSaidChanges(w, now).changes })).toBe(25);
+    expect(sayLineEarn(w, now).points).toBe(25);
   });
 
   it('shows the bonus in the word history', () => {

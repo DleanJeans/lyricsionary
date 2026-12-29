@@ -992,6 +992,12 @@ def test_suggest():
     assert not moved and before[0][0] in after and before[1][0] in after, f'chips moved or left after a pick: {moved}'
     spots.append(spots[0])
 
+    # The arrow is at the end of a long card: up from behind the bar with the tabs and Save first
+    width, height = device.size()
+    for _ in range(2):
+        device.swipe(width // 2, height * 7 // 10, width // 2, height * 3 // 10, 600)
+        time.sleep(1)
+    device.screenshot('41-suggest-card-end')
     tap(r'Collapse context', 20)
     time.sleep(3)
     device.screenshot('41-suggest-folded')

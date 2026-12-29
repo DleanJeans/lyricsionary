@@ -108,7 +108,11 @@ describe('Reach the next level (LYR-591)', () => {
     // Ticked off already: nothing more
     expect(answerGain({ ...w, ...afterTypeAnswer(w, 'meaning', true, false, now) }, 'meaning', 0, 25, now)).toBe(0);
     expect(src('components/ReviewSession.tsx')).toContain('<WorthPill points={typeTag.worth} />');
-    expect(src('components/StepHeader.tsx')).toContain('<WorthPill points={quiz.worth} />');
+    const header = src('components/StepHeader.tsx');
+    expect(header).toContain('<WorthPill points={pillPoints} />');
+    // A right answer flies the pill into the number, which counts down once it lands
+    expect(header).toContain('<FlyingWorth points={pillPoints} flight={flight}');
+    expect(src('components/ReviewSession.tsx')).toContain('right={answered ? answers[index] : undefined}');
   });
 
   it('really reaches the step once enough of its words are answered right', () => {

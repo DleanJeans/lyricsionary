@@ -1523,6 +1523,8 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
               fraction={toStep.fraction}
               close={closeButtons}
               quiz={typeTag ?? undefined}
+              quizKey={`${index}-${item?.entry.id}`}
+              right={answered ? answers[index] : undefined}
             />
           ) : (
             <>

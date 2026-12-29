@@ -31,7 +31,7 @@ It can't check real touch feel, a phone maker's own quirks, or anything that nee
 | bars | Only when named: the solid bars over Read, Songs, Words and the Word Editor, at the top, scrolled down and back up, with menus, the page and Save, to look at (LYR-566) |
 | base | Only when named: how soon the Word Editor shows a base form, from the real Wiktionary (LYR-500) |
 | load | Only when named: loading times with 2,300 saved words, 116 songs and a 110,000-word book (made up): opening the book and Settings' Books tab, from the app's loading timer |
-| suggest | Only when named: films picking a Wiktionary meaning in the Word Editor, from the real Wiktionary (LYR-563) |
+| suggest | Only when named: films picking a Wiktionary meaning in the Word Editor, from the real Wiktionary (LYR-563); the chips stay in place and show once, in the open card or behind the line above it (LYR-629) |
 | shake | Only when named: films words of a context card opened in turn, its header scrolled away: the card and the bar over Save must not jump (LYR-564) |
 | synonyms | Only when named: synonyms of synonyms in the Word Editor and in a guess, from the real Wiktionary (LYR-568) |
 | streaks | Only when named: the Streak calendar's language buttons, tapped there and back (LYR-577) |

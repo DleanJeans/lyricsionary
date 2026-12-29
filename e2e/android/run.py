@@ -965,7 +965,8 @@ def test_bars():
 
 
 def test_suggest():
-    """LYR-563, LYR-564: films two picks of a Wiktionary meaning, with the real Wiktionary. Only runs when named."""
+    """LYR-563, LYR-564, LYR-629: films two picks of a Wiktionary meaning, with the real Wiktionary. The chips stay where
+    they are, and are on the page once: in the open card, else behind a line above it. Only runs when named."""
     device.stop()
     kept = device.read_storage()
 
@@ -979,11 +980,30 @@ def test_suggest():
     open_word()
     wait(r'Use definition: .*', 90)
     device.screenshot('40-suggest-before')
-    spots = [node.center for node in find(r'Use definition: .*')][:2]
+    before = [(node.desc, node.center) for node in find(r'Use definition: .*')]
+    assert not find(r'Wiktionary meaning: .*|.* on Wiktionary'), 'the suggestions show above the open card too'
+    spots = [center for _, center in before[:2]]
     device.tap_at(*spots[-1])
     time.sleep(3)
     device.screenshot('41-suggest-after')
-    spots.append([node.center for node in find(r'Use definition: .*')][0])
+    # Save slides in and may cover the last ones
+    after = dict((node.desc, node.center) for node in find(r'Use definition: .*'))
+    moved = [desc for desc, center in before if desc in after and after[desc] != center]
+    assert not moved and before[0][0] in after and before[1][0] in after, f'chips moved or left after a pick: {moved}'
+    spots.append(spots[0])
+
+    tap(r'Collapse context', 20)
+    time.sleep(3)
+    device.screenshot('41-suggest-folded')
+    assert not find(r'Use definition: .*'), 'the folded card still has the suggestions'
+    tap(r'\d+ more on Wiktionary', 20)
+    time.sleep(2)
+    device.screenshot('41-suggest-line-open')
+    assert find(r'Wiktionary meaning: .*'), 'the line did not open the suggestions'
+    tap(r'Expand context', 20)
+    time.sleep(3)
+    device.screenshot('41-suggest-reopened')
+    assert find(r'Use definition: .*') and not find(r'Wiktionary meaning: .*'), 'the suggestions are not only in the open card'
 
     shell('settings put global transition_animation_scale 1')
     shell('settings put global animator_duration_scale 1')
@@ -1049,7 +1069,8 @@ def test_synonyms():
     device.write_storage(fixtures.synonym_storage())
 
     def suggestions():
-        return [node.desc.replace('Wiktionary meaning: ', '') for node in find(r'Wiktionary meaning: .*')]
+        # In the open context card (LYR-629)
+        return [node.desc.replace('Use definition: ', '') for node in find(r'Use definition: .*')]
 
     device.launch('lyricsionary://word/humilie?lang=French')
     started = time.time()

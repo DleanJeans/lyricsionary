@@ -110,6 +110,7 @@ import { sliderPositionOf, sliderValueAt } from '../utils/sliderScale';
 import { speechDeviceWord, type SpeechMode } from '../services/speechRecognition';
 
 /** Prioritize Most: Missed, Seen (in the user's own songs) or Common (the language's frequency list) */
+const CARD_PADDING = 16;
 const PRIORITIZE_LABEL = 'Prioritize most';
 const FIRST_LABELS: Record<ReviewFirst, string> = { missed: 'Missed', seen: 'Seen', common: 'Common' };
 
@@ -1597,7 +1598,7 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
               retryCount={until && !isRetry ? 0 : retries.length}
             />
           )}
-          <MoreBelowScroll arrow={nextShown || (finished && !onDone)} handle={below} wrapStyle={typePicker ? { display: 'none' } : inline ? styles.inlineBody : undefined} style={inline ? styles.inlineBody : undefined} contentContainerStyle={[styles.body, dockTouching && styles.bodyAboveDock]} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets
+          <MoreBelowScroll arrow={nextShown || (finished && !onDone)} handle={below} wrapStyle={typePicker ? { display: 'none' } : [styles.quizScroll, inline && styles.inlineBody]} style={inline ? styles.inlineBody : undefined} contentContainerStyle={[styles.body, dockTouching && styles.bodyAboveDock, styles.quizScrollBody]} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets
             columnGap={REVIEW_CARD_GAP}
             footerGap={!dockTouching}
             dockColor={inline ? Colors.background : Colors.surface}
@@ -2865,7 +2866,7 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     borderWidth: 1,
     borderColor: Colors.border,
-    padding: 16,
+    padding: CARD_PADDING,
     gap: REVIEW_CARD_GAP,
   },
   cardWide: {
@@ -2874,7 +2875,7 @@ const styles = StyleSheet.create({
   // In Learn's Quiz mode, filling the space under the header. No frame: it's part of the screen, not a dialog over it
   inlineCard: {
     flex: 1,
-    paddingHorizontal: 16,
+    paddingHorizontal: CARD_PADDING,
     paddingVertical: 12,
     gap: REVIEW_CARD_GAP,
   },
@@ -2913,6 +2914,10 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   bodyAboveDock: { paddingBottom: SKILLS_DOCK_GAP },
+  // The quiz's scroll reaches out through the card's padding, so its scrollbar runs beside the content, not over it.
+  // The content keeps its place by the same padding
+  quizScroll: { marginHorizontal: -CARD_PADDING },
+  quizScrollBody: { paddingHorizontal: CARD_PADDING },
   typeTagRow: {
     flexShrink: 1,
     flexDirection: 'row',

@@ -1,7 +1,7 @@
 import { readFileSync } from 'fs';
 import { join } from 'path';
 import { cefrOfSkills, cefrProgress, cefrSkills } from '../src/utils/cefr';
-import { answersToStep, closerLabel, nextLevel, nextLevelKind, offeredLevel, reachEndText, readyLabel, savedTarget, levelSkillLabel, targetProgress, targetSkills, wordsLeftLabel, type NextLevel } from '../src/utils/levelReview';
+import { answersToStep, closerLabel, nextLevel, nextLevelKind, offeredLevel, reachEndText, readyLabel, savedTarget, levelSkillLabel, targetProgress, targetSkills, withUnsaved, wordsLeftLabel, type NextLevel } from '../src/utils/levelReview';
 import { afterTypeAnswer, answerGain, easyChanges, type Skill } from '../src/utils/skills';
 import { reviewSnapshot } from '../src/utils/reviewProgress';
 import { dueTypes, QUIZ_RULES } from '../src/utils/wordQuiz';
@@ -100,6 +100,21 @@ describe('Reach the next level (LYR-591)', () => {
     expect(review).toContain('const centeredQuiz = !!(speak || listen || ipa) || (!!isWide && !typedAnswer);');
     expect(levelSkillLabel('average')).toBe('Average');
     expect(levelSkillLabel('meaning')).toBe('Meaning');
+  });
+
+  it('keeps an answer counted after Next, until it is saved to its word', () => {
+    const word = (at?: number) => ({ id: 'a', quiz: at === undefined ? undefined : { lastAnsweredAt: at } }) as any;
+    const after = word(200);
+    const unsaved = new Map([['a', after]]);
+    expect(withUnsaved([word()], unsaved)[0]).toBe(after);
+    expect(withUnsaved([word(100)], unsaved)[0]).toBe(after);
+    // Saved, a moment later than it was answered
+    const saved = word(201);
+    expect(withUnsaved([saved], unsaved)[0]).toBe(saved);
+    // Don't count shows the word as it was, which takes the answer out again
+    const before = word(100);
+    expect(withUnsaved([before], new Map([['a', before]]))[0]).toBe(before);
+    expect(src('components/ReviewSession.tsx')).toContain('targetProgress(until, withUnsaved(words, answeredWords.current), knownLists)');
   });
 
   it("says what a right answer to the quiz is worth, less its hints", () => {

@@ -87,7 +87,7 @@ import QuickBonusBar from './QuickBonusBar';
 import { seenInLines, seenLinesOf, type SeenLine } from '../utils/quickBonus';
 import { dueCountAt } from '../utils/reviewReminder';
 import { cefrOfSkills, type CefrProgress, cefrScale, cefrStep } from '../utils/cefr';
-import { levelNow, levelSkillLabel, nextLevel, offeredLevel, targetProgress, wordsLeftLabel, type LevelTarget } from '../utils/levelReview';
+import { levelNow, levelSkillLabel, nextLevel, offeredLevel, targetProgress, withUnsaved, wordsLeftLabel, type LevelTarget } from '../utils/levelReview';
 import { levelQuizWords, levelQuizzes } from '../navigation/levelReview';
 import { useNextLevels } from '../hooks/useNextLevels';
 import { NextLevelStrip, ReachEnd } from './ReachLevel';
@@ -1156,8 +1156,11 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
   // What's left to the step, this answer counted at once
   const knownLists = useStore((s) => s.knownLists);
   const countsShown = until && answered && !isRetry && shownEntry?.id === item?.entry.id ? shownEntry : null;
+  // Kept past Next, until each answer is saved
+  const answeredWords = useRef(new Map<string, WordEntry>());
+  if (countsShown) answeredWords.current.set(countsShown.id, countsShown);
   const toStep = useMemo(
-    () => (until ? targetProgress(until, countsShown ? words.map((w) => (w.id === countsShown.id ? countsShown : w)) : words, knownLists) : null),
+    () => (until ? targetProgress(until, withUnsaved(words, answeredWords.current), knownLists) : null),
     [until, countsShown, words, knownLists]
   );
   // Quiz timing: when the shown quiz changes, mark it on screen and drawn

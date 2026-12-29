@@ -218,6 +218,19 @@ export function reachEndText(target: LevelTarget, left: { wordsLeft: number; kno
 export const levelNow = (target: Pick<LevelTarget, 'language' | 'skill' | 'skills'>, words: WordEntry[], lists?: KnownLists): CefrProgress =>
   cefrOfSkills(words, target.language, targetSkills(target) ?? SKILLS, lists);
 
+/**
+ * The words with the review's answers that aren't saved to them yet: an answer is saved once its quiz is left, after
+ * the next one has drawn, so the step would read as before the answer for that moment (LYR-620). A word saved since
+ * has a later answer, and is taken as it is
+ */
+export const withUnsaved = (words: WordEntry[], answered: ReadonlyMap<string, WordEntry>): WordEntry[] =>
+  !answered.size
+    ? words
+    : words.map((w) => {
+        const after = answered.get(w.id);
+        return after && (after.quiz?.lastAnsweredAt ?? 0) > (w.quiz?.lastAnsweredAt ?? 0) ? after : w;
+      });
+
 /** Where a review stands on the way to its step */
 export function targetProgress(
   target: LevelTarget,

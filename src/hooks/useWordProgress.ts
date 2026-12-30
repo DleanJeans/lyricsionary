@@ -188,30 +188,3 @@ export function useWordProgress(songs: Song[]): Map<string, WordProgress> {
     return progress;
   }, [songs, knownChecker]);
 }
-
-/**
- * The line to learn next: the one with the fewest new words that still has some, so a line is
- * finished in a few taps; the earliest of those. Null once every line is known.
- */
-export function useNextLineToLearn(song: Song | undefined, lines: string[]): number | null {
-  const knownChecker = useKnownWordChecker();
-  return useMemo(() => {
-    if (!song) return null;
-    const isKnown = knownChecker(song);
-    return pickNextLine(lines.map((line) => {
-      let unknown = 0;
-      if (isLineIgnored(song, line)) return 0;
-      countKnownWords(line, isKnown, song.originalLanguages, () => unknown++, knownChecker.phraseStarts);
-      return unknown;
-    }));
-  }, [song, lines, knownChecker]);
-}
-
-/** The line with the fewest new words above none, the earliest on a tie */
-export function pickNextLine(newWordCounts: number[]): number | null {
-  let best: number | null = null;
-  newWordCounts.forEach((count, index) => {
-    if (count > 0 && (best === null || count < newWordCounts[best])) best = index;
-  });
-  return best;
-}

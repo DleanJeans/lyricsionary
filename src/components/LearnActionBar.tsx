@@ -1,10 +1,9 @@
 import { LEARN_MODE_LABELS } from '../utils/quizBadge';
-import React, { useEffect, useRef, useState } from 'react';
+import React from 'react';
 import { TabSwitch } from './TabSwitch';
 import { StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, ui, Opacity } from '../constants/theme';
-import type { WordProgress } from '../hooks/useWordProgress';
 import { Text } from './Text';
 import { learnModeIcon } from '../utils/learnModeIcon';
 import { useNavigation } from '@react-navigation/native';
@@ -15,75 +14,64 @@ import type { TextKind } from '../types';
 import OpenedLately from './OpenedLately';
 import { GLASS_ICON } from '../utils/glassHeader';
 
+interface LineStep {
+  index: number;
+  count: number;
+  onStep: (delta: 1 | -1) => void;
+}
+
+/** Line by line: which line shows, with arrows to step, and a button that opens that line in Editor */
+export function LineStepper({ lineStep, onEditLine }: { lineStep: LineStep; onEditLine?: () => void }) {
+  return (
+    <View style={styles.lineStep}>
+      {onEditLine && (
+        <TouchableOpacity
+          onPress={onEditLine}
+          hitSlop={8}
+          style={[styles.lineStepButton, styles.editLineButton]}
+          accessibilityRole="button"
+          accessibilityLabel="Edit this line in Editor"
+        >
+          <Ionicons name="create-outline" size={18} color={Colors.primaryLight} />
+        </TouchableOpacity>
+      )}
+      <TouchableOpacity
+        onPress={() => lineStep.onStep(-1)}
+        disabled={lineStep.index <= 0}
+        hitSlop={8}
+        style={[styles.lineStepButton, lineStep.index <= 0 && styles.lineStepButtonOff]}
+        accessibilityRole="button"
+        accessibilityLabel="Previous line"
+      >
+        <Ionicons name="chevron-back" size={18} color={Colors.text} />
+      </TouchableOpacity>
+      <Text style={styles.lineStepText} accessibilityLabel={`Line ${lineStep.index + 1} of ${lineStep.count}`}>
+        {`${lineStep.index + 1}/${lineStep.count}`}
+      </Text>
+      <TouchableOpacity
+        onPress={() => lineStep.onStep(1)}
+        disabled={lineStep.index >= lineStep.count - 1}
+        hitSlop={8}
+        style={[styles.lineStepButton, lineStep.index >= lineStep.count - 1 && styles.lineStepButtonOff]}
+        accessibilityRole="button"
+        accessibilityLabel="Next line"
+      >
+        <Ionicons name="chevron-forward" size={18} color={Colors.text} />
+      </TouchableOpacity>
+    </View>
+  );
+}
+
 interface LearnActionBarProps {
   lineCount: number;
-  /** Known (saved or ignored) words out of the song's words, shown as text and a bar */
-  wordProgress?: WordProgress;
-  /** The song's flags and word count, on the right of the buttons */
-  info?: React.ReactNode;
   /** While saved words to recall are blanked out in the lyrics: ends that and shows the full lyrics */
   onShowAllLyrics?: () => void;
-  /** Goes to the line with the fewest new words left, when there is one */
-  onNextLine?: () => void;
   /** While filling in the lyrics: shows only the lines with words answered wrong lately */
   trickyLinesOnly?: boolean;
   onToggleTrickyLines?: () => void;
-  /** The word info takes the line count's place: the header above keeps the song's flags and word count */
-  showInfo?: boolean;
-  /** Line by line: which line shows, with arrows to step, in place of the word count */
-  lineStep?: { index: number; count: number; onStep: (delta: 1 | -1) => void };
-  /** Line by line: opens the line shown in Editor, to fix its lyrics or translations */
+  /** Line by line: takes the line count's place */
+  lineStep?: LineStep;
   onEditLine?: () => void;
-}
-
-/** An icon button that says what it does in a bubble under it when held */
-function HoldTipButton({
-  tip,
-  onPress,
-  style,
-  children,
-}: {
-  tip: string;
-  onPress: () => void;
-  style?: React.ComponentProps<typeof TouchableOpacity>['style'];
-  children: React.ReactNode;
-}) {
-  const [shown, setShown] = useState(false);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(() => () => {
-    if (timer.current) clearTimeout(timer.current);
-  }, []);
-  const show = () => {
-    setShown(true);
-    if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(() => setShown(false), 2000);
-  };
-  return (
-    <View>
-      <TouchableOpacity
-        onPress={onPress}
-        onLongPress={show}
-        delayLongPress={350}
-        hitSlop={8}
-        style={style}
-        accessibilityRole="button"
-        accessibilityLabel={tip}
-      >
-        {children}
-      </TouchableOpacity>
-      {shown && (
-        // A wide box so the tip isn't squeezed to the icon's width
-        <View style={styles.tipBox} pointerEvents="none">
-          <View style={styles.tip}>
-            <View style={styles.tipArrow} />
-            <Text style={styles.tipText} numberOfLines={1}>
-              {tip}
-            </Text>
-          </View>
-        </View>
-      )}
-    </View>
-  );
 }
 
 export type LearnMode = 'song' | 'quiz' | 'write';
@@ -129,27 +117,18 @@ export function LearnModeSwitch({ mode, onModeChange, reading, quizBadge = 0, qu
   );
 }
 
+/** The row over the lyrics while filling them in, or with no lyrics: in Song mode the header holds it all */
 export default function LearnActionBar({
   lineCount,
-  wordProgress,
-  info,
   onShowAllLyrics,
-  onNextLine,
   trickyLinesOnly = false,
   onToggleTrickyLines,
-  showInfo = false,
   lineStep,
   onEditLine,
 }: LearnActionBarProps) {
   return (
     <View style={styles.actionBar}>
       <View style={styles.buttons}>
-        {onNextLine && (
-          <HoldTipButton tip="Jump to the next line to learn" onPress={onNextLine} style={styles.chip}>
-            <Ionicons name="flag-outline" size={14} color={Colors.textSecondary} />
-            <Text style={styles.chipText}>Next</Text>
-          </HoldTipButton>
-        )}
         {onToggleTrickyLines && (
           <TouchableOpacity
             style={[styles.quizButton, trickyLinesOnly && styles.trickyOn]}
@@ -168,51 +147,13 @@ export default function LearnActionBar({
         )}
       </View>
       {lineStep ? (
-        // Line by line: the line stepper takes the word count's place, so it needs no row of its own
-        <View style={styles.lineStep}>
-          {onEditLine && (
-            <TouchableOpacity
-              onPress={onEditLine}
-              hitSlop={8}
-              style={[styles.lineStepButton, styles.editLineButton]}
-              accessibilityRole="button"
-              accessibilityLabel="Edit this line in Editor"
-            >
-              <Ionicons name="create-outline" size={18} color={Colors.primaryLight} />
-            </TouchableOpacity>
-          )}
-          <TouchableOpacity
-            onPress={() => lineStep.onStep(-1)}
-            disabled={lineStep.index <= 0}
-            hitSlop={8}
-            style={[styles.lineStepButton, lineStep.index <= 0 && styles.lineStepButtonOff]}
-            accessibilityRole="button"
-            accessibilityLabel="Previous line"
-          >
-            <Ionicons name="chevron-back" size={18} color={Colors.text} />
-          </TouchableOpacity>
-          <Text style={styles.lineStepText} accessibilityLabel={`Line ${lineStep.index + 1} of ${lineStep.count}`}>
-            {`${lineStep.index + 1}/${lineStep.count}`}
-          </Text>
-          <TouchableOpacity
-            onPress={() => lineStep.onStep(1)}
-            disabled={lineStep.index >= lineStep.count - 1}
-            hitSlop={8}
-            style={[styles.lineStepButton, lineStep.index >= lineStep.count - 1 && styles.lineStepButtonOff]}
-            accessibilityRole="button"
-            accessibilityLabel="Next line"
-          >
-            <Ionicons name="chevron-forward" size={18} color={Colors.text} />
-          </TouchableOpacity>
-        </View>
-      ) : info && showInfo && !onShowAllLyrics ? (
-        <View style={styles.infoSlot}>{info}</View>
+        // Line by line: the line stepper takes the line count's place, so it needs no row of its own
+        <LineStepper lineStep={lineStep} onEditLine={onEditLine} />
       ) : (
-      /* Beside the Show all button there's no room for one line, so the line count goes under the words */
-      <Text style={[styles.lineCounter, onShowAllLyrics && styles.lineCounterStacked]} numberOfLines={onShowAllLyrics ? 2 : 1}>
-        {/* The word count sits in the header, beside the flags, when the info shows */}
-        {showInfo && !onShowAllLyrics ? '' : `${lineCount} lines`}
-      </Text>
+        /* Beside the Show all button there's no room for one line, so the line count goes under the words */
+        <Text style={[styles.lineCounter, onShowAllLyrics && styles.lineCounterStacked]} numberOfLines={onShowAllLyrics ? 2 : 1}>
+          {`${lineCount} lines`}
+        </Text>
       )}
     </View>
   );
@@ -223,9 +164,6 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.warning,
     borderColor: Colors.warning,
   },
-  // The app's filter chip (LYR-183)
-  chip: ui.chip,
-  chipText: ui.chipText,
   actionBar: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -234,37 +172,6 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     borderBottomWidth: 1,
     borderBottomColor: Colors.border,
-    // Lets a held button's tip show over the lyrics below
-    zIndex: 10,
-  },
-  tipBox: {
-    position: 'absolute',
-    top: '100%',
-    left: -8,
-    width: 260,
-    marginTop: 8,
-    alignItems: 'flex-start',
-  },
-  tip: {
-    paddingHorizontal: 9,
-    paddingVertical: 5,
-    borderRadius: 7,
-    backgroundColor: Colors.text,
-    elevation: 6,
-  },
-  tipArrow: {
-    position: 'absolute',
-    top: -5,
-    left: 14,
-    width: 10,
-    height: 10,
-    backgroundColor: Colors.text,
-    transform: [{ rotate: '45deg' }],
-  },
-  tipText: {
-    fontSize: 12,
-    fontWeight: '500',
-    color: Colors.background,
   },
   buttons: {
     flexDirection: 'row',
@@ -283,7 +190,6 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontVariant: ['tabular-nums'],
   },
-  infoSlot: { flexShrink: 1, marginLeft: 8, alignItems: 'flex-end' },
   lineStep: {
     flexDirection: 'row',
     alignItems: 'center',

@@ -24,11 +24,11 @@ import QuizSongPill from '../components/QuizSongPill';
 import { countKnownWords } from '../utils/wordFrequency';
 import { lyricsToLearn } from '../utils/ignoredLines';
 import LineActionSheet from '../components/LineActionSheet';
-import LearnActionBar from '../components/LearnActionBar';
+import LearnActionBar, { LineStepper } from '../components/LearnActionBar';
 import { GlassActions, GlassBar, GlassGap, GlassPill, GlassPlace, GlassRows, type GlassAction } from '../components/GlassHeader';
 import { useGlassHeader } from '../hooks/useGlassHeader';
 import { useStoreWhileShown } from '../hooks/useStoreWhileShown';
-import { useNextLineToLearn, useWordProgress } from '../hooks/useWordProgress';
+import { useWordProgress } from '../hooks/useWordProgress';
 import SongSnippets from '../components/SongSnippets';
 import LearnLyricsView, { isShownLine, type LearnLine, type VisibleLines } from '../components/LearnLyricsView';
 import LearnSettingsPanel from '../components/LearnSettingsPanel';
@@ -689,7 +689,6 @@ export default function LearnScreen() {
   const [followSet] = usePersistedState(FOLLOW_PLAYER_KEY, false, (v): v is boolean => typeof v === 'boolean');
   const following = followSet && musicOn && canFollowPlayer(musicSource);
   const spotify = useSpotifyLyricsSync(song, originalLines, musicOn, following);
-  const nextLine = useNextLineToLearn(song, originalLines);
   const [followSpotify, setFollowSpotify] = usePersistedState('@lyricsionary_follow_spotify', true, (v): v is boolean => typeof v === 'boolean');
   // A long press on a line's word copies the line with its translations, to share it
   const [copiedLine, setCopiedLine] = useState(false);
@@ -2014,7 +2013,7 @@ export default function LearnScreen() {
   const [actionBarCollapsed, setActionBarCollapsed] = usePersistedState('@lyricsionary_learn_actionbar_collapsed', false, (v): v is boolean => typeof v === 'boolean');
   const [spotifyBarHidden, setSpotifyBarHidden] = usePersistedState('@lyricsionary_spotify_bar_hidden', false, (v): v is boolean => typeof v === 'boolean');
   const [wideHeaderHeight, setWideHeaderHeight] = useState(0);
-  // One level past the folded action bar: the header drops its flags and word count and puts its buttons beside the names
+  // One level past the folded flags and word count: the header puts its buttons beside the names
   const [headerCompact, setHeaderCompact] = usePersistedState('@lyricsionary_learn_header_compact', false, (v): v is boolean => typeof v === 'boolean');
   const revealMore = () => {
     if (headerCompact) setHeaderCompact(false);
@@ -2637,36 +2636,42 @@ export default function LearnScreen() {
   // Swipe the chip row up to fold it away under the title, swipe the title down to bring it back
   // Swiping down brings back the nearest hidden bar: the chip row, then the music bar
   const markBar = <PickWordsBar picks={picks} getWords={pickedWords} onClose={exitMarkMode} onSet={setPicked} onIgnore={ignorePicked} />;
-  const headerInfo = namesHidden ? null : (
-    <View style={styles.headerInfo}>
-      {(song?.originalLanguages ?? []).map((lang) => (
-        <Text key={lang} style={styles.headerFlag}>
-          {getFlagForLanguage(lang)}
-        </Text>
-      ))}
-      {wordProgress && (
-        <Text style={styles.headerWords}>
-          {`${wordProgress.known}/${wordProgress.total} words`}
-        </Text>
-      )}
+  // Song mode: the flags and word count sit under the singer, and the stepper shares their row, so there's no bar under the header
+  const headerShowsInfo = !namesHidden && !inQuiz && !lyricQuiz && contentLines.length > 0;
+  const lineStepper = lineByLine !== null && lineStep >= 0 ? { index: lineStep, count: contentLines.length, onStep: stepLine } : undefined;
+  const editLine = lineByLine !== null && !lyricQuiz ? () => navigation.navigate('Editor', { songId: song.id, lineIndex: lineByLine, lineKey: Date.now() }) : undefined;
+  // With the stepper the row is taller than the text: its margins give that back, so the text stays where it was
+  const stepping = !!lineStepper && !actionBarCollapsed;
+  const headerInfo = headerShowsInfo ? (
+    <View style={stepping && styles.headerInfoStepping}>
+      <FoldAway collapsed={actionBarCollapsed}>
+        <View style={[styles.headerInfoRow, lineStepper ? styles.headerInfoRowStepping : styles.headerInfoRowPlain]}>
+          <View style={styles.headerInfo}>
+            {(song.originalLanguages ?? []).map((lang) => (
+              <Text key={lang} style={styles.headerFlag}>
+                {getFlagForLanguage(lang)}
+              </Text>
+            ))}
+            {wordProgress && (
+              <Text style={styles.headerWords}>
+                {`${wordProgress.known}/${wordProgress.total} words`}
+              </Text>
+            )}
+          </View>
+          {lineStepper && <LineStepper lineStep={lineStepper} onEditLine={editLine} />}
+        </View>
+      </FoldAway>
     </View>
-  );
-  const actionBar = (
+  ) : null;
+  const actionBar = headerShowsInfo ? null : (
     <FoldAway collapsed={actionBarCollapsed} onSwipeUp={() => setActionBarCollapsed(true)} onSwipeDown={revealMore}>
     <LearnActionBar
       lineCount={lineCount}
-      wordProgress={wordProgress}
-      info={headerInfo}
-      showInfo={contentLines.length > 0 && !inQuiz}
-      lineStep={lineByLine !== null && lineStep >= 0 ? { index: lineStep, count: contentLines.length, onStep: stepLine } : undefined}
-      onEditLine={lineByLine !== null && !lyricQuiz ? () => navigation.navigate('Editor', { songId: song.id, lineIndex: lineByLine, lineKey: Date.now() }) : undefined}
+      lineStep={lineStepper}
+      onEditLine={editLine}
       onShowAllLyrics={lyricQuiz ? () => navigation.setParams({ fillIn: false }) : undefined}
       trickyLinesOnly={trickyLinesOnly}
       onToggleTrickyLines={lyricQuiz && (trickyLines.size > 0 || trickyLinesOnly) ? () => setTrickyLinesOnly(!trickyLinesOnly) : undefined}
-      onNextLine={nextLine !== null && !lyricQuiz && !inQuiz ? () => {
-        setFoundLine(nextLine);
-        setScrollToLine({ index: nextLine, key: Date.now() });
-      } : undefined}
     />
     </FoldAway>
   );
@@ -2984,9 +2989,9 @@ export default function LearnScreen() {
           </ReviewSwitches>
         </ReviewHeader>
       ) : (
-      <View style={[styles.header, (headerCompact || inQuiz || showSwitch) && styles.headerCompactPad, glassOn && styles.headerGlass]} pointerEvents={glassOn ? 'box-none' : 'auto'} {...(glassOn ? {} : headerSwipe.panHandlers)}>
+      <View style={[styles.header, (headerCompact || inQuiz || showSwitch) && styles.headerCompactPad, headerShowsInfo && styles.headerInfoPad, glassOn && styles.headerGlass]} pointerEvents={glassOn ? 'box-none' : 'auto'} {...(glassOn ? {} : headerSwipe.panHandlers)}>
         <GlassRows glass={glass} first>
-        <View style={glassOn && styles.headerGlassRows} {...(glassOn ? headerSwipe.panHandlers : {})}>
+        <View style={glassOn && [styles.headerGlassRows, headerShowsInfo && styles.headerInfoPad]} {...(glassOn ? headerSwipe.panHandlers : {})}>
         {glassOn && <GlassGap />}
         {/* One tree for both levels, so the buttons slide between them: under the names beside the
             flags and word count, or (swiped up once more) at the top right with the names flowing around them */}
@@ -3057,6 +3062,7 @@ export default function LearnScreen() {
                 {!menuInButtons && musicMenu}
               </View>
             )}
+            {headerInfo}
           </Animated.View>
           {!inQuiz && !besideSwitch && !glassOn && (
           <Animated.View
@@ -3503,14 +3509,6 @@ const styles = StyleSheet.create({
     flex: 1,
     minWidth: 0,
   },
-  // As tall as the buttons beside it, with its content centered, so the two line up
-  headerInfoSlot: {
-    flex: 1,
-    height: 32,
-    alignSelf: 'flex-start',
-    justifyContent: 'center',
-    marginTop: 8,
-  },
   headerSwitch: {
     width: '100%',
     marginBottom: 14,
@@ -3525,9 +3523,21 @@ const styles = StyleSheet.create({
   headerButtonsBelow: {
     marginTop: 8,
   },
+  headerInfoRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  headerInfoRowPlain: { paddingTop: 4 },
+  // As tall as the stepper's buttons
+  headerInfoRowStepping: { minHeight: 32 },
+  headerInfoStepping: { marginTop: -3, marginBottom: -6 },
+  // Under the flags and word count the colored bar needs less room
+  headerInfoPad: { paddingBottom: 8 },
   headerInfo: {
     flexDirection: 'row',
     alignItems: 'center',
+    flexShrink: 1,
     gap: 4,
   },
   headerButtonsAside: {

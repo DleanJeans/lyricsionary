@@ -38,7 +38,13 @@ describe('hidden tabs on phones', () => {
     const navigator = read('src/navigation/AppNavigator.tsx');
     expect(navigator).toContain('detachInactiveScreens={false}');
     expect(navigator).toMatch(/name="Web" component=\{WebTab\}/);
-    expect(navigator).toContain("!useIsFocused() && { display: 'none' }");
+    expect(navigator).toContain("hidden && { display: 'none' }");
+  });
+
+  // LYR-634: out of the window, iOS suspends a web page, so DeepL never translated behind Learn
+  it('keep the Web view in the window on iPhone, so DeepL translates behind other tabs', () => {
+    const navigator = read('src/navigation/AppNavigator.tsx');
+    expect(navigator).toContain("const hidden = !useIsFocused() && Platform.OS !== 'ios';");
   });
   // The phone apps bundle Reanimated's src, the web its lib
   it.each(['src/createAnimatedComponent/AnimatedComponent.tsx', 'lib/module/createAnimatedComponent/AnimatedComponent.js'])(

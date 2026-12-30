@@ -1,5 +1,5 @@
 import React, { useContext, useDeferredValue, useEffect, useState } from 'react';
-import { View } from 'react-native';
+import { Platform, View } from 'react-native';
 import { useIsFocused, useNavigation } from '@react-navigation/native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createDrawerNavigator, DrawerStatusContext, getDrawerStatusFromState, type DrawerNavigationProp } from '@react-navigation/drawer';
@@ -47,9 +47,12 @@ const raisedScreens: object = {
 const libraryOptions = { sceneStyle: { backgroundColor: 'transparent' } };
 
 // Android's hidden tabs keep their layout (the bottom-tabs patch, LYR-524). Not this one: a web page that counts as shown
-// would go on drawing behind the other tabs, where it only has to keep running
+// would go on drawing behind the other tabs, where it only has to keep running. Not so on iPhone: display: none takes the
+// web view out of the window, where iOS suspends its page and DeepL never translated (LYR-634). The patch moves the tab
+// off the screen there instead
 function WebTab() {
-  return <View style={[{ flex: 1 }, !useIsFocused() && { display: 'none' }]}>{webScreen}</View>;
+  const hidden = !useIsFocused() && Platform.OS !== 'ios';
+  return <View style={[{ flex: 1 }, hidden && { display: 'none' }]}>{webScreen}</View>;
 }
 
 function TabNavigator() {

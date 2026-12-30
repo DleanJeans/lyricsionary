@@ -46,7 +46,7 @@ function PhoneDetail() {
   );
 }
 
-/** The sidebar's "Play songs with": one source at a time, with what the picked one needs under it (LYR-164) */
+/** The sidebar's "Play songs with": one source at a time, with what the picked one needs inside its card (LYR-164, LYR-650) */
 export default function MusicSourcePicker() {
   const picked = useStore((s) => s.musicSource);
   const setMusicSource = useStore((s) => s.setMusicSource);
@@ -68,9 +68,10 @@ export default function MusicSourcePicker() {
         const missing = id === 'phone' ? phoneMissing : null;
         const on = id === picked;
         return (
-          <React.Fragment key={id}>
+          // The card holds its source's state too (LYR-650); what's in it sits beside the radio row, so its buttons don't pick
+          <View key={id} style={[styles.source, on && styles.sourceOn, !!missing && styles.sourceMissing]}>
             <TouchableOpacity
-              style={[styles.source, on && styles.sourceOn, !!missing && styles.sourceMissing]}
+              style={styles.choice}
               onPress={() => pick(id)}
               disabled={!!missing}
               accessibilityRole="radio"
@@ -85,13 +86,13 @@ export default function MusicSourcePicker() {
               <Ionicons name={on ? 'radio-button-on' : 'radio-button-off'} size={20} color={on ? Colors.primaryLight : Colors.textSecondary} />
             </TouchableOpacity>
             {on && (
-              <View style={styles.under}>
+              <View style={styles.state}>
                 {id === 'spotify' && <SpotifyConnect />}
                 {id === 'phone' && <PhoneDetail />}
                 {id === 'youtube' && <Text style={styles.hint}>Plays the song as a YouTube video. The video stays on screen while it plays.</Text>}
               </View>
             )}
-          </React.Fragment>
+          </View>
         );
       })}
     </View>
@@ -100,14 +101,15 @@ export default function MusicSourcePicker() {
 
 const styles = StyleSheet.create({
   container: { gap: 8 },
-  source: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 10, paddingVertical: 8, borderRadius: 12, borderWidth: 1, borderColor: Colors.border },
+  source: { borderRadius: 12, borderWidth: 1, borderColor: Colors.border },
+  choice: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 10, paddingVertical: 8 },
   sourceOn: { backgroundColor: Tint.selected, borderColor: Colors.primary },
   sourceMissing: { borderStyle: 'dashed' },
   names: { flex: 1 },
   name: { fontSize: 14, fontWeight: '700', color: Colors.text },
   nameMissing: { color: Colors.textSecondary },
   detail: { fontSize: 12, color: Colors.textSecondary },
-  under: { gap: 6, paddingHorizontal: 4, paddingBottom: 4 },
+  state: { gap: 6, marginHorizontal: 10, paddingVertical: 8, borderTopWidth: 1, borderTopColor: Colors.border },
   allowed: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   text: { flexShrink: 1, fontSize: 13, color: Colors.text },
   hint: { fontSize: 12, lineHeight: 18, color: Colors.textSecondary },

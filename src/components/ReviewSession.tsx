@@ -35,7 +35,7 @@ import { holdReviewingWords } from '../utils/reviewingWords';
 import { dueTypes, type Quiz } from '../utils/wordQuiz';
 import { offersSayIt, type SayItState } from '../utils/sayLine';
 import { easedTypeId, hintCost, hintCostLabel, hintSegmentLabel, isWritingQuiz, paidHints, PICK_SEGMENT_LABEL, writingHintCost } from '../utils/hintSection';
-import { answerGain, askableTypes, countsSkill, hintedTypePoints, isRefreshDue, isTicked, QUIZ_HINT_COST, quizHintedPoints, sayItGain, scoreLevel, SKILLS, type Skill, SKILL_ICONS, SKILL_NAMES, skillType, TYPE_POINTS, wordScore } from '../utils/skills';
+import { afterTypeAnswer, answerGain, askableTypes, countsSkill, hintedTypePoints, isRefreshDue, isTicked, QUIZ_HINT_COST, quizHintedPoints, sayItGain, scoreLevel, SKILLS, type Skill, SKILL_ICONS, SKILL_NAMES, skillType, TYPE_POINTS, wordScore } from '../utils/skills';
 import ContextLyricLine from './ContextLyricLine';
 import { findWordOccurrences } from '../utils/wordOccurrences';
 import { shownDefinition } from '../utils/partOfSpeech';
@@ -74,7 +74,8 @@ import { writesDone } from '../services/storageWrites';
 import { QuizStandingPill, useWarmWordRanking, WordFacts, WrongPill } from './WordStanding';
 import Reveal, { REVEAL, REVEAL_MS } from './Reveal';
 import StepHeader from './StepHeader';
-import WorthPill from './WorthPill';
+import { FlightLayer, FlightsProvider, HeaderWorth, useFlightsRaise, useSkillFlights } from './SkillFlights';
+import { pillWorth, skillGains } from '../utils/skillFlights';
 import { perfMark, perfMarkPainted, perfTime, usePerfRender } from '../utils/perfLog';
 import SwitchQuizButton from './SwitchQuizButton';
 import { enterGoesNext } from '../utils/quizKeys';
@@ -215,6 +216,13 @@ export function groupBySong(items: ReviewItem[]): ReviewItem[] {
 }
 
 /** A dialog over the screen, or (inline) a card filling the space it's given */
+/** The skills panel stays up while points fly to it, and while what they earned plays on it (LYR-635) */
+function usePanelHeldForPoints(): boolean {
+  const celebrating = usePanelHeld();
+  const flying = useFlightsRaise();
+  return celebrating || flying;
+}
+
 function Shell({ inline, visible = true, onRequestClose, isWide, children }: { inline?: boolean; visible?: boolean; onRequestClose: () => void; isWide?: boolean; children: React.ReactNode }) {
   if (inline) return <View style={[styles.inlineCard, !visible && { display: 'none' }]}>{children}</View>;
   return (
@@ -1153,7 +1161,7 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
     [earlier, index]
   );
   // The reviewed word as the quiz shows it, with this answer's points before they're saved
-  const [shown, setShown] = useState<{ entry: WordEntry; quick?: string } | null>(null);
+  const [shown, setShown] = useState<{ entry: WordEntry; quick?: string; mid?: WordEntry } | null>(null);
   const shownEntry = shown?.entry ?? null;
   // What's left to the step, this answer counted at once
   const knownLists = useStore((s) => s.knownLists);
@@ -1479,8 +1487,16 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
   // Each language's words answered so far out of the session's, when the session mixes languages
   const langProgress = languageProgress(earlier, firstTries, answers.length);
   const [typeTag, setTypeTag] = useState<TypeTag | null>(null);
-  const onShownEntry = useCallback((entry: WordEntry, quick?: string) => setShown({ entry, quick }), []);
+  const onShownEntry = useCallback((entry: WordEntry, quick?: string, mid?: WordEntry) => setShown({ entry, quick, mid }), []);
   const celebrations = useCelebrations(shownEntry, `${index}-${item?.entry.id}-${isRetry}`);
+  // Right answers send their points to the skills (LYR-635)
+  const flights = useSkillFlights(celebrations.hold);
+  const flightEntry = item && (shownEntry?.id === item.entry.id ? shownEntry : item.entry);
+  const flightShown = shownEntry?.id === item?.entry.id ? shown : null;
+  useLayoutEffect(() => {
+    if (!flightEntry) return;
+    flights.update({ key: `${index}-${item!.entry.id}-${isRetry}`, entry: flightEntry, mid: flightShown?.mid, quick: isRetry ? undefined : flightShown?.quick, answered, reach: !!until && !isRetry, counts: !isRetry && !preview });
+  }, [flights, flightEntry, flightShown, answered, index, isRetry]);
   // A pick quiz's Check, drawn where Next will be so the thumb stays put
   const [pickCheck, setPickCheck] = useState<PickCheck | null>(null);
   const buildingShown = session && !finished && !typePicker && !preview && growing;
@@ -1509,6 +1525,7 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
   );
   return (
     <CelebrationProvider stage={celebrations}>
+    <FlightsProvider value={flights}>
     <Shell inline={inline} visible={!hidden} onRequestClose={onClose} isWide={isWide}>
           {session && langProgress.length > 1 && (
             <View style={styles.langPills}>
@@ -1552,7 +1569,7 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
                   <Text style={styles.typeTagName} numberOfLines={1}>{typeTag.name}</Text>
                   <Text style={[styles.typeTag, { color: typeTag.hard ? Colors.danger : Colors.success }]}>{typeTag.hard ? 'Hard' : 'Easy'}</Text>
                   {typeTag.refresh ? <Text style={[styles.typeTag, { color: Colors.primaryLight }]}>Refresh</Text> : null}
-                  {typeTag.worth !== undefined ? <WorthPill points={typeTag.worth} /> : null}
+                  <HeaderWorth points={typeTag.skillWorth} quizKey={`${index}-${item?.entry.id}-${isRetry}`} right={answered ? answers[index] : undefined} />
                 </View>
               ) : null}
               </View>
@@ -1669,12 +1686,12 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
               <View key={`${item.entry.id}-${isRetry}`} style={[styles.skillsDock, (checkShown || nextShown) && styles.skillsDockUnderButtons, bottomPad]}>
                 {/* Its space under the buttons goes down with it, so they end up close to the bottom (LYR-413) */}
                 <View style={(checkShown || nextShown) && styles.skillsDockSpace}>
-                  <ReviewSkillsStrip entry={shownEntry?.id === item.entry.id ? shownEntry : item.entry} typeId={item.typeId} practice={isRetry || !!preview} quick={shownEntry?.id === item.entry.id && !isRetry ? shown?.quick : undefined} />
+                  <ReviewSkillsStrip entry={shownEntry?.id === item.entry.id ? shownEntry : item.entry} typeId={item.typeId} practice={isRetry || !!preview} quick={shownEntry?.id === item.entry.id && !isRetry ? shown?.quick : undefined} answered={answered} asked={typeTag?.asked} />
                 </View>
               </View>
             ) : null}
             // Up until the skills have played on it (LYR-430)
-            usePanelHeld={usePanelHeld}
+            usePanelHeld={usePanelHeldForPoints}
           >
             {!session && building ? (
               <View style={[styles.summary, { paddingBottom: 16 + insets.bottom }]}>
@@ -1830,7 +1847,9 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
             )}
           </MoreBelowScroll>
           {skillsDocked ? <WordCelebration counted={SKILLS.filter((s) => countsSkill(shownEntry?.id === item.entry.id ? shownEntry : item.entry, s))} /> : null}
+          <FlightLayer />
     </Shell>
+    </FlightsProvider>
     </CelebrationProvider>
   );
 }
@@ -1845,7 +1864,7 @@ function HistoryButton({ onPress }: { onPress: () => void }) {
 }
 
 /** The quiz's type shown in the header beside "Review n of n" */
-type TypeTag = { name: string; hard: boolean; refresh?: boolean; /** The quiz's own parts sit in the middle: spoken, heard, IPA, and wide web's picks */ centered?: boolean; /** Points a right answer adds */ worth?: number };
+type TypeTag = { name: string; hard: boolean; refresh?: boolean; /** The quiz's own parts sit in the middle: spoken, heard, IPA, and wide web's picks */ centered?: boolean; /** Points a right answer adds */ worth?: number; /** The most one skill or meaning gets of them, for the pill that flies there */ skillWorth?: number; /** The meaning asked about */ asked?: string };
 
 /** A language's answered/total pill; the quiz's own language pops when its count goes up, after the answer has come in */
 function LanguagePill({ lang, done, all, current }: { lang: string; done: number; all: number; current: boolean }) {
@@ -1891,7 +1910,7 @@ function ReviewQuestion({
 }: {
   /** The word was in an earlier quiz's line this review */
   seenBefore?: boolean;
-  onShownEntry?: (entry: WordEntry, quick?: string) => void;
+  onShownEntry?: (entry: WordEntry, quick?: string, mid?: WordEntry) => void;
   onPickCheck?: (pick: PickCheck | null) => void;
   onTypeTag: (tag: TypeTag | null) => void;
   /** The quiz is dropped (its line was set to another language, or only speaking types are left and the mic is skipped): another takes its place */
@@ -2249,11 +2268,16 @@ function ReviewQuestion({
   const worth = answered || practice ? undefined
     : (pickSwitched && !!pickVersion) || easedKeeps ? 0
     : answerGain(useStore.getState().words.find((w) => w.id === entry.id) ?? entry, typeId, quizHints, quizHintPoints, Date.now(), context?.definition);
+  const skillWorth = useMemo(() => {
+    if (worth === undefined) return undefined;
+    const word = useStore.getState().words.find((w) => w.id === entry.id) ?? entry;
+    return pillWorth(skillGains(word, { ...word, ...afterTypeAnswer(word, typeId, true, quizHints > 0, Date.now(), context?.definition, quizHintPoints) }));
+  }, [worth, entry, typeId]);
   useEffect(() => {
-    onTypeTag(quizTypeInfo && quizTypeName ? { name: quizTypeName, hard: quizTypeInfo.version === 'hard', refresh: refreshing, centered: centeredQuiz, worth } : null);
+    onTypeTag(quizTypeInfo && quizTypeName ? { name: quizTypeName, hard: quizTypeInfo.version === 'hard', refresh: refreshing, centered: centeredQuiz, worth, skillWorth, asked: context?.definition } : null);
     return () => onTypeTag(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [quizTypeName, quizTypeInfo?.version, refreshing, centeredQuiz, worth]);
+  }, [quizTypeName, quizTypeInfo?.version, refreshing, centeredQuiz, worth, skillWorth, context?.definition]);
   return (
     <View style={styles.question}>
       {/* Where the word stands in the Prioritize list, not tappable: Words would show the answer (LYR-189) */}
@@ -2434,9 +2458,9 @@ function ReviewQuestion({
         </View>
         </DelayedReveal>
         ) : null}
-        onShownEntry={(word, quick) => {
+        onShownEntry={(word, quick, mid) => {
           if (!lineOpen) beforeLine.current = word;
-          onShownEntry?.(word, quick);
+          onShownEntry?.(word, quick, mid);
         }}
         awaitsAudio={listen && !heard}
         onReportLanguage={!practice && songId && song && line && !item.lineAfter ? setLineLanguageFrom : undefined}

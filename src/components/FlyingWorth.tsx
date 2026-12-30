@@ -15,11 +15,11 @@ export interface Flight {
 }
 
 /** A right answer's pill flying into the points left, growing on the way and shrinking into the number (LYR-620) */
-export default function FlyingWorth({ points, flight, onLanded }: { points: number; flight: Flight; onLanded: () => void }) {
+export default function FlyingWorth({ points, flight, icon, onLanded }: { points: number; flight: Flight; icon?: string; onLanded?: () => void }) {
   const p = useSharedValue(0);
   useEffect(() => {
     p.value = withTiming(1, { duration: FLIGHT_MS, easing: Easing.bezier(0.45, 0, 0.7, 1) });
-    const landed = setTimeout(onLanded, FLIGHT_MS);
+    const landed = onLanded && setTimeout(onLanded, FLIGHT_MS);
     return () => clearTimeout(landed);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -33,7 +33,7 @@ export default function FlyingWorth({ points, flight, onLanded }: { points: numb
   }));
   return (
     <Animated.View pointerEvents="none" style={[styles.flying, { left: flight.left, top: flight.top }, style]}>
-      <WorthPill points={points} flying />
+      <WorthPill points={points} icon={icon} flying />
     </Animated.View>
   );
 }

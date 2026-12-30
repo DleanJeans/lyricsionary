@@ -451,6 +451,8 @@ interface Stage {
   arm: (origin: CelebrationOrigin, base: WordEntry | null | undefined) => void;
   /** What changes from here on wasn't earned, e.g. set by hand in Look up */
   disarm: () => void;
+  /** While points are still flying to the skills (LYR-635), nothing is celebrated */
+  hold: (held: boolean) => void;
   /** For what draws the word's new score, before it's on screen: the old one is held from the first frame */
   check: (entry?: WordEntry) => void;
 }
@@ -477,6 +479,7 @@ export function useCelebrations(shown: WordEntry | null, questionKey: string): S
     const store = createStore<StageState>(() => RESTING);
     let timers: ReturnType<typeof setTimeout>[] = [];
     let armed: { origin: CelebrationOrigin; base: WordEntry; until: number } | null = null;
+    let held = false;
     const stop = () => {
       timers.forEach(clearTimeout);
       timers = [];
@@ -495,7 +498,7 @@ export function useCelebrations(shown: WordEntry | null, questionKey: string): S
       ];
     };
     const check = (now = latest.current.shown) => {
-      if (!now || !armed) return;
+      if (!now || !armed || held) return;
       const { base, until, origin } = armed;
       if (base.id !== now.id || Date.now() > until) {
         armed = null;
@@ -518,6 +521,10 @@ export function useCelebrations(shown: WordEntry | null, questionKey: string): S
       disarm: () => {
         armed = null;
       },
+      hold: (now: boolean) => {
+        held = now;
+        if (!held) check();
+      },
     };
   });
   // Next is never held back: another question ends it before it's drawn
@@ -531,7 +538,7 @@ export function useCelebrations(shown: WordEntry | null, questionKey: string): S
     const { active } = show.store.getState();
     if (active && shown?.id === active.entryId && !stillEarned(active, shown)) show.stop();
   }, [shown, show]);
-  return useMemo(() => ({ store: show.store, icons, box, word, arm: show.arm, disarm: show.disarm, check: show.check }), [show]);
+  return useMemo(() => ({ store: show.store, icons, box, word, arm: show.arm, disarm: show.disarm, hold: show.hold, check: show.check }), [show]);
 }
 
 /** Whether the skills panel stays up: until the skills have played on it, even with the bonus Speaking quiz on screen */

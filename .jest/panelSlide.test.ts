@@ -56,6 +56,6 @@ describe('skills panel following the scroll', () => {
     const read = (path: string) => readFileSync(join(__dirname, '../src/components', path), 'utf8');
     expect(read('MoreBelowScroll.tsx')).toContain('useScrollOffset(scroll)');
     expect(read('MoreBelowScroll.tsx')).toMatch(/\{footer\}\s*\{panel \?/);
-    expect(read('ReviewSession.tsx')).toContain('usePanelHeld={usePanelHeld}');
+    expect(read('ReviewSession.tsx')).toContain('usePanelHeld={usePanelHeldForPoints}');
   });
 });

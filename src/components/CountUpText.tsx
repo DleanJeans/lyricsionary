@@ -5,7 +5,7 @@ import { REVEAL, REVEAL_MS } from './Reveal';
 import { Text } from './Text';
 
 /** A number that counts to its new value when it changes, in step with the bars filling (same pause and curve) */
-export default function CountUpText({ value, suffix = '', format, style }: { value: number; suffix?: string; /** The whole text for a number, in place of the suffix */ format?: (value: number) => string; style?: StyleProp<TextStyle> }) {
+export default function CountUpText({ value, suffix = '', format, style, delay = REVEAL.fill }: { value: number; /** The pause before counting */ delay?: number; suffix?: string; /** The whole text for a number, in place of the suffix */ format?: (value: number) => string; style?: StyleProp<TextStyle> }) {
   const [shown, setShown] = useState(value);
   const last = useRef(value);
   useEffect(() => {
@@ -16,8 +16,8 @@ export default function CountUpText({ value, suffix = '', format, style }: { val
     let frame = 0;
     const tick = () => {
       const elapsed = Date.now() - start;
-      setShown(countValue(from, value, elapsed, REVEAL_MS, REVEAL.fill));
-      if (elapsed < REVEAL.fill + REVEAL_MS) frame = requestAnimationFrame(tick);
+      setShown(countValue(from, value, elapsed, REVEAL_MS, delay));
+      if (elapsed < delay + REVEAL_MS) frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);

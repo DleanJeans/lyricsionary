@@ -125,7 +125,7 @@ describe('Reach the next level (LYR-591)', () => {
     expect(answerGain(w, 'meaning', 1, 10, now)).toBe(10);
     // Ticked off already: nothing more
     expect(answerGain({ ...w, ...afterTypeAnswer(w, 'meaning', true, false, now) }, 'meaning', 0, 25, now)).toBe(0);
-    expect(src('components/ReviewSession.tsx')).toContain('<WorthPill points={typeTag.worth} />');
+    expect(src('components/ReviewSession.tsx')).toContain('<HeaderWorth points={typeTag.skillWorth}');
     const header = src('components/StepHeader.tsx');
     expect(header).toContain('<WorthPill points={pillPoints} />');
     // A right answer flies the pill into the number, which counts down once it lands

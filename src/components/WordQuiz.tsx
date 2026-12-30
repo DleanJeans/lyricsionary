@@ -51,7 +51,8 @@ import RollingText from './RollingText';
 
 interface WordQuizProps {
   /** Tells the host the word as shown now: what the answer will save before it's saved, then the saved word, and the old one on Undo */
-  onShownEntry?: (entry: WordEntry, quick?: string) => void;
+  /** `mid`, once answered: the word with the answer but not its quick bonus (LYR-635) */
+  onShownEntry?: (entry: WordEntry, quick?: string, mid?: WordEntry) => void;
   /** Leaves out the points that moved under the answer, when the screen shows them elsewhere (the Review's skills strip) */
   hideLevelTrack?: boolean;
   /** Leaves out the songs and Top #n pills under the answer, when renderAnswered shows them (Review's word card, LYR-163) */
@@ -287,6 +288,7 @@ export default function WordQuiz({ entry, kind, prompt, boostLine, meaning, onRe
   const [undone, setUndone] = useState(saved ? saved.undone : false);
   // Said when being quick skipped a skill ahead (LYR-285)
   const [quick, setQuick] = useState<string | undefined>(saved?.quick);
+  const [mid, setMid] = useState<WordEntry>();
   // The line's other saved words a right Fill in the blank gives Meaning points to, shown under the result
   const [gains, setGains] = useState<LineBoostGain[]>(saved?.gains ?? []);
   // Options held and looked up (index -> the saved word's id), so an edit there (e.g. lowercase) shows in the choices at once
@@ -439,9 +441,9 @@ export default function WordQuiz({ entry, kind, prompt, boostLine, meaning, onRe
   };
 
   useEffect(() => {
-    onShownEntry?.(current, undone ? undefined : quick);
+    onShownEntry?.(current, undone ? undefined : quick, undone ? undefined : mid);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [current, quick, undone]);
+  }, [current, quick, undone, mid]);
   if (!quiz || (hidden && chosen === null && typedResult === null)) return null;
 
   const answered = chosen !== null || typedResult !== null;
@@ -463,6 +465,7 @@ export default function WordQuiz({ entry, kind, prompt, boostLine, meaning, onRe
     const seconds = noQuickBonus ? undefined : details.current?.seconds;
     const after = { ...stored, ...answerChanges(stored, kind, right, now, slipped ? accentPoints(hintedPoints(points)) : hintedPoints(points), hinted || slipped, type, askedMeaning, right && hinted && !slipped ? hintPoints : 0, seconds, firstTry) };
     setPredicted(after);
+    setMid({ ...stored, ...answerChanges(stored, kind, right, now, slipped ? accentPoints(hintedPoints(points)) : hintedPoints(points), hinted || slipped, type, askedMeaning, right && hinted && !slipped ? hintPoints : 0) });
     // Saved only as the quiz is left, but a new level shows with the answer (LYR-580)
     pointsEarned({ before: [stored], after: [after] });
     setQuick(answerQuickNote(stored, type, right, hinted || slipped, now, seconds, askedMeaning, firstTry));
@@ -869,13 +872,13 @@ export function AnswerAudio({ entry, collapsed = false, autoPlay = false }: { en
 }
 
 /** A skill's 0-100 points as 4 steps of 25: the part it had stays dim, what this answer added (green) or took (red) is bright */
-export function StepBar({ before, after }: { before: number; after: number }) {
+export function StepBar({ before, after, delay = REVEAL.fill }: { before: number; after: number; delay?: number }) {
   const gain = after >= before;
   const instant = useContext(RevealInstant);
   // One progress value for the whole bar, so the steps fill in order on a single ease curve
   const t = useSharedValue(instant || before === after ? 1 : 0);
   useEffect(() => {
-    if (!instant && before !== after) t.value = withDelay(REVEAL.fill, withTiming(1, { duration: REVEAL_MS, easing: Easing.out(Easing.cubic) }));
+    if (!instant && before !== after) t.value = withDelay(delay, withTiming(1, { duration: REVEAL_MS, easing: Easing.out(Easing.cubic) }));
   }, []);
   return (
     <View style={styles.steps}>
@@ -950,10 +953,12 @@ function movedSense(from: WordEntry, entry: WordEntry): { key: string; text: str
 export const signed = (n: number, unit = '') => `${n < 0 ? '−' : '+'}${Math.abs(n)}${unit}`;
 
 /** "⚡ Quick answer: ..." at the top of the skills panel, with a line under it (LYR-285) */
-export function QuickNote({ note, bare = false, children }: { note: string; /** No line under it, when nothing follows */ bare?: boolean; /** A button at the end of its line */ children?: React.ReactNode }) {
+export function QuickNote({ note, bare = false, iconRef, children }: { note: string; /** Where its points fly from (LYR-635) */ iconRef?: (view: View | null) => void; /** No line under it, when nothing follows */ bare?: boolean; /** A button at the end of its line */ children?: React.ReactNode }) {
   return (
     <View style={[styles.quickNote, bare && styles.quickNoteBare]}>
-      <Ionicons name="flash" size={14} color={Colors.warning} style={styles.quickIcon} />
+      <View ref={iconRef} collapsable={false}>
+        <Ionicons name="flash" size={14} color={Colors.warning} style={styles.quickIcon} />
+      </View>
       <Text style={styles.quickText}>{note}</Text>
       {children}
     </View>

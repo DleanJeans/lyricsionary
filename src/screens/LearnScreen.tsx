@@ -2685,6 +2685,8 @@ export default function LearnScreen() {
 
   const lyricsView = (
     <>
+      {/* All in the rows over the text: under a glass header the lyrics reach up and would cover what's left out (LYR-633) */}
+      <GlassRows glass={glass}>
       {Platform.OS !== 'web' && namesHidden && musicOn && (
         // No song selected: what's playing that isn't saved, as in Songs, with its lyrics to get
         <View style={styles.nowPlayingWrap}>
@@ -2713,7 +2715,6 @@ export default function LearnScreen() {
           <YouTubeVideo song={song} note={videoNote} />
         </View>
       )}
-      <GlassRows glass={glass}>
       {musicOn && !namesHidden && !inQuiz && showsSpotifyBar(spotify) && (
         <SpotifyBar
           hidden={spotifyBarHidden}

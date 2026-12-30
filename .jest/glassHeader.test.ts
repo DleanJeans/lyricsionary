@@ -47,6 +47,16 @@ describe("Read's and Song's Liquid Glass header (LYR-566)", () => {
     expect(phoneReaderPills({ width: 328, versions: true, quick: true, pickAbove: true })).toEqual({ beside: true, pill: 36 });
   });
 
+  // The text reaches up behind the header, over anything above it that isn't one of these rows (LYR-633)
+  it('keeps everything above the lyrics in the rows over them', () => {
+    const screen = source('screens/LearnScreen.tsx');
+    const above = screen.slice(screen.indexOf('const lyricsView = ('), screen.indexOf('<GlassPlace glass={glass} />'));
+    const rows = above.slice(above.indexOf('<GlassRows glass={glass}>'), above.indexOf('</GlassRows>'));
+    expect(rows.match(/<SpotifyNowPlaying/g)).toHaveLength(2);
+    for (const part of ['<YouTubeVideo', '<SpotifyBar', '<ReviewCard']) expect(rows).toContain(part);
+    expect(above.slice(0, above.indexOf('<GlassRows glass={glass}>'))).not.toContain('<View');
+  });
+
   // An update over the air also reaches apps without the glass module
   it('takes the glass only from floatingTabBar, and never puts glass on glass', () => {
     const header = source('components/GlassHeader.tsx');

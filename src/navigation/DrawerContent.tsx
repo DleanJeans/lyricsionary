@@ -40,7 +40,7 @@ export default function DrawerContent(props: DrawerContentComponentProps) {
       {/* Outside the scroll, clear of the system navigation bar */}
       <View style={[styles.footer, { paddingBottom: 12 + insets.bottom }]}>
         <SidebarSpotify paused={closed} onLeave={() => props.navigation.closeDrawer()} />
-        <VersionInfo />
+        <VersionInfo onLeave={() => props.navigation.closeDrawer()} />
       </View>
     </View>
     </StoreHiddenContext.Provider>

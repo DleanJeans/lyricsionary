@@ -18,6 +18,7 @@ const ENTRIES = {
   words: ['src/screens/WordsScreen.tsx'],
   word: ['src/screens/WordLookupScreen.tsx'],
   history: ['src/screens/ReviewHistoryScreen.tsx'],
+  changelog: ['src/screens/ChangelogScreen.tsx'],
   settings: ['src/screens/SettingsScreen.tsx'],
   // What an empty profile opens on
   setup: ['src/components/ProfileSetup.tsx'],

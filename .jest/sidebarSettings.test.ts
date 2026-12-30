@@ -19,7 +19,7 @@ describe('sidebar', () => {
   ])('%s shows the shared progress, the account with the cog, and Updates and Restart', (_, src) => {
     expect(src).toMatch(/<ProgressPanel\s/);
     expect(src).toMatch(/<SidebarAccountRow\s+onOpenSettings=\{(openSettings|\(tab\) => \{\s+openSettings\(tab\);)/);
-    expect(src).toMatch(/<VersionInfo[^>]*\/>/);
+    expect(src).toMatch(/<VersionInfo\b.*\/>/);
   });
 
   it.each([
@@ -99,7 +99,7 @@ describe('update buttons', () => {
   });
   it('are docked below the scroll on the phone drawer, clear of the navigation bar (LYR-253)', () => {
     const drawer = read('src/navigation/DrawerContent.tsx');
-    expect(drawer.indexOf('<VersionInfo />')).toBeGreaterThan(drawer.indexOf('</ScrollView>'));
+    expect(drawer.indexOf('<VersionInfo ')).toBeGreaterThan(drawer.indexOf('</ScrollView>'));
     expect(drawer).toContain('paddingBottom: 12 + insets.bottom');
   });
 });

@@ -36,6 +36,7 @@ const ROUTES = {
   words: '/words',
   word: '/word/soleil?lang=French',
   history: '/reviews',
+  changelog: '/changelog',
   // No address of its own: the sidebar's cog opens it
   settings: '/songs',
   // Drawn in the app's place while the profile is empty: started without the test data

@@ -53,3 +53,6 @@ __pycache__/
 
 # Unit test coverage report (pnpm test:coverage)
 coverage/
+
+# Written by scripts/changelog.js
+src/data/changelog.generated.json

@@ -20,6 +20,8 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Setup environment
         uses: DleanJeans/expo-workflows/.github/actions/pnpm-expo@main

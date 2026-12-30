@@ -14,6 +14,8 @@ import {
 } from 'react-native';
 import { Text } from './Text';
 import Popover from './Popover';
+import { openChangelog } from '../navigation/navigationRef';
+import { afterModalsClose } from '../utils/modalClose';
 import { Ionicons } from '@expo/vector-icons';
 import * as Updates from 'expo-updates';
 import { Colors, Radius, Opacity } from '../constants/theme';
@@ -31,13 +33,13 @@ const BUBBLES = {
 } as const;
 
 const BUBBLE_WIDTH = 240;
-/** "No updates" goes away by itself; the others stay until a tap */
-const BUBBLE_MS = 4000;
+/** "No updates" goes away by itself, leaving time to tap its link; the others stay until a tap */
+const BUBBLE_MS = 8000;
 
 type Bubble = { kind: keyof typeof BUBBLES; anchor: { x: number; y: number; width: number; height: number } };
 
 /** Updates and Restart (Reload on web), side by side and the same size (stacked when too narrow), docked at the bottom of the sidebar and in Settings' App */
-export default function VersionInfo({ compact = false }: { compact?: boolean }) {
+export default function VersionInfo({ compact = false, onLeave }: { compact?: boolean; /** The phone's drawer closes before another screen opens */ onLeave?: () => void }) {
   const [isChecking, setIsChecking] = useState(false);
   const updateReady = useStore((s) => s.updateReady);
   const [bubble, setBubble] = useState<Bubble | null>(null);
@@ -130,6 +132,11 @@ export default function VersionInfo({ compact = false }: { compact?: boolean }) 
   };
 
   const shown = bubble && BUBBLES[bubble.kind];
+  const showChangelog = () => {
+    setBubble(null);
+    onLeave?.();
+    afterModalsClose(openChangelog);
+  };
   const speech = (
     <Popover anchor={bubble?.anchor ?? null} onClose={() => setBubble(null)} width={BUBBLE_WIDTH} over>
       {shown && (
@@ -137,7 +144,15 @@ export default function VersionInfo({ compact = false }: { compact?: boolean }) 
           <Ionicons name={shown.icon} size={20} color={shown.color} />
           <View style={styles.bubbleText}>
             <Text style={styles.bubbleTitle}>{shown.title}</Text>
-            <Text style={styles.bubbleMessage}>{shown.message}</Text>
+            <Text style={styles.bubbleMessage}>
+              {shown.message}
+              {bubble?.kind === 'noUpdates' && (
+                <>
+                  {' '}
+                  <Text style={styles.bubbleLink} onPress={showChangelog} accessibilityRole="link">Changelog</Text>
+                </>
+              )}
+            </Text>
           </View>
         </View>
       )}
@@ -251,6 +266,11 @@ const styles = StyleSheet.create({
     fontSize: 12,
     lineHeight: 17,
     color: Colors.textSecondary,
+  },
+  bubbleLink: {
+    color: Colors.primaryLight,
+    fontWeight: '700',
+    textDecorationLine: 'underline',
   },
   buttonText: {
     flexShrink: 1,

@@ -35,7 +35,10 @@ jobs:
       group: ios-ota-${{ github.ref }}
       cancel-in-progress: true
     steps:
+      # With the history, for the Changelog screen (LYR-644)
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Setup environment
         uses: DleanJeans/expo-workflows/.github/actions/pnpm-expo@main
@@ -76,6 +79,8 @@ jobs:
           df -h /
 
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Setup environment
         uses: DleanJeans/expo-workflows/.github/actions/pnpm-expo@main
@@ -109,6 +114,8 @@ jobs:
         env:
           # Only the 64-bit ARM phones' native code: a quarter of the compiling and disk of all four ABIs
           ORG_GRADLE_PROJECT_reactNativeArchitectures: arm64-v8a
+          # EAS builds in a copy without the history the Changelog is made from
+          CHANGELOG_REPO: ${{ github.workspace }}
         run: |
           build() { eas build --platform android --profile preview --local --non-interactive --output ./${{ steps.build-vars.outputs.apk-filename }}; }
           # A failed try leaves its build folder behind, which the second try needs the room of

@@ -1,6 +1,7 @@
 /** Web has no expo-updates: a new deploy shows up as a different bundle script in index.html */
 export function bundleSrcs(html: string): string[] {
-  return Array.from(html.matchAll(/<script[^>]+src="([^"]+)"/g), (m) => m[1]).sort();
+  // Only the app's own: scripts it adds while running (Google sign-in's) would always count as a new deploy
+  return Array.from(html.matchAll(/<script[^>]+src="([^"]+)"/g), (m) => m[1]).filter((src) => !/^(https?:)?\/\//.test(src)).sort();
 }
 
 export function hasNewBundle(currentHtml: string, latestHtml: string): boolean {

@@ -1,6 +1,9 @@
 const path = require('path');
 const { getDefaultConfig } = require('expo/metro-config');
 
+// The Changelog screen's list, from this build's commits (LYR-644)
+require('./scripts/changelog').writeChangelog();
+
 const config = getDefaultConfig(__dirname);
 
 // The web version keeps AsyncStorage in IndexedDB (src/services/webAsyncStorage.ts): localStorage

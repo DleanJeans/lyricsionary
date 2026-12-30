@@ -13,7 +13,7 @@ export const floatingBarSpace = (os: string, wide: boolean, insetBottom: number)
   hasFloatingTabBar(os, wide) ? floatingBarBottom(insetBottom) + FLOATING_BAR_HEIGHT : 0;
 
 /** Screens with their own back button: the phone's tab bar doesn't show on them */
-export const BARLESS_ROUTES = ['WordLookup', 'Settings', 'ReviewHistory'];
+export const BARLESS_ROUTES = ['WordLookup', 'Settings', 'ReviewHistory', 'Changelog'];
 
 /** Their lists run on behind the pill and leave room at the end; every other screen stops above it */
 export const FLOWS_UNDER_BAR = ['Library', 'Songs', 'Books', 'Snippets', 'Words'];

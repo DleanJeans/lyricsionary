@@ -70,6 +70,13 @@ export function openReviewHistory() {
   else nav.navigate('ReviewHistory', params);
 }
 
+/** Opens the Changelog (LYR-644), remembering the screen to go back to */
+export function openChangelog() {
+  if (!navigationRef.isReady()) return;
+  const from = navigationRef.getCurrentRoute()?.name;
+  openTab('Changelog', { from: from === 'Changelog' ? undefined : from });
+}
+
 /** The name of the screen shown now, e.g. Words, to come back to later with returnToScreen */
 export const currentScreenName = (): string | undefined =>
   navigationRef.isReady() ? navigationRef.getCurrentRoute()?.name : undefined;

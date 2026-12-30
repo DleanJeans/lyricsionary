@@ -40,6 +40,7 @@ export const linkingConfig = {
         Words: 'words',
         WordLookup: 'word/:word',
         ReviewHistory: 'reviews/:id?',
+        Changelog: 'changelog',
       },
     },
   },

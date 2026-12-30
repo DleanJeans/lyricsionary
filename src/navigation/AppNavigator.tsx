@@ -15,6 +15,7 @@ import ReadScreen from '../screens/ReadScreen';
 import WordLookupScreen from '../screens/WordLookupScreen';
 import SettingsScreen from '../screens/SettingsScreen';
 import ReviewHistoryScreen from '../screens/ReviewHistoryScreen';
+import ChangelogScreen from '../screens/ChangelogScreen';
 import { useWebShortcuts } from '../hooks/useWebShortcuts';
 import CustomTabBar from './CustomTabBar';
 import { TabScene } from './floatingTabBar';
@@ -87,6 +88,8 @@ function TabNavigator() {
       <Tab.Screen name="Settings" component={SettingsScreen} options={{ tabBarButton: () => null }} />
       {/* Opened from Review setup and Review done, not a tab of its own */}
       <Tab.Screen name="ReviewHistory" component={ReviewHistoryScreen} options={{ tabBarButton: () => null }} />
+      {/* Opened from the "No updates" bubble (LYR-644), not a tab of its own */}
+      <Tab.Screen name="Changelog" component={ChangelogScreen} options={{ tabBarButton: () => null }} />
       {/* Pulled up over the screen it was opened from (LYR-544). Last, so it is drawn over all of them */}
       <Tab.Screen
         name="WordLookup"

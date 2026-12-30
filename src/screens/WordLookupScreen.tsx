@@ -1623,16 +1623,18 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
   // Beside the lyrics (landscape): German words can be split, and the header's actions sit in it as icons
   const ignoreKey = existingWord?.word ?? displayWord;
   const ignoreLang = existingWord?.language ?? language;
-  const isIgnoredNow = !!displayWord && isWordIgnored(ignoredWords, ignoreKey, ignoreLang);
+  // The line it was opened from tells an English one in German lyrics (LYR-641)
+  const ignorePlace = { languages: originalLanguages, line: bookId ? undefined : lyricsLine };
+  const isIgnoredNow = !!displayWord && isWordIgnored(ignoredWords, ignoreKey, ignoreLang, ignorePlace);
   const showSplit = embedded && !!displayWord && isGermanLanguage([language]) && !isIgnoredNow;
   const split = useCompoundSplit(displayWord ?? '', showSplit);
   const toggleIgnore = () => {
     setMenuOpen(false);
     // A word Learn just saved by selecting it goes along with ignoring it
     if (!isIgnoredNow) {
-      void ignoreAndDropAutoSaved(ignoreKey, ignoreLang, existingWord, () => toggleIgnoredWord(ignoreKey, ignoreLang), deleteWord);
+      void ignoreAndDropAutoSaved(ignoreKey, ignoreLang, existingWord, () => toggleIgnoredWord(ignoreKey, ignoreLang, ignorePlace), deleteWord);
     } else {
-      void toggleIgnoredWord(ignoreKey, ignoreLang);
+      void toggleIgnoredWord(ignoreKey, ignoreLang, ignorePlace);
     }
   };
   // The X lets go of the word in Learn or Words too, so its highlight in the lyrics and translation clears
@@ -2218,23 +2220,23 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
                   const ignoreWord = existingWord?.word ?? displayWord;
                   const ignoreLanguage = existingWord?.language ?? language;
                   // A word Learn just saved by selecting it goes along with ignoring it
-                  if (!isWordIgnored(ignoredWords, ignoreWord, ignoreLanguage)) {
-                    void ignoreAndDropAutoSaved(ignoreWord, ignoreLanguage, existingWord, () => toggleIgnoredWord(ignoreWord, ignoreLanguage), deleteWord);
+                  if (!isWordIgnored(ignoredWords, ignoreWord, ignoreLanguage, ignorePlace)) {
+                    void ignoreAndDropAutoSaved(ignoreWord, ignoreLanguage, existingWord, () => toggleIgnoredWord(ignoreWord, ignoreLanguage, ignorePlace), deleteWord);
                   } else {
-                    void toggleIgnoredWord(ignoreWord, ignoreLanguage);
+                    void toggleIgnoredWord(ignoreWord, ignoreLanguage, ignorePlace);
                   }
                 }}
                 accessibilityRole="menuitem"
               >
                 <Ionicons
-                  name={isWordIgnored(ignoredWords, existingWord?.word ?? displayWord, existingWord?.language ?? language) ? 'eye-outline' : 'eye-off-outline'}
+                  name={isIgnoredNow ? 'eye-outline' : 'eye-off-outline'}
                   size={18}
                   color={Colors.text}
                 />
-                <Text style={styles.menuText}>{isWordIgnored(ignoredWords, existingWord?.word ?? displayWord, existingWord?.language ?? language) ? 'Unignore' : 'Ignore'}</Text>
+                <Text style={styles.menuText}>{isIgnoredNow ? 'Unignore' : 'Ignore'}</Text>
               </TouchableOpacity>
             )}
-            {!!displayWord && isWordIgnored(ignoredWords, existingWord?.word ?? displayWord, existingWord?.language ?? language) && (
+            {isIgnoredNow && !!displayWord && (
               <TouchableOpacity
                 style={styles.menuItem}
                 onPress={() => {

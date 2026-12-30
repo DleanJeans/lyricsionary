@@ -57,6 +57,12 @@ The Plane workflow (issues, status, push comments, commit format) is in [plane-w
 - Check languages only with `isLanguage` / `hasLanguage` from `src/languages/index.ts`, never with hand-written lists like `['french','fr']`. `.jest/languageRules.test.ts` guards this.
 - Tables covering many languages (accent keys, CEFR, lineLanguage words) stay in one place.
 
+## Automatic ignores (LYR-641)
+- Names, and words of a language the user knows in lyrics of another (English in German or French), are ignored without being asked to: `src/utils/automaticIgnores.ts`. Known languages are the native ones plus the one the language is translated into (`knownLanguages.ts`). They're worked out each time and never saved; only an unignored one is, as `kept` in the ignored words.
+- When unsure, a word isn't ignored: one both languages have (Hand, so), a saved one and one on the known list never are. In a line all in the known language ("I'm not the only one") the shared words are ignored too.
+- Ask whether a word is ignored only with `isWordIgnored` or `makeIgnoredWordChecker`, with the word's place (its languages, and the line for lyrics) where there is one.
+- A wrong guess is fixed in `scripts/build-known-words.py`, which builds `src/data/knownWords.json`, with the word added to `.jest/automaticIgnores.test.ts`.
+
 ## Model choice
 - Pick the AI model per thread by complexity, and say why in the thread.
 - Use the stronger, most capable model (Claude: Opus) for a new design or redesign (big overhaul), and for complex bugs or features (hard-to-diagnose bugs, cross-cutting changes).

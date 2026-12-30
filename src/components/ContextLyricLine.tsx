@@ -118,13 +118,13 @@ export default function ContextLyricLine({
     return {
       saved: ctx.findSavedEntry,
       entry: ctx.findWordEntry,
-      ignored: (candidate) => isIgnored(candidate, language),
+      ignored: (candidate) => isIgnored(candidate, language, { languages: lineLanguages, line: fromBook ? undefined : line }),
       listed: (candidate) => isListed(candidate, language),
       gap: () => undefined,
       compound: (candidate) => getCompoundParts(candidate, compoundSplits, knownGermanWords),
       splits: () => ctx.savedSplitPhrases,
     };
-  }, [ctxFor, lineLanguages, words, isIgnored, isListed, compoundSplits]);
+  }, [ctxFor, lineLanguages, line, fromBook, words, isIgnored, isListed, compoundSplits]);
 
   // The page's word as Learn's selected word: the occurrence the card is about
   const selected = useMemo(() => {

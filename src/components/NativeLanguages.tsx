@@ -8,7 +8,7 @@ export default function NativeLanguages() {
   return (
     <LanguageList
       title="Native languages"
-      hint="Words in these languages aren't fetched from Wiktionary on their own, so it doesn't rate-limit you. Tapping or looking one up still works."
+      hint="Words in these languages aren't fetched from Wiktionary on their own, so it doesn't rate-limit you, and they're ignored in lyrics of a language you're learning, as names are. Tapping or looking one up still works."
       addLabel="Add native language"
       languages={native}
       onChange={setNative}

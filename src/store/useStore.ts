@@ -11,6 +11,7 @@ import { replaceEmDashes } from '../utils/deeplTranslation';
 import { fixLookalikes, fixWordLookalikes, hasCyrillic } from '../utils/lookalikes';
 import { trimRunOnContext } from '../utils/books/sentences';
 import { languagesOrGuess } from '../utils/guessSongLanguage';
+import { isAutomaticallyIgnored, setAutomaticIgnoreEnv, type WordPlace } from '../utils/automaticIgnores';
 import { followOpenedLanguage } from '../utils/openedLanguage';
 import { MASTERY_LEVELS, MasteryLevel, Song, toMasteryLevel, Translation, WordContext, AnswerDetails, WordEntry } from '../types';
 import type { WiktionaryAudio } from '../utils/wiktionary';
@@ -99,6 +100,8 @@ export interface IgnoredWord {
   language: string;
   // Still shows (and fetches) its IPA above the word in Learn, e.g. city names
   keepIpa?: boolean;
+  // Not ignored: a name or a word of a known language the user unignored (automaticIgnores.ts, LYR-641)
+  kept?: boolean;
 }
 
 // Automatic lyrics + translation flow started from the now playing notification
@@ -110,8 +113,11 @@ export interface AutoFetch {
   songId?: string;
 }
 
-export const isWordIgnored = (ignoredWords: IgnoredWord[], word: string, language: string) =>
-  ignoredWords.some((w) => w.word === word.toLowerCase() && w.language === language);
+/** Whether a word is ignored, by the user or as a name or a word of a language they know; `place` tells the last better */
+export const isWordIgnored = (ignoredWords: IgnoredWord[], word: string, language: string, place?: WordPlace) => {
+  const own = ignoredWords.find((w) => w.word === word.toLowerCase() && w.language === language);
+  return own ? !own.kept : isAutomaticallyIgnored(word, language, place);
+};
 
 /** Whether a language (name or code) is left out of Review and CEFR levels, e.g. one loaded just to try */
 export const isLanguageExcluded = (excludedLanguages: string[], language: string) =>
@@ -121,9 +127,10 @@ export const isIpaKept = (ignoredWords: IgnoredWord[], word: string, language: s
   ignoredWords.some((w) => w.keepIpa && w.word === word.toLowerCase() && w.language === language);
 
 // isWordIgnored for checking many words, e.g. every word of every song, with one lookup each
-export function makeIgnoredWordChecker(ignoredWords: IgnoredWord[]): (word: string, language: string) => boolean {
-  const keys = new Set(ignoredWords.map((w) => `${w.language}\u0000${w.word}`));
-  return (word, language) => keys.has(`${language}\u0000${word.toLowerCase()}`);
+export type IgnoredWordChecker = (word: string, language: string, place?: WordPlace) => boolean;
+export function makeIgnoredWordChecker(ignoredWords: IgnoredWord[]): IgnoredWordChecker {
+  const keys = new Map(ignoredWords.map((w) => [`${w.language}\u0000${w.word}`, !w.kept]));
+  return (word, language, place) => keys.get(`${language}\u0000${word.toLowerCase()}`) ?? isAutomaticallyIgnored(word, language, place);
 }
 
 // Learn display settings kept across app restarts. Not showTranslations, which follows the
@@ -342,7 +349,9 @@ interface AppState {
   loadIgnoredWords: () => Promise<void>;
   loadExcludedLanguages: () => Promise<void>;
   toggleExcludedLanguage: (language: string) => Promise<void>;
-  toggleIgnoredWord: (word: string, language: string) => Promise<void>;
+  toggleIgnoredWord: (word: string, language: string, place?: WordPlace) => Promise<void>;
+  /** Has every screen ask again which words are ignored, after the known languages changed */
+  refreshIgnoredWords: () => void;
   /** Ignores many words at once, with one change and one write */
   ignoreWords: (words: string[], language: string) => Promise<void>;
   toggleKeepIpa: (word: string, language: string) => Promise<void>;
@@ -1151,9 +1160,8 @@ export const useStore = create<AppState>((set, get) => ({
     // A word set by hand is no longer ignored
     const unignore = new Set(picked.map((item) => item.word.toLowerCase()));
     const current = get().ignoredWords;
-    const ignoredWords = current.some((w) => w.language === language && unignore.has(w.word))
-      ? current.filter((w) => !(w.language === language && unignore.has(w.word)))
-      : current;
+    const isUnignored = (w: IgnoredWord) => !w.kept && w.language === language && unignore.has(w.word);
+    const ignoredWords = current.some(isUnignored) ? current.filter((w) => !isUnignored(w)) : current;
     const activity = added.length ? addActivity(get().activity, { saved: added.length }, now) : get().activity;
     set({ words, ignoredWords, activity });
     await Promise.all([
@@ -1354,12 +1362,16 @@ export const useStore = create<AppState>((set, get) => ({
     await persist(EXCLUDED_LANGUAGES_KEY, () => JSON.stringify(excludedLanguages));
   },
 
-  toggleIgnoredWord: async (word, language) => {
+  refreshIgnoredWords: () => set({ ignoredWords: [...get().ignoredWords] }),
+
+  toggleIgnoredWord: async (word, language, place) => {
     const lower = word.toLowerCase();
     const current = get().ignoredWords;
-    const ignoredWords = isWordIgnored(current, lower, language)
-      ? current.filter((w) => !(w.word === lower && w.language === language))
-      : [...current, { word: lower, language }];
+    const others = current.filter((w) => !(w.word === lower && w.language === language));
+    // A word ignored on its own, e.g. a name, is kept out of that by saying so
+    const ignoredWords: IgnoredWord[] = !isWordIgnored(current, lower, language, place)
+      ? [...others, { word: lower, language }]
+      : isAutomaticallyIgnored(lower, language, place) ? [...others, { word: lower, language, kept: true }] : others;
     set({ ignoredWords });
     await persist(IGNORED_WORDS_KEY, () => JSON.stringify(ignoredWords));
   },
@@ -1369,16 +1381,20 @@ export const useStore = create<AppState>((set, get) => ({
     const has = makeIgnoredWordChecker(current);
     const lower = [...new Set(words.map((w) => w.toLowerCase()))].filter((w) => !has(w, language));
     if (!lower.length) return;
-    const ignoredWords = [...current, ...lower.map((word) => ({ word, language }))];
+    const again = new Set(lower);
+    const ignoredWords = [...current.filter((w) => !(w.language === language && again.has(w.word))), ...lower.map((word) => ({ word, language }))];
     set({ ignoredWords });
     await persist(IGNORED_WORDS_KEY, () => JSON.stringify(ignoredWords));
   },
 
   toggleKeepIpa: async (word, language) => {
     const lower = word.toLowerCase();
-    const ignoredWords = get().ignoredWords.map((w) =>
-      w.word === lower && w.language === language ? { ...w, keepIpa: !w.keepIpa } : w
-    );
+    const current = get().ignoredWords;
+    const isIt = (w: IgnoredWord) => w.word === lower && w.language === language;
+    // One ignored on its own has no entry yet to say it on
+    const ignoredWords = current.some(isIt)
+      ? current.map((w) => (isIt(w) ? { ...w, keepIpa: !w.keepIpa } : w))
+      : [...current, { word: lower, language, keepIpa: true }];
     set({ ignoredWords });
     await persist(IGNORED_WORDS_KEY, () => JSON.stringify(ignoredWords));
   },
@@ -1411,6 +1427,8 @@ export const useStore = create<AppState>((set, get) => ({
 let lineEnvIgnored: IgnoredWord[] | null = null;
 let lineEnvByEar: boolean | null = null;
 const syncLineTypingEnv = (state: AppState) => {
+  // Saved words and the known list aren't ignored on their own (LYR-641)
+  setAutomaticIgnoreEnv({ words: state.words, knownLists: state.knownLists });
   if (state.ignoredWords !== lineEnvIgnored) {
     lineEnvIgnored = state.ignoredWords;
     setLineTypingEnv({ isIgnored: makeIgnoredWordChecker(state.ignoredWords) });

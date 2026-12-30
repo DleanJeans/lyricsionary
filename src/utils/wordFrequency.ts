@@ -1,3 +1,4 @@
+import { automaticIgnoresVersion, isKnownLanguageLine } from './automaticIgnores';
 import { cachedText } from './cachedText';
 import { lyricsToLearn } from './ignoredLines';
 import { getLanguageNameFromCode } from '../constants/languages';
@@ -68,7 +69,7 @@ function findFullWord(word: string, languages: string[] | undefined): string | n
 /** One spelling of a word in one song: how often, how often within a line (both only to pick the spelling), and its distinct sentences */
 interface SongSpelling { count: number; midLine: number; sentences: Set<string> }
 /** One song's words by language and lowercase word, each with its spellings in the order they came up */
-interface SongWordCounts { songLanguage: string; words: Map<string, { language: string; spellings: Map<string, SongSpelling> }> }
+interface SongWordCounts { automatic: number; songLanguage: string; words: Map<string, { language: string; spellings: Map<string, SongSpelling> }> }
 
 // Each song's words, counted once and kept until the song changes (a changed song is a new object), so
 // listing the top words again after one song or the ignored words change needn't read every song again
@@ -76,13 +77,15 @@ const songWordCounts = new WeakMap<SongLyrics, SongWordCounts>();
 
 function countSongWords(song: SongLyrics): SongWordCounts {
   const cached = songWordCounts.get(song);
-  if (cached) return cached;
+  if (cached?.automatic === automaticIgnoresVersion()) return cached;
   const songLanguage = song.originalLanguages?.[0] || 'unknown';
   // By name, so a song saved as "fr" and one saved as "French" count together
   const language = getLanguageNameFromCode(songLanguage) ?? songLanguage;
   const words: SongWordCounts['words'] = new Map();
   // A line's first word is capitalized whatever it is, e.g. "Des" in "Des bijoux de chez Chanel"
   for (const line of lyricsToLearn(song).split('\n')) {
+    // An English line in German lyrics has no German words
+    if (isKnownLanguageLine(line, song.originalLanguages)) continue;
     const lineTokens = splitLyricTokens(line);
     // The line as Seen matches it: its words ignoring case and punctuation (the line itself if that leaves none)
     const sentence = lineTokens.map(cleanToken).filter(isLyricWord).join(' ').toLowerCase() || line.trim().toLowerCase();
@@ -109,7 +112,7 @@ function countSongWords(song: SongLyrics): SongWordCounts {
       if (sentence) spelling.sentences.add(sentence);
     }
   }
-  const counts = { songLanguage, words };
+  const counts = { automatic: automaticIgnoresVersion(), songLanguage, words };
   songWordCounts.set(song, counts);
   return counts;
 }
@@ -124,7 +127,7 @@ export function precountSongWords(songs: SongLyrics[]): void {
 
 /** Whether every song's words are already counted, so countWordOccurrences won't read any lyrics */
 export function areSongWordsCounted(songs: SongLyrics[]): boolean {
-  return songs.every((song) => songWordCounts.has(song));
+  return songs.every((song) => songWordCounts.get(song)?.automatic === automaticIgnoresVersion());
 }
 
 // The same order as localeCompare, from one collator: localeCompare made a new one for each of the tens of

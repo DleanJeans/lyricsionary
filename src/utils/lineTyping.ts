@@ -1,3 +1,4 @@
+import type { WordPlace } from './automaticIgnores';
 import type { WordEntry } from '../types';
 import { checkDictation, type DictationResult } from './dictation';
 import { lineWordsAt } from './lineQuiz';
@@ -90,11 +91,11 @@ export function checkLineTyping(line: string, typed: string, graded: LineTypingW
 
 // What Review reads from the app's state to pick lines, set by the store as it changes: the ignored
 // words (by song language) and whether what plays songs can play a line on its own
-let ignoredChecker: (word: string, language: string) => boolean = () => false;
+let ignoredChecker: (word: string, language: string, place?: WordPlace) => boolean = () => false;
 let linesByEar = false;
-export function setLineTypingEnv(env: { isIgnored?: (word: string, language: string) => boolean; linesByEar?: boolean }) {
+export function setLineTypingEnv(env: { isIgnored?: (word: string, language: string, place?: WordPlace) => boolean; linesByEar?: boolean }) {
   if (env.isIgnored) ignoredChecker = env.isIgnored;
   if (env.linesByEar !== undefined) linesByEar = env.linesByEar;
 }
-export const isIgnoredForLines = (word: string, language: string) => ignoredChecker(word, language);
+export const isIgnoredForLines = (word: string, language: string, place?: WordPlace) => ignoredChecker(word, language, place);
 export const canListenToLines = () => linesByEar;

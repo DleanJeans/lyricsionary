@@ -77,7 +77,8 @@ export default function NewWordCard({
   const toggleIgnoredWord = useStore((s) => s.toggleIgnoredWord);
   const toggleKeepIpa = useStore((s) => s.toggleKeepIpa);
   const language = originalLanguages?.[0] || 'unknown';
-  const isIgnored = isWordIgnored(ignoredWords, word, language);
+  const place = { languages: originalLanguages, line: book ? undefined : lyricsLine };
+  const isIgnored = isWordIgnored(ignoredWords, word, language, place);
   const ipaKept = isIgnored && isIpaKept(ignoredWords, word, language);
   const wiktionary = useWiktionaryPronunciation(word, originalLanguages?.[0]);
 
@@ -180,7 +181,7 @@ export default function NewWordCard({
           <TouchableOpacity
             accessibilityLabel={isIgnored ? 'Unignore Word' : 'Ignore Word'}
             style={styles.toolButton}
-            onPress={() => toggleIgnoredWord(word, language)}
+            onPress={() => toggleIgnoredWord(word, language, place)}
             hitSlop={4}
           >
             <Ionicons name={isIgnored ? 'eye-outline' : 'eye-off-outline'} size={20} color={Colors.textSecondary} />

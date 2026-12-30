@@ -11,7 +11,7 @@ import { contextTranslation, lineTranslation } from './wordOfTheDay';
 import { bestMeaningFor, contextForTranslation, hasEnglishTranslation, meaningInTranslation, meaningMatchScore } from './meaningInTranslation';
 import { canAskSpeaking } from '../services/speechRecognition';
 import { firstIpa } from './ipaList';
-import { isLineInLanguage, lineWordFinder } from './lineLanguage';
+import { isLineInLanguage, lineWordFinder, wordLanguagesOf } from './lineLanguage';
 import { buildLyricQuiz, buildMeaningQuiz, dueSkillMask, dueTypes, isCoolingDown, isDue, isSkillCoolingDown, isTricky, localDay, Quiz, QuizKind, followsElision, type QuizTarget } from './wordQuiz';
 import { afterLineBoost, askableTypes, definitionInLine, isBelowA1, skillMask, skillPoints, skillType, SKILLS, weakestMeanings, WORD_ALONE_TYPES, type Skill } from './skills';
 import { meaningKey } from './wordMeanings';
@@ -629,7 +629,7 @@ function lineTypingItem(
     const language = entry.language;
     // Each word of a line that mixes the song's languages is found and ignored in its own (LYR-13)
     const finder = lineWordFinder(song, line, words);
-    const setup = lineTypingSetup(line, finder.findEntry, (w) => isIgnoredForLines(w, finder.languageOf(w) ?? language));
+    const setup = lineTypingSetup(line, finder.findEntry, (w) => isIgnoredForLines(w, finder.languageOf(w) ?? language, { languages: wordLanguagesOf(song, line, w, words), line }));
     if (!setup || !setup.graded.some((g) => g.entry.id === entry.id)) continue;
     if (setup.graded.filter((g) => due.has(g.entry.id) && !covered.has(g.entry.id)).length < LINE_MIN_DUE) continue;
     const translation = contextTranslation(song as Song, line, context.translation) || undefined;

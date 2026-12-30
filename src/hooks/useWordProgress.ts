@@ -7,9 +7,10 @@ import { buildKnownGermanWords, getCompoundParts } from '../languages/german/com
 import { isGermanLanguage } from '../languages/german';
 import { phraseStartsOf } from '../utils/cjkWords';
 import { spellingsOf } from '../utils/wordForms';
-import { isLineIgnored, lyricsToLearn } from '../utils/ignoredLines';
+import { lyricsToLearn } from '../utils/ignoredLines';
 import { countKnownWords, countWords } from '../utils/wordFrequency';
 import { makeKnownListChecker, type KnownLists } from '../utils/knownList';
+import { automaticIgnoresVersion, isKnownLanguageLine, isKnownPart } from '../utils/automaticIgnores';
 import { changedSpellings, SongWordCache } from '../utils/songWordCache';
 import { useStoreWhileShown, useWordsLater } from './useStoreWhileShown';
 
@@ -63,6 +64,9 @@ export function knownWordsOf(words: WordEntry[]): WordEntry[] {
 type KnownWordChecker = ((song: Song) => (word: string) => boolean) & {
   phraseStarts: Set<string>;
   knownSpellings: Set<string>;
+  /** Names and words of a known language the user unignored */
+  keptSpellings: Set<string>;
+  automatic: number;
   compoundSplits: Record<string, string[]>;
 };
 
@@ -113,18 +117,21 @@ function knownWordChecker(words: WordEntry[], ignoredWords: IgnoredWord[], compo
   const isIgnored = makeIgnoredWordChecker(ignoredWords);
   // Words on the known list (marked known from a vocabulary test) are known without being saved
   const isListed = makeKnownListChecker(knownLists);
-  const phraseStarts = phraseStartsOf([...savedWordsAnyLanguage, ...ignoredWords.map((w) => w.word)]);
+  const phraseStarts = phraseStartsOf([...savedWordsAnyLanguage, ...ignoredWords.filter((w) => !w.kept).map((w) => w.word)]);
   const check = (song: Song) => {
     const languages = (song.originalLanguages ?? []).map((l) => (getLanguageNameFromCode(l) ?? l).toLowerCase());
     const ignoreLanguage = song.originalLanguages?.[0] || 'unknown';
     const isGermanSong = isGermanLanguage(song.originalLanguages);
+    const place = { languages: song.originalLanguages };
+    // A song that starts in a language the user knows: its other language's words are the ones to learn
+    const learned = isKnownPart(ignoreLanguage, song.originalLanguages) ? song.originalLanguages!.find((l) => !isKnownPart(l, song.originalLanguages)) : undefined;
     return (word: string) => {
       const lower = word.toLowerCase();
       return (
         (languages.length === 0
           ? savedWordsAnyLanguage.has(lower)
           : languages.some((language) => savedWordKeys.has(`${language}\u0000${lower}`))) ||
-        isIgnored(word, ignoreLanguage) ||
+        (learned ? isIgnored(word, learned, { languages: [learned] }) : isIgnored(word, ignoreLanguage, place)) ||
         isListed(word, ignoreLanguage) ||
         (isGermanSong && isKnownCompound(word))
       );
@@ -132,9 +139,10 @@ function knownWordChecker(words: WordEntry[], ignoredWords: IgnoredWord[], compo
   };
   // Every spelling known in any language, to tell which words a change made known or not
   const knownSpellings = new Set(savedWordsAnyLanguage);
-  for (const ignored of ignoredWords) knownSpellings.add(ignored.word.toLowerCase());
+  const keptSpellings = new Set<string>();
+  for (const ignored of ignoredWords) (ignored.kept ? keptSpellings : knownSpellings).add(ignored.word.toLowerCase());
   for (const list of Object.values(knownLists)) for (const word of list) knownSpellings.add(word);
-  const checker = Object.assign(check, { phraseStarts, knownSpellings, compoundSplits });
+  const checker = Object.assign(check, { phraseStarts, knownSpellings, keptSpellings, automatic: automaticIgnoresVersion(), compoundSplits });
   checkers = [{ words, ignoredWords, compoundSplits, knownLists, checker }, ...checkers].slice(0, 3);
   return checker;
 }
@@ -148,8 +156,11 @@ let progressCache: { checker: KnownWordChecker; bySong: SongWordCache<WordProgre
 function songProgressFor(checker: KnownWordChecker): SongWordCache<WordProgress> {
   if (progressCache?.checker !== checker) {
     const before = progressCache;
-    const bySong = before?.checker.compoundSplits === checker.compoundSplits ? before.bySong : new SongWordCache<WordProgress>();
-    if (before) bySong.forget(changedSpellings(before.checker.knownSpellings, checker.knownSpellings));
+    const bySong = before?.checker.compoundSplits === checker.compoundSplits && before.checker.automatic === checker.automatic ? before.bySong : new SongWordCache<WordProgress>();
+    if (before) {
+      bySong.forget(changedSpellings(before.checker.knownSpellings, checker.knownSpellings));
+      bySong.forget(changedSpellings(before.checker.keptSpellings, checker.keptSpellings));
+    }
     progressCache = { checker, bySong };
   }
   return progressCache.bySong;
@@ -170,8 +181,10 @@ export function useWordProgress(songs: Song[]): Map<string, WordProgress> {
         const total = countWords(lyrics);
         const unknown = new Set<string>();
         const isKnown = knownChecker(song);
-        const known = countKnownWords(
-          lyrics,
+        // Lines all in a language the user knows, e.g. English ones in German lyrics, have nothing to learn
+        const isKnownLine = (line: string) => isKnownLanguageLine(line, song.originalLanguages);
+        const known = countWords(lyrics.split('\n').filter(isKnownLine).join('\n')) + countKnownWords(
+          lyrics.split('\n').filter((line) => !isKnownLine(line)).join('\n'),
           (word) => {
             asking(word);
             return isKnown(word);

@@ -602,7 +602,7 @@ export default function ReadScreen() {
     return keptLookups({
       saved: ctx.findSavedEntry,
       entry: ctx.findWordEntry,
-      ignored: (candidate) => isIgnored(candidate, language),
+      ignored: (candidate) => isIgnored(candidate, language, { languages }),
       listed: (candidate) => isListed(candidate, language),
       gap: () => undefined,
       compound: (candidate) => getCompoundParts(candidate, compoundSplits, knownGermanWords),
@@ -622,7 +622,7 @@ export default function ReadScreen() {
           visible,
           languages[0] ?? '',
           (word) => !!ctx.findSavedEntry(word),
-          (word) => isIgnored(word, languages[0] ?? 'unknown') || isListed(word, languages[0] ?? ''),
+          (word) => isIgnored(word, languages[0] ?? 'unknown', { languages }) || isListed(word, languages[0] ?? ''),
         )
       : [];
   const noteWords = openNote
@@ -727,7 +727,7 @@ export default function ReadScreen() {
     enabled: !markMode,
     coolingDown: quizCooling || quizGivenAway,
     givenAway: quizGivenAway,
-    unsavable: !!selected && (isWordIgnored(ignoredWords, selected.word, languages[0] || 'unknown') || isListed(selected.word, languages[0] ?? '')),
+    unsavable: !!selected && (isWordIgnored(ignoredWords, selected.word, languages[0] || 'unknown', { languages }) || isListed(selected.word, languages[0] ?? '')),
     loading: !!selected && loadingWords.has(tapKey(selected.word, selected.line, selected.occurrence)),
   });
   // Its meaning and emoji stay off the page until then, and while it's first looked up
@@ -896,7 +896,7 @@ export default function ReadScreen() {
     translationLine: selected ? pairedSentence.get(selected.line) : undefined,
     languages,
     saved: !!selectedEntry,
-    ignored: !!selected && isWordIgnored(ignoredWords, selected.word, languages[0] || 'unknown'),
+    ignored: !!selected && isWordIgnored(ignoredWords, selected.word, languages[0] || 'unknown', { languages }),
     source: cardBook ?? null,
     isKorean: ctx.isKoreanSong,
     elidedStartsOf: ctx.elidedStartsOf,
@@ -1602,7 +1602,7 @@ export default function ReadScreen() {
     const toIgnore: string[] = [];
     for (const item of picks.values()) {
       if (ctx.findSavedEntry(item.word)) skipped++;
-      else if (!isWordIgnored(ignoredWords, item.word, language)) toIgnore.push(item.word);
+      else if (!isWordIgnored(ignoredWords, item.word, language, { languages })) toIgnore.push(item.word);
     }
     const done = `Ignored ${toIgnore.length} ${toIgnore.length === 1 ? 'word' : 'words'}`;
     setToast(skipped ? `${done}, ${skipped} saved left as is` : done);

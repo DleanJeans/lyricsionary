@@ -59,9 +59,10 @@ import { liveRects, measuredRect, type MeasuredRect } from '../utils/liveRects';
 import { useBackToQuit } from '../hooks/useBackToQuit';
 import { useIsWide } from '../hooks/useLayout';
 import { useAppActive } from '../hooks/useAppActive';
-import { isLanguageExcluded, isWordIgnored, makeIgnoredWordChecker, useStore } from '../store/useStore';
+import { isLanguageExcluded, makeIgnoredWordChecker, useStore } from '../store/useStore';
 import { makeKnownListChecker } from '../utils/knownList';
 import { isLineIgnored, lineIgnoreKey } from '../utils/ignoredLines';
+import { isKnownLanguageLine, isKnownLanguageWord } from '../utils/automaticIgnores';
 import { buildLangCtx, type LangCtx } from '../utils/langCtx';
 import { lineWordsAt } from '../utils/lineQuiz';
 import { contextTranslation } from '../utils/wordOfTheDay';
@@ -1179,7 +1180,7 @@ export default function LearnScreen() {
       const languages = wordLanguagesOf(item.line, item.word);
       const language = languages?.[0] || 'unknown';
       if (ctxFor(languages).findSavedEntry(item.word)) skipped++;
-      else if (!isIgnoredWord(item.word, language)) byLanguage.set(language, [...(byLanguage.get(language) ?? []), item.word]);
+      else if (!isIgnoredWord(item.word, language, { languages, line: item.line })) byLanguage.set(language, [...(byLanguage.get(language) ?? []), item.word]);
     }
     const count = [...byLanguage.values()].reduce((sum, list) => sum + list.length, 0);
     const done = `Ignored ${count} ${count === 1 ? 'word' : 'words'}`;
@@ -1410,8 +1411,10 @@ export default function LearnScreen() {
   // change to them redraws only the lines it changes
   const lookupsFor = useMemo(() => {
     const cache = new Map<string, WordLookups>();
-    return (languages?: string[]): WordLookups => {
-      const key = (languages ?? []).join('\u0000');
+    return (languages?: string[], line?: string): WordLookups => {
+      // An English line in German lyrics has all of its words ignored (LYR-641)
+      const knownLine = isKnownLanguageLine(line, languages) ? line : undefined;
+      const key = `${(languages ?? []).join('\u0000')}${knownLine ? '\u0000known line' : ''}`;
       const cached = cache.get(key);
       if (cached) return cached;
       const ctx = ctxFor(languages);
@@ -1419,7 +1422,7 @@ export default function LearnScreen() {
       const made = keptLookups({
         saved: ctx.findSavedEntry,
         entry: ctx.findWordEntry,
-        ignored: (word) => isIgnoredWord(word, language),
+        ignored: (word) => isIgnoredWord(word, language, { languages, line: knownLine }),
         listed: (word) => isListedWord(word, language),
         gap: gapEntry,
         compound: (word) => getCompoundParts(word, compoundSplits, knownGermanWords),
@@ -1486,7 +1489,7 @@ export default function LearnScreen() {
   const selectedWordSaved = !!selectedWord && !!findSelectedEntry(selectedWord);
   // A tapped word whose translation has none of its meanings is marked at a synonym of one (LYR-561)
   useTappedSynonyms(selectedWord ? findSelectedEntry(selectedWord) : null, selectedTranslationLine);
-  const selectedWordIgnored = !!selectedWord && !!songLanguage && isIgnoredWord(selectedWord, songLanguage);
+  const selectedWordIgnored = !!selectedWord && !!songLanguage && isIgnoredWord(selectedWord, songLanguage, { languages: activeLanguages, line: selectedLine });
   // A tapped word is looked up and saved at Seen with its line, once per tap, as in the reader (useTapAutoSave),
   // unless Auto save is off
   const autoSave = useStore((s) => s.autoSave);
@@ -1576,7 +1579,7 @@ export default function LearnScreen() {
     const lineCtx = ctxFor(lineLanguages);
     // The line's translation, which picks the meaning shown above a word not saved yet
     const lineTranslation = lineTranslationOf(lineIndex);
-    const looked = noteLookups(drawnLookupsFor(lineLanguages), notes);
+    const looked = noteLookups(drawnLookupsFor(lineLanguages, text), notes);
     // A line not drawn again keeps its handlers, so they call the latest ones
     const handleWordPress = (...args: Parameters<typeof pressHandlersRef.current.handleWordPress>) =>
       pressHandlersRef.current.handleWordPress(...args);
@@ -1704,7 +1707,7 @@ export default function LearnScreen() {
       if (drawAll || selected.has(i)) return version + 1;
       const byText = lineLookupsRef.current.get(i);
       if (!byText) return version;
-      for (const [text, notes] of byText) if (!sameLookups(drawnLookupsFor(lineLanguagesOf(text)), notes)) return version + 1;
+      for (const [text, notes] of byText) if (!sameLookups(drawnLookupsFor(lineLanguagesOf(text), text), notes)) return version + 1;
       return version;
     });
     lineVersionsRef.current = { drawAll: drawAllLines, selection: lineSelection, versions };
@@ -1765,6 +1768,8 @@ export default function LearnScreen() {
         if (!word || !isLyricWord(word) || /\p{N}/u.test(word) || word.includes(' ') || isCjkWord(word)) continue;
         // Native-language words aren't looked up on their own (Settings), only when tapped
         if (isNativeLanguage(lineLanguage, nativeLanguages)) continue;
+        // Nor are English words in German lyrics, which German Wiktionary entries aren't about (LYR-641)
+        if (isKnownLanguageWord(word, lineLanguage) || isKnownLanguageLine(lines[lineIndex].original, lineLangs)) continue;
         // Elided words, e.g. l'essence, show their parts' IPA instead
         if ((lineCtx.hasFrenchLanguage || lineCtx.hasItalianLanguage) && hasContractedPrefix(word)) continue;
         if (lineCtx.findSavedEntry(word)) continue;
@@ -1964,7 +1969,10 @@ export default function LearnScreen() {
       const text = lines[i]?.original ?? '';
       const found = lineWordsAt(text, () => false);
       // Each word of a mixed line is ignored in its own language (LYR-13)
-      return !ignoredLineSet.has(lineIgnoreKey(text)) && (!found.length || !found.every((w) => isIgnoredWord(w.text, wordLanguagesOf(text, w.text)?.[0] || 'unknown')));
+      return !ignoredLineSet.has(lineIgnoreKey(text)) && (!found.length || !found.every((w) => {
+        const languages = wordLanguagesOf(text, w.text);
+        return isIgnoredWord(w.text, languages?.[0] || 'unknown', { languages, line: text });
+      }));
     });
   }, [contentLines, lines, isIgnoredWord, ignoredLineSet, wordLanguagesOf]);
 
@@ -2223,7 +2231,7 @@ export default function LearnScreen() {
 
   // A split compound highlights its parts' definitions together, e.g. Liebesbrief -> "love letter"
   const selectedCompoundEntries = !selectedWordEntry && selectedWord && isGermanSong &&
-    !isWordIgnored(ignoredWords, selectedWord, activeLanguages?.[0] || 'unknown')
+    !isIgnoredWord(selectedWord, activeLanguages?.[0] || 'unknown', { languages: activeLanguages, line: selectedLine })
     ? getCompoundParts(selectedWord, compoundSplits, knownGermanWords)
         ?.map((part) => findWordEntry(part.lemma))
         .filter((entry): entry is WordEntry => !!entry)

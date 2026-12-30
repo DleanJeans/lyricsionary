@@ -35,6 +35,7 @@ import { restoreLookupScreenPath, startEmbeddedLookupUrlSync } from './src/navig
 import { isLanguageExcluded, useStore } from './src/store/useStore';
 import { NowPlayingRequest, setupNowPlayingNotifications, useNowPlayingResponse } from './src/services/nowPlayingNotification';
 import { watchLearnFrom } from './src/utils/learnFrom';
+import { watchKnownLanguages } from './src/utils/knownLanguages';
 import { findSavedSong } from './src/utils/nowPlaying';
 import { useWordQuizResponse, useWordQuizSchedule } from './src/services/wordQuizNotification';
 import { useReviewReminderResponse, useReviewReminderSchedule, useStreakSaverSchedule } from './src/services/reviewReminder';
@@ -365,6 +366,7 @@ function AppContent() {
         track('Learn settings', loadLearnSettings),
         track('Learn from', watchLearnFrom),
         track('learning languages', watchLearningLanguages),
+        track('known languages', () => watchKnownLanguages(() => useStore.getState().refreshIgnoredWords())),
         track('Russian alphabet', watchRussianAlphabet),
         track('activity', loadActivity),
         track('books', () => useBooks.getState().loadBooks()),

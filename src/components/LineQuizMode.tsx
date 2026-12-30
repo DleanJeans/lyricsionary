@@ -15,7 +15,7 @@ import { removeSpecialChars } from '../utils/cleanLyrics';
 import { formatIpa } from '../utils/ipaDisplay';
 import { pickLineQuiz, stepQuizLine, type LineQuizItem } from '../utils/lineQuiz';
 import type { ReviewWay } from '../utils/reviewQuiz';
-import type { LineWordFinder } from '../utils/lineLanguage';
+import { wordLanguagesOf, type LineWordFinder } from '../utils/lineLanguage';
 import Dictation from './Dictation';
 import LineTypingQuiz from './LineTypingQuiz';
 import { makeIgnoredWordChecker } from '../store/useStore';
@@ -98,7 +98,7 @@ export default function LineQuizMode({
         canDictate: spotify.source.listening && spotify.isThisSong && spotify.times[at] != null,
         hasTranslation: !!translationOf(at),
         englishTranslation: lines[at]?.translations.find((t) => t.language === 'English' && t.text.trim())?.text.trim(),
-        isIgnored: (word) => ignored(word, finder.languageOf(word) ?? songLanguage),
+        isIgnored: (word) => ignored(word, finder.languageOf(word) ?? songLanguage, { languages: wordLanguagesOf(song, lines[at]?.original, word, words), line: lines[at]?.original }),
       });
       if (item || followingSpotify) break;
       at = stepQuizLine(contentLines, at, step) ?? at;

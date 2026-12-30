@@ -830,7 +830,7 @@ function GridTile({ group, width, downloading, reimporting, onOpen, onMenu }: { 
         {away ? (
           <View style={styles.tileDownload}>
             <Ionicons name="cloud-download-outline" size={16} color={Colors.text} />
-            <Text style={styles.downloadText}>{book.textBytes ? `Download · ${formatBytes(book.textBytes)}` : 'Download'}</Text>
+            <Text style={[styles.downloadText, styles.tileDownloadText]}>{book.textBytes ? `Download\u00a0· ${formatBytes(book.textBytes).replace(' ', '\u00a0')}` : 'Download'}</Text>
           </View>
         ) : (
           (!!book.lastOpenedAt || part !== undefined) && (
@@ -1004,7 +1004,9 @@ const styles = StyleSheet.create({
   tileCloud: { position: 'absolute', top: 6, left: 6, width: 26, height: 22, borderRadius: 10, backgroundColor: 'rgba(15,15,26,0.8)' },
   tileBar: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 4, backgroundColor: 'rgba(0,0,0,0.55)' },
   tileBarFill: { height: 4 },
-  tileDownload: { position: 'absolute', left: 8, right: 8, bottom: 10, minHeight: 36, borderRadius: 8, backgroundColor: 'rgba(15,15,26,0.85)', flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: 6, paddingHorizontal: 6 },
+  tileDownload: { position: 'absolute', left: 8, right: 8, bottom: 10, minHeight: 36, borderRadius: 8, backgroundColor: 'rgba(15,15,26,0.85)', flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', columnGap: 6, rowGap: 4, padding: 10 },
+  // Centered when a narrow cover breaks it over two lines
+  tileDownloadText: { flexShrink: 1, textAlign: 'center' },
   tileUnder: { gap: 4 },
   tileTitleRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 2 },
   tileTitle: { fontSize: 15, fontWeight: '600', color: Colors.text },

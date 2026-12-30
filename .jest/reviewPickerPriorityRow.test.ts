@@ -14,7 +14,7 @@ describe('Review picker: Prioritize most and Recently saved share one row (LYR-2
   });
 
   it('both switches are compact so they fit a phone', () => {
-    const block = source.slice(source.indexOf('PRIORITIZE_LABEL}</Text>'), source.indexOf('Start review</Text>'));
+    const block = source.slice(source.indexOf('PRIORITIZE_LABEL}</Text>'), source.indexOf('const count = ('));
     expect(block.match(/\bcompact\b/g)).toHaveLength(2);
   });
 

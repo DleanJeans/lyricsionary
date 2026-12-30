@@ -85,7 +85,8 @@ export function GoalMetCard({ met }: { met: GoalMet }) {
 const styles = StyleSheet.create({
   line: { flexDirection: 'row', alignItems: 'center', gap: 7, minHeight: 16, marginTop: 2 },
   lineText: { fontSize: 12, color: Colors.textSecondary },
-  track: { width: 44, height: 5, borderRadius: 3, backgroundColor: 'rgba(255, 255, 255, 0.12)', overflow: 'hidden' },
+  // Gives way first where the row is narrow, so the words beside it stay on one line
+  track: { width: 44, minWidth: 14, flexShrink: 1, height: 5, borderRadius: 3, backgroundColor: 'rgba(255, 255, 255, 0.12)', overflow: 'hidden' },
   fill: { height: '100%', borderRadius: 3 },
   met: { flexDirection: 'row', alignItems: 'center', gap: 3 },
   streak: { flexDirection: 'row', alignItems: 'center', gap: 3, marginLeft: 6 },

@@ -20,6 +20,8 @@ export const CEFR_COLORS: Record<string, string> = {
 };
 /** A level's color; a step has its level's, e.g. A0.2 (LYR-583) */
 export const cefrColor = (level: string) => CEFR_COLORS[level.split('.')[0]] ?? CEFR_COLORS.A0;
+/** Behind a level's white text: A1's yellow is deeper there, as white on the bright one can't be read. Any deeper looks brown (LYR-652) */
+export const cefrFill = (level: string) => (level.split('.')[0] === 'A1' ? '#c08a00' : cefrColor(level));
 
 /** How many known words reach each level, A1 to C2, and where the numbers come from */
 export interface CefrScale {

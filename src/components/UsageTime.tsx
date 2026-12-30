@@ -4,7 +4,8 @@ import { StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Colors } from '../constants/theme';
 import { getFlagForLanguage } from '../constants/languages';
 import { useLanguageUsage, useUsageTime } from '../services/usageTime';
-import { formatUsage } from '../utils/usageTime';
+import { useLearningLanguages } from '../utils/learningLanguages';
+import { formatUsage, usageRows } from '../utils/usageTime';
 import { Text } from './Text';
 
 type RowProps = { start: React.ReactNode; name: string; today: number; week: number; total?: boolean; part?: boolean; open?: boolean; onPress?: () => void };
@@ -40,6 +41,7 @@ function Row({ start, name, today, week, total, part, open, onPress }: RowProps)
   );
 }
 
+const NO_TIME = { today: 0, week: 0 };
 const PARTS = [
   { kind: 'books', name: 'Books', icon: 'book-outline' },
   { kind: 'lyrics', name: 'Lyrics', icon: 'musical-notes-outline' },
@@ -49,6 +51,8 @@ const PARTS = [
 export default function UsageTime() {
   const { today, week } = useUsageTime();
   const languages = useLanguageUsage();
+  const [learning] = useLearningLanguages();
+  const rows = usageRows(languages, learning, (language) => ({ language, today: 0, week: 0, books: NO_TIME, lyrics: NO_TIME }));
   // The languages opened to show their time in books and lyrics
   const [opened, setOpened] = useState<string[]>([]);
   const toggle = (language: string) => setOpened((all) => (all.includes(language) ? all.filter((l) => l !== language) : [...all, language]));
@@ -64,7 +68,7 @@ export default function UsageTime() {
           <Text style={[styles.cell, styles.week, styles.header]}>7 days</Text>
         </View>
       </View>
-      {languages.slice(0, 5).map((l) => {
+      {rows.map((l) => {
         const open = opened.includes(l.language);
         return (
           <React.Fragment key={l.language}>

@@ -16,7 +16,7 @@ vi.mock('react', () => ({
   useRef: (initial: unknown) => ({ current: initial }),
 }));
 
-import { reloadPersistedKeys, usePersistedState } from '../src/hooks/usePersistedState';
+import { reloadPersistedKeys, setPersistedState, usePersistedState } from '../src/hooks/usePersistedState';
 import { flushWrites } from '../src/services/storageWrites';
 import { SYNCED_KEYS } from '../src/services/sync/records';
 
@@ -50,6 +50,19 @@ describe('streak goals', () => {
   it('read again after a sync pulls new goals', async () => {
     usePersistedState(KEY, {}, isGoals);
     await tick();
+    await AsyncStorage.setItem(KEY, JSON.stringify({ german: 20 }));
+    await reloadPersistedKeys([KEY]);
+    expect(boxes[0].value).toEqual({ german: 20 });
+  });
+
+  it('show in a screen that was mounting as they were set, before they are saved (LYR-610)', async () => {
+    const saving = setPersistedState(KEY, { russian: 10 });
+    // Drawn with what there was before, and listening only now
+    usePersistedState(KEY, {}, isGoals);
+    await tick();
+    expect(boxes[0].value).toEqual({ russian: 10 });
+    await flushWrites();
+    await saving;
     await AsyncStorage.setItem(KEY, JSON.stringify({ german: 20 }));
     await reloadPersistedKeys([KEY]);
     expect(boxes[0].value).toEqual({ german: 20 });

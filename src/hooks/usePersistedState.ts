@@ -5,6 +5,9 @@ import { noteLoaded, noteLoadFailed, persist } from '../services/storageWrites';
 /** Every mounted hook by key, so two screens (or two sidebars) showing the same setting stay in step */
 const listeners = new Map<string, Set<(json: string | null) => void>>();
 
+/** Set but not in storage yet: a screen mounting now would read the value from before (LYR-610) */
+const unsaved = new Map<string, string>();
+
 const notify = (key: string, json: string | null) => listeners.get(key)?.forEach((l) => l(json));
 
 /**
@@ -43,8 +46,13 @@ export async function watchPersistedState<T>(key: string, isValid: (value: unkno
 export function setPersistedState<T>(key: string, value: T): Promise<void> {
   const json = JSON.stringify(value);
   notify(key, json);
+  unsaved.set(key, json);
   // Through persist, so cloud sync hears of a change to a synced setting
-  return persist(key, json).catch((e) => console.error(`Failed to save ${key}`, e));
+  return persist(key, json)
+    .catch((e) => console.error(`Failed to save ${key}`, e))
+    .finally(() => {
+      if (unsaved.get(key) === json) unsaved.delete(key);
+    });
 }
 
 /**
@@ -81,7 +89,7 @@ export function usePersistedState<T>(
     AsyncStorage.getItem(key)
       .then((json) => {
         if (json === null) noteLoaded(key);
-        if (!setEarly.current) apply(json);
+        if (!setEarly.current) apply(unsaved.get(key) ?? json);
       })
       .catch((e) => {
         noteLoadFailed(key);

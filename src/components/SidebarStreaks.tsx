@@ -2,10 +2,11 @@ import { Ionicons } from '@expo/vector-icons';
 import React from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
-import { getFlagForLanguage, getLanguageNameFromCode } from '../constants/languages';
+import { getFlagForLanguage, getLanguageNameFromCode, languageKey } from '../constants/languages';
 import { Colors, ui } from '../constants/theme';
 import { useLetters } from '../hooks/useLetters';
 import { usePersistedState } from '../hooks/usePersistedState';
+import { useLearningLanguages } from '../utils/learningLanguages';
 import { letterStreakWords } from '../utils/letters';
 import { useReadyToCount } from '../hooks/useReadyToCount';
 import { useWordsLater } from '../hooks/useStoreWhileShown';
@@ -23,6 +24,7 @@ import {
   monthGrid,
   nextStreakGoal,
   STREAK_GOALS_KEY,
+  streakLanguages,
   type GoalStreak,
 } from '../utils/languageStreaks';
 import { streakDay, streakNoon } from '../utils/wordQuiz';
@@ -277,6 +279,7 @@ export default function SidebarStreaks() {
   // streaks on each answer slowed the quiz down behind it
   const words = useWordsLater();
   const excluded = useStore((s) => s.excludedLanguages);
+  const [learning] = useLearningLanguages();
   const [hidden, setHidden] = usePersistedState<string[]>(HIDDEN_STREAKS_KEY, [], isHiddenStreaks);
   const [goals, setGoals] = usePersistedState<Record<string, number>>(STREAK_GOALS_KEY, {}, isStreakGoals);
   const [collapsed, setCollapsed] = usePersistedState<boolean>('@lyricsionary_streaks_collapsed', false, isBoolean);
@@ -301,14 +304,15 @@ export default function SidebarStreaks() {
   }, [fresh]);
   const all = React.useMemo(() => {
     const now = Date.now();
-    return [...counts.keys()]
+    return streakLanguages(counts, learning)
       .filter((language) => !isLanguageExcluded(excluded, language))
       .map((language): Row => ({ language, ...goalStreak(counts.get(language), goals[language] ?? DEFAULT_STREAK_GOAL, now) }))
       .sort((a, b) => b.days - a.days || b.today - a.today || a.language.localeCompare(b.language));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [counts, excluded, goals, day]);
-  // Languages left a week ago stay out of the way; the popup still lists them
-  const shown = all.filter((r) => !hidden.includes(r.language) && (r.days > 0 || r.recent));
+  }, [counts, learning, excluded, goals, day]);
+  // Languages left a week ago stay out of the way, unless they're being learned; the popup still lists them
+  const picked = new Set(learning.map(languageKey));
+  const shown = all.filter((r) => !hidden.includes(r.language) && (r.days > 0 || r.recent || picked.has(r.language)));
   const toggle = (key: string, on: boolean) => setHidden(on ? hidden.filter((h) => h !== key) : [...hidden, key]);
   const setGoal = (language: string, step: 1 | -1) =>
     setGoals({ ...goals, [language]: nextStreakGoal(goals[language] ?? DEFAULT_STREAK_GOAL, step) });

@@ -1,5 +1,5 @@
 import { LANGUAGES } from '../src/constants/languages';
-import { emptyLibraryMessage, isEmptyProfile, languageOfLocale, setupLanguages, startLabel } from '../src/utils/profileSetup';
+import { emptyLibraryMessage, fitScale, isEmptyProfile, languageOfLocale, setupLanguages, startLabel } from '../src/utils/profileSetup';
 import { setupLines } from '../src/utils/setupLines';
 import { readsCyrillic } from '../src/utils/russianAlphabet';
 
@@ -50,6 +50,12 @@ describe('the setup of a new profile', () => {
       if (meaning) expect(meaning[1]).toBeTruthy();
     }
     expect(setupLines('English', 'Russian').language).toBe('Russian');
+  });
+
+  it('draws a line too long for one line smaller, and no other', () => {
+    expect(fitScale(300, 200)).toBe(1);
+    expect(fitScale(300, 400)).toBe(0.75);
+    expect(fitScale(0, 400)).toBe(1);
   });
 
   it('leaves the alphabet off for who reads Cyrillic already', () => {

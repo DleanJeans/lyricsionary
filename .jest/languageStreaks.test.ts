@@ -1,4 +1,4 @@
-import { dailyWordCounts, goalStreak, isHiddenStreaks, isStreakGoals, longestStreak, monthGrid, nextStreakGoal } from '../src/utils/languageStreaks';
+import { dailyWordCounts, goalStreak, isHiddenStreaks, isStreakGoals, longestStreak, monthGrid, nextStreakGoal, streakLanguages } from '../src/utils/languageStreaks';
 import type { WordEntry } from '../src/types';
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -15,6 +15,10 @@ describe('languageStreaks', () => {
     expect(counts.get('french')?.get('2026-12-09')).toBe(2);
     expect(counts.get('french')?.get('2026-12-08')).toBe(1);
     expect(counts.get('german')?.get('2026-12-09')).toBe(1);
+  });
+
+  it('lists the languages being learned before their first answer, once each (LYR-610)', () => {
+    expect(streakLanguages(dailyWordCounts([word('fr', 0)]), ['French', 'Russian'])).toEqual(['french', 'russian']);
   });
 
   it('starts a new day at 4 AM', () => {

@@ -1,4 +1,4 @@
-import { NO_LANGUAGE } from '../constants/languages';
+import { isSameLanguage, NO_LANGUAGE } from '../constants/languages';
 import { localDay } from './wordQuiz';
 
 /** Milliseconds in the app by local day, e.g. "2026-11-18" */
@@ -81,6 +81,13 @@ export function languageTotals(log: LanguageUsageLog, now: number): LanguageTota
 }
 
 /** What a language's time was spent on, shown under its row (LYR-221) */
+/** The rows of the Time table: the five languages with the most time, and every one being learned, without time too (LYR-610) */
+export function usageRows<T extends LanguageTotals>(totals: T[], learning: readonly string[], none: (language: string) => T): T[] {
+  const picked = (l: T) => learning.some((name) => isSameLanguage(name, l.language));
+  const missing = learning.filter((name) => !totals.some((l) => isSameLanguage(name, l.language)));
+  return [...totals.filter((l, i) => i < 5 || picked(l)), ...missing.map(none)];
+}
+
 export type StudyKind = 'books' | 'lyrics';
 
 /**

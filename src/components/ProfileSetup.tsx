@@ -14,7 +14,7 @@ import { finishProfileSetup, profileHasContent, syncedNative, type SetupStart } 
 import { signIn, useSyncStatus } from '../services/sync/cloudSync';
 import { appBack } from '../utils/appBack';
 import { ALPHABET } from '../utils/letters';
-import { setupLanguages, startLabel } from '../utils/profileSetup';
+import { fitScale, setupLanguages, startLabel } from '../utils/profileSetup';
 import { readsCyrillic } from '../utils/russianAlphabet';
 import { setupLines } from '../utils/setupLines';
 import { describeSyncProgress } from '../utils/syncProgress';
@@ -57,13 +57,31 @@ function Bars({ from, to, wide }: { from: number; to: number; wide: boolean }) {
   ));
 }
 
+/** One line whatever its length: a long one is drawn smaller, so the picture keeps its height in every language */
+function OneLine({ children }: { children: React.ReactNode }) {
+  const [room, setRoom] = useState(0);
+  const [needs, setNeeds] = useState(0);
+  return (
+    <View onLayout={(e) => setRoom(e.nativeEvent.layout.width)}>
+      <View style={styles.endless}>
+        <View
+          onLayout={(e) => setNeeds(e.nativeEvent.layout.width)}
+          style={[styles.oneLine, { opacity: room && needs ? 1 : 0, transform: [{ scale: fitScale(room, needs) }] }]}
+        >
+          {children}
+        </View>
+      </View>
+    </View>
+  );
+}
+
 /** A lyric line in the language being learned over the native one: what the two questions are for */
 function Preview({ native, learning, wide, top }: { native: string; learning?: string; wide: boolean; top: number }) {
   const { language, line, meaning } = setupLines(native, learning);
   const rtl = isRtlLanguage(language);
   const size = wide ? 36 : 23;
   const word = { fontSize: size, lineHeight: Math.round(size * 1.35), fontWeight: '700' as const, color: Colors.text };
-  // A word each, so a long line wraps between them; the picked out one is a box of its own
+  // A word each: the picked out one is a box of its own
   const words = (text: string) => text.split(' ').filter(Boolean);
   const space = Math.round(size * 0.26);
   return (
@@ -71,18 +89,22 @@ function Preview({ native, learning, wide, top }: { native: string; learning?: s
       <Bars from={wide ? 0 : 2} to={4} wide={wide} />
       <View style={wide ? styles.saysWide : styles.says}>
         <ComeIn key={language} y={8}>
-          <View style={[styles.line, rtl && styles.rtl]}>
-            {words(line[0]).map((w) => <Text key={w} style={[word, { marginEnd: space }]}>{w}</Text>)}
-            <View style={[styles.picked, line[2].startsWith(' ') && (rtl ? { marginLeft: space } : { marginRight: space })]}>
-              <Text style={word}>{line[1]}</Text>
+          <OneLine>
+            <View style={[styles.line, rtl && styles.rtl]}>
+              {words(line[0]).map((w) => <Text key={w} style={[word, { marginEnd: space }]}>{w}</Text>)}
+              <View style={[styles.picked, line[2].startsWith(' ') && (rtl ? { marginLeft: space } : { marginRight: space })]}>
+                <Text style={word}>{line[1]}</Text>
+              </View>
+              {words(line[2]).map((w, i) => <Text key={i} style={[word, rtl ? { marginLeft: space } : { marginRight: space }]}>{w}</Text>)}
             </View>
-            {words(line[2]).map((w, i) => <Text key={i} style={[word, rtl ? { marginLeft: space } : { marginRight: space }]}>{w}</Text>)}
-          </View>
+          </OneLine>
         </ComeIn>
         <ComeIn key={`${language} in ${native}`} y={8}>
-          <Text style={wide ? styles.meaningWide : styles.meaning}>
-            {meaning ? <>{meaning[0]}<Text style={[wide ? styles.meaningWide : styles.meaning, styles.meaningWord]}>{meaning[1]}</Text>{meaning[2]}</> : ' '}
-          </Text>
+          <OneLine>
+            <Text style={wide ? styles.meaningWide : styles.meaning}>
+              {meaning ? <>{meaning[0]}<Text style={[wide ? styles.meaningWide : styles.meaning, styles.meaningWord]}>{meaning[1]}</Text>{meaning[2]}</> : ' '}
+            </Text>
+          </OneLine>
         </ComeIn>
       </View>
       <Bars from={4} to={wide ? 8 : 6} wide={wide} />
@@ -130,6 +152,7 @@ export default function ProfileSetup({ start, onDone }: { start: SetupStart; onD
   const insets = useSafeAreaInsets();
   const wide = useIsWide();
   const { width, height } = useWindowDimensions();
+  const columns = wide && width >= 1000;
   const [step, setStep] = useState<Step>('native');
   const [came, setCame] = useState<'first' | 'on' | 'back'>('first');
   const [native, setNative] = useState(start.native);
@@ -217,7 +240,7 @@ export default function ProfileSetup({ start, onDone }: { start: SetupStart; onD
 
   const languages = useMemo(() => setupLanguages(step, native, query), [step, native, query]);
   const row = (language: (typeof languages)[number]) => (
-    <Row key={language.code} language={language} on={picks ? native === language.name : learning.includes(language.name)} several={!picks} half={wide && width >= 1000} onPress={pick}>
+    <Row key={language.code} language={language} on={picks ? native === language.name : learning.includes(language.name)} several={!picks} half={columns} onPress={pick}>
       {!picks && isLanguage(language.name, 'Russian') ? (
         <View style={styles.alphabet}>
           <SwitchRow
@@ -290,7 +313,7 @@ export default function ProfileSetup({ start, onDone }: { start: SetupStart; onD
             {!low && question}
             <ScrollView
               style={styles.list}
-              contentContainerStyle={[styles.listContent, wide && styles.grid]}
+              contentContainerStyle={[styles.listContent, columns && styles.grid]}
               keyboardShouldPersistTaps="handled"
               keyboardDismissMode="on-drag"
               automaticallyAdjustKeyboardInsets
@@ -339,7 +362,10 @@ const styles = StyleSheet.create({
   bars: { flexDirection: 'row' },
   says: { paddingHorizontal: 24, paddingVertical: 4 },
   saysWide: { paddingHorizontal: 40, paddingVertical: 8 },
-  line: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center' },
+  // Wide enough for any line to be as long as it is, to measure it
+  endless: { width: 4000, flexDirection: 'row' },
+  oneLine: { flexShrink: 0, transformOrigin: 'left center' },
+  line: { flexDirection: 'row', alignItems: 'center' },
   rtl: { flexDirection: 'row-reverse', justifyContent: 'flex-end' },
   picked: { backgroundColor: Colors.primary, borderRadius: 7, paddingHorizontal: 7, marginLeft: -2 },
   // Left like the line over it, also in a language written from the right
@@ -370,8 +396,9 @@ const styles = StyleSheet.create({
   half: { width: '50%', paddingHorizontal: 4 },
   label: { width: '100%', paddingTop: 10, paddingBottom: 4, paddingHorizontal: 8, fontSize: 13, fontWeight: '600', color: Colors.textSecondary },
   none: { width: '100%', paddingVertical: 16, paddingHorizontal: 8, color: Colors.textSecondary },
-  row: { borderRadius: 12, marginBottom: 2 },
-  rowOn: { backgroundColor: `${Colors.primary}40` },
+  // Its color was the screen's all along: Android draws a background that comes later without the round corners
+  row: { borderRadius: 12, marginBottom: 2, backgroundColor: Colors.background },
+  rowOn: { backgroundColor: '#26214B' },
   rowButton: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 50, paddingHorizontal: 12 },
   flag: { width: 28, fontSize: 22, textAlign: 'center' },
   name: { flex: 1, fontSize: 16, color: Colors.text },

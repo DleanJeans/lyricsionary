@@ -72,11 +72,13 @@ export interface SetupAnswers {
 
 /** Saves the setup's answers, or only that it was asked when it's skipped or a sync brought everything */
 export async function finishProfileSetup(answers?: SetupAnswers): Promise<void> {
+  // Read first: from here on everything is set at once, before the app's screens draw
+  const before = answers ? await savedNative() : [];
   const saves = [setPersistedState(PROFILE_SETUP_KEY, true)];
   if (answers) {
     const { native, learning, russianAlphabet } = answers;
     saves.push(
-      setPersistedState(NATIVE_LANGUAGES_KEY, [native, ...(await savedNative()).filter((l) => l !== native)]),
+      setPersistedState(NATIVE_LANGUAGES_KEY, [native, ...before.filter((l) => l !== native)]),
       setPersistedState(LEARN_FROM_KEY, { ...currentLearnFrom(), default: native }),
       setPersistedState(LEARNING_LANGUAGES_KEY, learning),
       setProfileNative(native).catch((e) => console.warn("The profile's language wasn't saved in the list", e)),

@@ -52,3 +52,6 @@ export function emptyLibraryMessage(learning: readonly string[]): string {
   const list = learning.length > 1 ? `${learning.slice(0, -1).join(', ')} or ${learning[learning.length - 1]}` : learning[0];
   return `Add a song, book or snippet in ${list}.`;
 }
+
+/** How much smaller a line `needs` wide is drawn to fit in `room`; 1 when it fits, and until both are measured */
+export const fitScale = (room: number, needs: number): number => (room > 0 && needs > room ? room / needs : 1);

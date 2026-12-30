@@ -43,7 +43,7 @@ The Plane workflow (issues, status, push comments, commit format) is in [plane-w
 
 ## New profiles (LYR-610, LYR-636)
 - An empty profile opens on two questions, its native language and the languages to learn (`ProfileSetup.tsx`), drawn by `App.tsx` in the navigator's place. `profileSetupNeeded` decides: nothing saved, never asked before, and all of its data could be read. A profile with anything in it never sees them.
-- The languages being learned (`useLearningLanguages`) come first in every language picker through `LanguageSelect` and `MultiLanguageSelect`; a picker of the language translated into passes `learningFirst={false}`.
+- The languages being learned (`useLearningLanguages`) are always listed in the sidebar's Streaks and Time, and come first in every language picker through `LanguageSelect` and `MultiLanguageSelect`; a picker of the language translated into passes `learningFirst={false}`.
 - The Russian alphabet shows or not only through `useShowsLetters`: the switch in Settings > Learning, or while it's unset, whether there's anything Russian. Turned off, its progress is kept.
 
 ## Wiktionary requests

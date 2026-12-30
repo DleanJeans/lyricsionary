@@ -35,6 +35,9 @@ export function dailyWordCounts(words: WordEntry[]): Map<string, WordsByDay> {
   return counts;
 }
 
+/** The languages with a streak to list: those answered in, and those being learned from their first day (LYR-610) */
+export const streakLanguages = (counts: Map<string, WordsByDay>, learning: readonly string[]): string[] => [...new Set([...counts.keys(), ...learning.map(languageKey)])];
+
 /** Noon of the day `back` days before `now`'s, so steps stay on their day across daylight saving changes */
 const dayAt = (now: number, back: number) => localDay(streakNoon(now) - back * DAY_MS);
 

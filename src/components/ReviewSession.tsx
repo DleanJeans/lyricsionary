@@ -20,7 +20,7 @@ import type { Rect } from '../utils/dropdownPlace';
 import { lineLanguagesOf } from '../utils/lineLanguage';
 import { REVIEW_CARD_GAP, SKILLS_DOCK_GAP } from '../utils/reviewSkillRows';
 import { lineIgnoreKey } from '../utils/ignoredLines';
-import { Colors, getMasteryLevelColor, Radius, ui } from '../constants/theme';
+import { Colors, getMasteryLevelColor, Radius, Tint, ui } from '../constants/theme';
 import { useBooks } from '../store/useBooks';
 import { useStoreWhileShown } from '../hooks/useStoreWhileShown';
 import { isLanguageExcluded, useStore } from '../store/useStore';
@@ -94,7 +94,9 @@ import { useNextLevels } from '../hooks/useNextLevels';
 import { NextLevelStrip, ReachEnd } from './ReachLevel';
 import { compactLevelGains, reviewLevelGains } from '../utils/reviewLevels';
 import { cancelReviewLabel, retryColumns, segmentTone, showsCancelReview } from '../utils/reviewBar';
-import { CefrFlagRing, CefrMiniBar, CefrPill, pointsToNextLabel, toNextLabel } from './CefrLevel';
+import { CefrBadge, CefrFlagRing, CefrGoalBadge, CefrMiniBar, CefrPill } from './CefrLevel';
+import Collapse from './Collapse';
+import { levelDetails, SETUP_COLUMNS_MIN, setupOptionsLabel, startCountLabel } from '../utils/reviewSetup';
 import { answeredDueCounts, countsToday, goalRound, goalsMetBy, languageGoals, type GoalRound, type LanguageGoal } from '../utils/reviewGoal';
 import { HIDDEN_STREAKS_KEY, isHiddenStreaks, isStreakGoals, STREAK_GOALS_KEY } from '../utils/languageStreaks';
 import { levelMoves, sourceGains } from '../utils/reviewGains';
@@ -551,6 +553,9 @@ export default function ReviewSession(props: ReviewSessionProps) {
   // Which of the two buttons is building its review
   const [startingGoal, setStartingGoal] = useState(false);
   const insets = useSafeAreaInsets();
+  // The skills and the order fold into one line, shut each time the setup shows (LYR-652)
+  const [optionsOpen, setOptionsOpen] = useState(false);
+  const [setupWidth, setSetupWidth] = useState(0);
   // The choice shows again (first time or back from the done screen): Learn hides the song header for it
   useEffect(() => {
     // Not for a review carried on after a reload: it shows its quiz at once, and this would hide its song's names
@@ -725,71 +730,138 @@ export default function ReviewSession(props: ReviewSessionProps) {
       </Shell>
     );
   }
-  return (
-    <Shell inline={props.inline} onRequestClose={props.onClose} isWide={props.isWide}>
-          {/* Inline, the song header is hidden while this shows, so the title sits right under the top edge */}
-          <View style={[styles.header, { marginBottom: -6 }, props.inline && { marginTop: -12 }]}>
-            <Text style={styles.title}>Choose languages to review</Text>
-            {/* A dialog would stay over the history, so only the inline review (Learn) offers it */}
-            {props.inline && <HistoryButton onPress={openReviewHistory} />}
-            {!props.inline && (
-              <TouchableOpacity {...shortcut('A')} onPress={props.onClose} hitSlop={8} accessibilityRole="button" accessibilityLabel="Close review">
-                <Ionicons name="close" size={22} color={Colors.textSecondary} />
-              </TouchableOpacity>
-            )}
-          </View>
-          <ScrollView style={props.inline ? styles.inlineBody : styles.languageScroll} contentContainerStyle={{ paddingTop: 0 }}>
-            {!languages.length && !showLetters && !!props.emptyText && (
-              <Text style={[styles.sizeHint, { textAlign: 'center', paddingVertical: 24 }]}>{props.emptyText}</Text>
-            )}
-            <View style={styles.languageList}>
-              {languages.map((lang, i) => {
-                const none = !counts[lang];
-                const on = !none && picked.includes(lang);
-                const name = getLanguageNameFromCode(lang) ?? lang;
-                return (
-                  <React.Fragment key={lang}>
-                  <TouchableOpacity
-                    style={[styles.languageRow, i > 0 && styles.languageRowDivider, !on && { opacity: none ? 0.35 : 0.55 }]}
-                    onPress={() => toggle(lang)}
-                    disabled={none}
-                    accessibilityRole="checkbox"
-                    accessibilityState={{ checked: on, disabled: none }}
-                    accessibilityLabel={`${name}, ${counts[lang]} due`}
-                  >
-                    <CefrFlagRing progress={levels[lang]} size={30} />
-                    <View style={styles.languageInfo}>
-                      <Text style={styles.languageNameText} numberOfLines={1}>{name}</Text>
-                      <Text style={[styles.sizeHint, { fontSize: 11 }]} numberOfLines={1}>{`${levels[lang].mastered.toLocaleString('en-US')} known · ${toNextLabel(levels[lang])}`}</Text>
-                      {levels[lang].pointsLeft ? <Text style={[styles.sizeHint, { fontSize: 11 }]}>{pointsToNextLabel(levels[lang])}</Text> : null}
-                      {!hiddenStreaks.includes(languageKey(lang)) && <GoalLine goal={goals?.[lang]} />}
+  // Ticked with every skill off, Start review shows dimmed rather than not at all
+  const somethingTicked = picked.length > 0 || lettersOn;
+  const optionsLabel = setupOptionsLabel(skillsPicked, most, priority.saved);
+  // Wide enough: the languages on the left and everything else beside them, with nothing folded or docked (LYR-652)
+  const columns = setupWidth >= SETUP_COLUMNS_MIN;
+  const languageList = (
+    <>
+      {!languages.length && !showLetters && !!props.emptyText && (
+        <Text style={[styles.sizeHint, { textAlign: 'center', paddingVertical: 24 }]}>{props.emptyText}</Text>
+      )}
+      <View style={styles.languageList}>
+        {languages.map((lang, i) => {
+          const none = !counts[lang];
+          const on = !none && picked.includes(lang);
+          const name = getLanguageNameFromCode(lang) ?? lang;
+          const details = levelDetails(levels[lang]);
+          return (
+            <React.Fragment key={lang}>
+            <TouchableOpacity
+              style={[styles.languageRow, i > 0 && styles.languageRowDivider, on && styles.languageRowOn, none && { opacity: 0.35 }]}
+              onPress={() => toggle(lang)}
+              disabled={none}
+              accessibilityRole="checkbox"
+              accessibilityState={{ checked: on, disabled: none }}
+              accessibilityLabel={`${name}, ${counts[lang]} due`}
+            >
+              <View style={styles.languageMain}>
+                <CefrFlagRing progress={levels[lang]} size={32} badge={false} />
+                <View style={styles.languageInfo}>
+                  <View style={styles.languageTop}>
+                    <Text style={styles.languageNameText}>{name}</Text>
+                    <CefrBadge progress={levels[lang]} />
+                  </View>
+                  {!hiddenStreaks.includes(languageKey(lang)) && <GoalLine goal={goals?.[lang]} />}
+                </View>
+                {/* "5 / 51 due": how many of the language's due words this review asks */}
+                <Text style={[styles.dueCount, { marginLeft: 0 }]}>
+                  {on && <Text style={[styles.toReview, { fontSize: 13 }]}>{`${share[lang]} / `}</Text>}
+                  {`${counts[lang].toLocaleString('en-US')} due`}
+                </Text>
+                <Ionicons name={on ? 'checkbox' : 'square-outline'} size={24} color={on ? Colors.primaryLight : Colors.textMuted} />
+              </View>
+              {/* Under the whole row, where the words left fit on one line */}
+              <Collapse open={on || columns} style={styles.languageMore}>
+                <View style={styles.languageDetails}>
+                  <View style={styles.languagePercent}>
+                    <Text style={[styles.languagePercentText, { fontWeight: '700', color: Colors.text }]}>{details.percent}</Text>
+                    {details.level && (
+                              <View style={styles.languageTo}>
+                                <Text style={styles.languagePercentText}>to</Text>
+                                <CefrGoalBadge label={details.level} />
+                              </View>
+                            )}
+                  </View>
+                  <View style={styles.languageDetailLines}>
+                    <View style={styles.languageDetailLine}>
+                      {details.step && <CefrGoalBadge label={details.step} />}
+                      <Text style={styles.languageDetail}>{details.words}</Text>
                     </View>
-                    {/* "5 / 51 due": how many of the language's due words this review asks */}
-                    <Text style={[styles.dueCount, { marginLeft: 0 }]}>
-                      {on && <Text style={[styles.toReview, { fontSize: 13 }]}>{`${share[lang]} / `}</Text>}
-                      {`${counts[lang].toLocaleString('en-US')} due`}
-                    </Text>
-                    <Ionicons name={on ? 'checkbox' : 'square-outline'} size={24} color={on ? Colors.primary : Colors.textMuted} />
-                  </TouchableOpacity>
-                  {showLetters && languageKey(lang) === 'russian' && <LettersReviewRow due={due.length} on={lettersTicked} onToggle={() => setLettersTicked(!lettersTicked)} divider />}
-                  </React.Fragment>
-                );
-              })}
-              {showLetters && !languages.some((l) => languageKey(l) === 'russian') && (
-                <LettersReviewRow due={due.length} on={lettersTicked} onToggle={() => setLettersTicked(!lettersTicked)} divider={languages.length > 0} />
-              )}
-            </View>
-          </ScrollView>
-          <View style={{ paddingTop: 4, gap: 6, paddingBottom: props.inline ? 0 : Math.max(insets.bottom, 48) / 2 + 8 }}>
-            {/* The count shows once a language is ticked */}
-            {picked.length === 0 && lettersOn && (
-              <Text style={[styles.countLabel, { textAlign: 'right' }]}>
-                {'Total: '}
-                <Text style={styles.countTotal}>{`${due.length} letters`}</Text>
-              </Text>
-            )}
-            {picked.length > 0 && (
-              <>
+                    {details.left && <Text style={styles.languageDetail}>{details.left}</Text>}
+                  </View>
+                </View>
+              </Collapse>
+            </TouchableOpacity>
+            {showLetters && languageKey(lang) === 'russian' && <LettersReviewRow due={due.length} on={lettersTicked} onToggle={() => setLettersTicked(!lettersTicked)} divider />}
+            </React.Fragment>
+          );
+        })}
+        {showLetters && !languages.some((l) => languageKey(l) === 'russian') && (
+          <LettersReviewRow due={due.length} on={lettersTicked} onToggle={() => setLettersTicked(!lettersTicked)} divider={languages.length > 0} />
+        )}
+      </View>
+    </>
+  );
+  const nextLevel = (gap: number) => (
+    <NextLevelStrip next={offered} working={!nextLevels} wanted={!!props.dueTotals && languages.length > 0 && skillsPicked.length > 0} source={props.source} gap={gap} />
+  );
+  const skillOptions = (
+    <View style={styles.priorityCard}>
+      <Text style={styles.sectionLabel}>Skills</Text>
+      <View style={{ flexDirection: 'row', gap: 8, marginTop: 4 }}>
+        {SKILLS.map((skill) => {
+          const on = skillsPicked.includes(skill);
+          return (
+            <TouchableOpacity
+              key={skill}
+              style={[styles.skillChip, on && ui.tileOn]}
+              onPress={() => setSkillsPicked(toggleSkill(skillsPicked, skill))}
+              accessibilityRole="checkbox"
+              accessibilityState={{ checked: on }}
+              accessibilityLabel={SKILL_NAMES[skill]}
+            >
+              <Ionicons name={SKILL_ICONS[skill] as any} size={18} color={on ? Colors.primaryLight : Colors.textMuted} />
+              <Text style={[styles.skillChipText, on && { color: Colors.text }]} numberOfLines={1}>{SKILL_NAMES[skill]}</Text>
+            </TouchableOpacity>
+          );
+        })}
+      </View>
+    </View>
+  );
+  const orderOptions = (
+    <View style={[styles.priorityCard, styles.priorityRowCard]}>
+      <View style={styles.priorityGroup}>
+        <Text style={styles.sectionLabel}>{PRIORITIZE_LABEL}</Text>
+        <TabSwitch
+          selected={most}
+          compact
+          onSelect={(key) => setPriority({ ...priority, most: key })}
+          options={firsts.map((key) => ({ key, label: FIRST_LABELS[key], accessibilityLabel: `Most ${key}` }))}
+        />
+      </View>
+      <View style={styles.priorityGroup}>
+        <Text style={styles.sectionLabel}>{SAVED_LABEL}</Text>
+        <TabSwitch
+          selected={priority.saved}
+          compact
+          onSelect={(key) => setPriority({ ...priority, saved: key })}
+          options={(['newest', 'oldest'] as const).map((key) => ({ key, label: key === 'newest' ? 'Newest' : 'Oldest', accessibilityLabel: `${key === 'newest' ? 'Newest' : 'Oldest'} saved first` }))}
+        />
+      </View>
+    </View>
+  );
+  const count = (
+    <Collapse open={picked.length > 0 || lettersOn}>
+      <View style={styles.count}>
+        {picked.length === 0 ? (
+          <Text style={[styles.countLabel, { textAlign: 'right' }]}>
+            {'Total: '}
+            <Text style={styles.countTotal}>{startCountLabel(0, due.length)}</Text>
+          </Text>
+        ) : (
+          <>
             <View style={styles.countHeader}>
               <Text style={styles.countLabel}>
                 {multi ? 'Each language ' : 'How many'}
@@ -797,7 +869,7 @@ export default function ReviewSession(props: ReviewSessionProps) {
               </Text>
               <Text style={styles.countLabel}>
                 {'Total: '}
-                <Text style={styles.countTotal}>{lettersOn ? `${size} words + ${due.length} letters` : `${size} words`}</Text>
+                <Text style={styles.countTotal}>{startCountLabel(size, lettersOn ? due.length : 0)}</Text>
               </Text>
             </View>
             <LogSlider value={multi ? perEach : Math.max(1, shown)} max={multi ? maxPer : Math.max(1, total)} onChange={multi ? setPerLanguage : setSizePick} />
@@ -819,74 +891,94 @@ export default function ReviewSession(props: ReviewSessionProps) {
                 );
               })}
             </View>
+          </>
+        )}
+      </View>
+    </Collapse>
+  );
+  // With a goal left to finish, that is the main button: over Start review, or beside it once a language is ticked (LYR-370)
+  const startButtons = (alwaysStart: boolean) => (
+    <View style={goalWords && canStart ? styles.startRow : styles.startColumn}>
+      {goalWords && (
+        <GoalButton round={goalWords} beside={canStart} busy={!!building && startingGoal} disabled={!!building} onPress={() => void confirm(goalWords)} />
+      )}
+      {(alwaysStart || somethingTicked) && (
+        <TouchableOpacity
+          style={[styles.button, !!goalWords && styles.outlineButton, styles.startButton, !!goalWords && canStart && styles.startBeside, (!canStart || !!building) && { opacity: 0.4 }]}
+          disabled={!canStart || !!building}
+          onPress={() => void confirm()}
+          accessibilityRole="button"
+          accessibilityLabel="Start review"
+          accessibilityState={{ disabled: !canStart }}
+        >
+          {building && !startingGoal ? (
+            <ActivityIndicator size="small" color={goalWords ? Colors.primaryLight : Colors.white} />
+          ) : (
+            <Text style={goalWords ? styles.outlineText : styles.buttonText}>Start review</Text>
+          )}
+          {canStart && !(building && !startingGoal) && (
+            <Text style={[styles.startCount, !goalWords && { color: Colors.white }]}>{startCountLabel(size, lettersOn ? due.length : 0)}</Text>
+          )}
+        </TouchableOpacity>
+      )}
+    </View>
+  );
+  return (
+    <Shell inline={props.inline} onRequestClose={props.onClose} isWide={props.isWide}>
+          {/* Inline, the song header is hidden while this shows, so the title sits right under the top edge */}
+          <View style={[styles.header, { marginBottom: -6 }, props.inline && { marginTop: -12 }]}>
+            <Text style={styles.title}>Choose languages to review</Text>
+            {/* A dialog would stay over the history, so only the inline review (Learn) offers it */}
+            {props.inline && <HistoryButton onPress={openReviewHistory} />}
+            {!props.inline && (
+              <TouchableOpacity {...shortcut('A')} onPress={props.onClose} hitSlop={8} accessibilityRole="button" accessibilityLabel="Close review">
+                <Ionicons name="close" size={22} color={Colors.textSecondary} />
+              </TouchableOpacity>
+            )}
+          </View>
+          <View style={[props.inline ? styles.inlineBody : styles.languageScroll, props.isWide && !setupWidth && { opacity: 0 }]} onLayout={(e) => setSetupWidth(e.nativeEvent.layout.width)}>
+            {columns ? (
+              <View style={styles.setupColumns}>
+                <ScrollView style={styles.setupColumn}>{languageList}</ScrollView>
+                <ScrollView style={styles.setupColumn} contentContainerStyle={{ paddingBottom: 8 }}>
+                  {nextLevel(6)}
+                  {skillOptions}
+                  <View style={{ marginTop: 6 }}>{orderOptions}</View>
+                  {count}
+                  <View style={{ marginTop: 10 }}>{startButtons(true)}</View>
+                </ScrollView>
+              </View>
+            ) : (
+              <>
+                <ScrollView style={props.inline ? styles.inlineBody : styles.languageScroll} contentContainerStyle={{ paddingBottom: 8 }}>
+                  {languageList}
+                  <View style={styles.optionsCard}>
+                    <TouchableOpacity
+                      style={styles.optionsLine}
+                      onPress={() => setOptionsOpen(!optionsOpen)}
+                      accessibilityRole="button"
+                      accessibilityState={{ expanded: optionsOpen }}
+                      accessibilityLabel={`Skills and order: ${optionsLabel}`}
+                    >
+                      <Ionicons name="options-outline" size={20} color={Colors.primaryLight} />
+                      <Text style={styles.optionsText}>{optionsLabel}</Text>
+                      <Ionicons name={optionsOpen ? 'chevron-up' : 'chevron-down'} size={20} color={Colors.primaryLight} />
+                    </TouchableOpacity>
+                    <Collapse open={optionsOpen}>
+                      <View style={styles.optionsDivider}>{skillOptions}</View>
+                      <View style={styles.optionsDivider}>{orderOptions}</View>
+                    </Collapse>
+                  </View>
+                  <View style={{ marginTop: 6 }}>{nextLevel(0)}</View>
+                </ScrollView>
+                {/* Nothing is docked until there's something to start: then the count and Start review slide up */}
+                {count}
+                <Collapse open={somethingTicked || !!goalWords}>
+                  <View style={{ paddingTop: 8 }}>{startButtons(false)}</View>
+                </Collapse>
               </>
             )}
-            {/* One box with the card below, so a closed Reach card leaves no gap */}
-            <View>
-            <NextLevelStrip next={offered} working={!nextLevels} wanted={!!props.dueTotals && languages.length > 0 && skillsPicked.length > 0} source={props.source} gap={6} />
-            <View style={styles.priorityCard}>
-              <Text style={styles.sectionLabel}>Skills</Text>
-              <View style={{ flexDirection: 'row', gap: 8, marginTop: 4 }}>
-                {SKILLS.map((skill) => {
-                  const on = skillsPicked.includes(skill);
-                  return (
-                    <TouchableOpacity
-                      key={skill}
-                      style={[styles.skillChip, on && ui.tileOn]}
-                      onPress={() => setSkillsPicked(toggleSkill(skillsPicked, skill))}
-                      accessibilityRole="checkbox"
-                      accessibilityState={{ checked: on }}
-                      accessibilityLabel={SKILL_NAMES[skill]}
-                    >
-                      <Ionicons name={SKILL_ICONS[skill] as any} size={18} color={on ? Colors.primaryLight : Colors.textMuted} />
-                      <Text style={[styles.skillChipText, on && { color: Colors.text }]} numberOfLines={1}>{SKILL_NAMES[skill]}</Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </View>
-            </View>
-            </View>
-            <View style={[styles.priorityCard, styles.priorityRowCard]}>
-              <View style={styles.priorityGroup}>
-                <Text style={styles.sectionLabel}>{PRIORITIZE_LABEL}</Text>
-                <TabSwitch
-                  selected={most}
-                  compact
-                  onSelect={(key) => setPriority({ ...priority, most: key })}
-                  options={firsts.map((key) => ({ key, label: FIRST_LABELS[key], accessibilityLabel: `Most ${key}` }))}
-                />
-              </View>
-              <View style={styles.priorityGroup}>
-                <Text style={styles.sectionLabel}>{SAVED_LABEL}</Text>
-                <TabSwitch
-                  selected={priority.saved}
-                  compact
-                  onSelect={(key) => setPriority({ ...priority, saved: key })}
-                  options={(['newest', 'oldest'] as const).map((key) => ({ key, label: key === 'newest' ? 'Newest' : 'Oldest', accessibilityLabel: `${key === 'newest' ? 'Newest' : 'Oldest'} saved first` }))}
-                />
-              </View>
-            </View>
-            {/* With a goal left to finish, that is the main button: over Start review, or beside it once a language is ticked (LYR-370) */}
-            <View style={goalWords && canStart ? styles.startRow : styles.startColumn}>
-              {goalWords && (
-                <GoalButton round={goalWords} beside={canStart} busy={!!building && startingGoal} disabled={!!building} onPress={() => void confirm(goalWords)} />
-              )}
-              <TouchableOpacity
-                style={[styles.button, !!goalWords && styles.outlineButton, styles.startButton, !!goalWords && canStart && styles.startBeside, (!canStart || !!building) && { opacity: 0.4 }]}
-                disabled={!canStart || !!building}
-                onPress={() => void confirm()}
-                accessibilityRole="button"
-                accessibilityLabel="Start review"
-                accessibilityState={{ disabled: !canStart }}
-              >
-                {building && !startingGoal ? (
-                  <ActivityIndicator size="small" color={goalWords ? Colors.primaryLight : Colors.white} />
-                ) : (
-                  <Text style={goalWords ? styles.outlineText : styles.buttonText}>Start review</Text>
-                )}
-                {!!goalWords && canStart && !(building && !startingGoal) && <Text style={styles.startCount}>{`${size} ${size === 1 ? 'word' : 'words'}`}</Text>}
-              </TouchableOpacity>
-            </View>
+            {!props.inline && <View style={{ height: Math.max(insets.bottom, 48) / 2 + 8 }} />}
           </View>
     </Shell>
   );
@@ -3117,14 +3209,33 @@ const styles = StyleSheet.create({
   languageScroll: { flexShrink: 1 },
   languages: { gap: 8, paddingTop: 8 },
   languageList: { backgroundColor: Colors.surfaceLight, borderRadius: Radius.group, overflow: 'hidden' },
-  languageRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 6, paddingHorizontal: 12 },
+  languageRow: { paddingVertical: 6, paddingHorizontal: 12 },
+  languageRowOn: { backgroundColor: Tint.selected },
+  languageMain: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 36 },
+  // Reaches past the ring on the left, where "to A1" is a little wider, as Collapse clips what's outside it
+  languageMore: { marginLeft: -4 },
+  languageDetails: { flexDirection: 'row', gap: 6, paddingTop: 2 },
+  // Centred under the ring, which is 32 wide
+  languagePercent: { minWidth: 40, alignItems: 'center' },
+  languageTo: { flexDirection: 'row', alignItems: 'center', gap: 2 },
+  languageDetailLines: { flex: 1, minWidth: 0, marginLeft: 2 },
+  languageDetailLine: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 4 },
+  languageDetail: { fontSize: 12, lineHeight: 18, color: Colors.textSecondary },
+  languagePercentText: { fontSize: 11, lineHeight: 18, color: Colors.textSecondary },
   languageRowDivider: { borderTopWidth: 1, borderTopColor: Colors.border },
   languageFlag: { fontSize: 22 },
   languageName: { flex: 1, fontSize: 16, color: Colors.text },
   languageInfo: { flex: 1, minWidth: 0, marginLeft: 2 },
-  languageTop: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  languageTop: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 7 },
   languageNameText: { fontSize: 15, color: Colors.text },
   toReview: { fontSize: 11, fontWeight: '700', color: Colors.primaryLight },
+  setupColumns: { flex: 1, flexDirection: 'row', gap: 20 },
+  setupColumn: { flex: 1, minWidth: 0 },
+  optionsCard: { marginTop: 6, backgroundColor: Colors.surfaceLight, borderRadius: Radius.group, overflow: 'hidden' },
+  optionsLine: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 48, paddingVertical: 8, paddingHorizontal: 12 },
+  optionsText: { flex: 1, minWidth: 0, fontSize: 14, color: Colors.text },
+  optionsDivider: { borderTopWidth: 1, borderTopColor: Colors.border },
+  count: { gap: 6, paddingTop: 10 },
   countHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: -4 },
   countLabel: { fontSize: 13, color: Colors.textSecondary },
   countTotal: { fontSize: 16, fontWeight: '700', color: Colors.primaryLight },

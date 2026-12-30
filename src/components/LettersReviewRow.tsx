@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import React, { useState } from 'react';
 import { StyleSheet, TouchableOpacity, View } from 'react-native';
-import { Colors } from '../constants/theme';
+import { Colors, Tint } from '../constants/theme';
 import { hasRussianVoice, useLetters } from '../hooks/useLetters';
 import { RUSSIAN_LESSONS } from '../languages/russianAlphabet';
 import { ALPHABET, knownLetters, nextLesson } from '../utils/letters';
@@ -17,7 +17,7 @@ export default function LettersReviewRow({ due, on, onToggle, divider }: { due: 
   const lesson = nextLesson(progress);
   const checked = on && due > 0;
   return (
-    <View style={divider && styles.divider}>
+    <View style={[divider && styles.divider, checked && { backgroundColor: Tint.selected }]}>
       <View style={styles.row}>
         <TouchableOpacity onPress={() => setOpen('grid')} accessibilityRole="button" accessibilityLabel="All Russian letters">
           <ProgressRing size={36} thickness={3} percent={(known / ALPHABET.length) * 100} accessibilityLabel={`${known} of ${ALPHABET.length} letters known`}>
@@ -25,7 +25,7 @@ export default function LettersReviewRow({ due, on, onToggle, divider }: { due: 
           </ProgressRing>
         </TouchableOpacity>
         <TouchableOpacity
-          style={[styles.main, !checked && { opacity: due ? 0.55 : 0.35 }]}
+          style={[styles.main, !due && { opacity: 0.35 }]}
           onPress={due ? onToggle : () => setOpen('grid')}
           accessibilityRole={due ? 'checkbox' : 'button'}
           accessibilityState={due ? { checked } : undefined}
@@ -39,7 +39,7 @@ export default function LettersReviewRow({ due, on, onToggle, divider }: { due: 
             {checked && <Text style={styles.count}>{`${due} / `}</Text>}
             {`${due} due`}
           </Text>
-          <Ionicons name={checked ? 'checkbox' : 'square-outline'} size={24} color={checked ? Colors.primary : Colors.textMuted} />
+          <Ionicons name={checked ? 'checkbox' : 'square-outline'} size={24} color={checked ? Colors.primaryLight : Colors.textMuted} />
         </TouchableOpacity>
       </View>
       {lesson >= 0 && (
@@ -60,7 +60,7 @@ const styles = StyleSheet.create({
   mark: { fontSize: 15, fontWeight: '700', color: Colors.text },
   main: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 },
   name: { fontSize: 15, color: Colors.text },
-  sub: { fontSize: 11, color: Colors.textMuted },
+  sub: { fontSize: 11, color: Colors.textSecondary },
   due: { fontSize: 13, color: Colors.textSecondary },
   count: { fontSize: 13, fontWeight: '700', color: Colors.primaryLight },
   lesson: { flexDirection: 'row', alignItems: 'center', gap: 8, marginHorizontal: 12, marginBottom: 8, minHeight: 40, paddingHorizontal: 12, borderRadius: 12, borderWidth: 1, borderColor: Colors.primary },

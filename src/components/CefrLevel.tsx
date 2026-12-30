@@ -8,7 +8,7 @@ import { getFlagForLanguage, getLanguageNameFromCode, languageKey } from '../con
 import { Colors, getMasteryLevelColor, Radius } from '../constants/theme';
 import { usePersistedState } from '../hooks/usePersistedState';
 import { useStore } from '../store/useStore';
-import { CEFR_LEVELS, cefrColor, cefrSkills, pointsLabel, PRE_A1, type CefrPart, type CefrProgress } from '../utils/cefr';
+import { CEFR_LEVELS, cefrColor, cefrFill, cefrSkills, pointsLabel, PRE_A1, type CefrPart, type CefrProgress } from '../utils/cefr';
 import { isMarkedKnown, isSpeakingOn, SKILL_ICONS, SKILL_NAMES, type Skill } from '../utils/skills';
 import { knownListCount } from '../utils/knownList';
 import { hasVocabTest } from '../utils/vocabTest';
@@ -74,9 +74,9 @@ export function CefrMiniBar({ progress, width, height = 4, whole }: { progress: 
 }
 
 /** The flag with a ring of how far it is to the next level, and the level with its step as a badge */
-export function CefrFlagRing({ progress, size = 36 }: { progress: CefrProgress; size?: number }) {
+export function CefrFlagRing({ progress, size = 36, badge = true }: { progress: CefrProgress; size?: number; /** Off where the level is written beside the name (CefrBadge) */ badge?: boolean }) {
   return (
-    <View style={{ width: size + 8, height: size + 4 }}>
+    <View style={badge ? { width: size + 8, height: size + 4 } : { width: size, height: size }}>
       <ProgressRing
         percent={progress.fraction * 100}
         size={size}
@@ -86,9 +86,29 @@ export function CefrFlagRing({ progress, size = 36 }: { progress: CefrProgress; 
       >
         <Text style={{ fontSize: size * 0.5 }}>{getFlagForLanguage(progress.language)}</Text>
       </ProgressRing>
-      <View style={[styles.badge, { backgroundColor: cefrColor(progress.level) }]}>
-        <Text style={[styles.badgeText]}>{progress.step.label}</Text>
-      </View>
+      {badge && (
+        <View style={[styles.badge, { backgroundColor: cefrColor(progress.level) }]}>
+          <Text style={[styles.badgeText]}>{progress.step.label}</Text>
+        </View>
+      )}
+    </View>
+  );
+}
+
+/** The level with its step in its colour, after a language's name (LYR-652) */
+export function CefrBadge({ progress }: { progress: CefrProgress }) {
+  return (
+    <View style={[styles.nameBadge, { backgroundColor: cefrFill(progress.level) }]}>
+      <Text style={styles.nameBadgeText}>{progress.step.label}</Text>
+    </View>
+  );
+}
+
+/** A step still to reach, outlined where the one reached is filled */
+export function CefrGoalBadge({ label }: { label: string }) {
+  return (
+    <View style={[styles.goalBadge, { borderColor: cefrColor(label) }]}>
+      <Text style={styles.goalBadgeText}>{label}</Text>
     </View>
   );
 }
@@ -423,6 +443,10 @@ const styles = StyleSheet.create({
     borderWidth: 2,
     borderColor: Colors.background,
   },
+  nameBadge: { borderRadius: Radius.badge, paddingHorizontal: 6 },
+  goalBadge: { borderRadius: Radius.badge, borderWidth: 1, paddingHorizontal: 5 },
+  goalBadgeText: { fontSize: 10, lineHeight: 13, fontWeight: '700', color: Colors.white },
+  nameBadgeText: { fontSize: 11, lineHeight: 16, fontWeight: '700', color: Colors.white },
   badgeText: { fontSize: 9, fontWeight: '700', color: Colors.white },
   card: {
     marginHorizontal: 4,

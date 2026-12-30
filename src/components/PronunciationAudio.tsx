@@ -12,6 +12,9 @@ import { cleanAudioLabel, mainAudioFirst, shortAudioLabels } from '../utils/audi
 import { isSpeechUrl, parseSpeechUrl, speechLang, withSpeechFallback } from '../utils/speechFallback';
 import { speak } from '../services/textToSpeech';
 import { useCanSpeak } from '../hooks/useCanSpeak';
+import { useReplayKeys } from '../hooks/useReplayKeys';
+import type { ReplayPlace } from '../utils/replayKeys';
+import KeyHint from './KeyHint';
 
 interface Props {
   audio: WiktionaryAudio[];
@@ -43,6 +46,12 @@ interface Props {
    */
   speechText?: string;
   speechLanguage?: string;
+  /** A listening quiz's sound: on web, Space plays the first recording again (LYR-648) */
+  replayKeys?: ReplayPlace;
+  /** Nothing answered yet and no Check step: Enter plays it again too */
+  enterReplays?: boolean;
+  /** The key named on the play button, Space unless the answer is typed */
+  keyHint?: 'Space' | 'Enter';
 }
 
 /** Buttons that play the word's Wiktionary pronunciation recordings, labeled by accent */
@@ -51,7 +60,7 @@ const showVoiceTip = () => {
   if (Platform.OS === 'android') ToastAndroid.show(VOICE_TIP, ToastAndroid.SHORT);
 };
 
-export default function PronunciationAudio({ audio: audioProp, compact: compactProp = false, autoPlay = false, onAutoPlayDone, onReplay, onReplayEnd, short = false, collapsed = false, wordId, big = false, iconOnly = false, tools: toolsProp = true, speechText, speechLanguage }: Props) {
+export default function PronunciationAudio({ audio: audioProp, compact: compactProp = false, autoPlay = false, onAutoPlayDone, onReplay, onReplayEnd, short = false, collapsed = false, wordId, big = false, iconOnly = false, tools: toolsProp = true, speechText, speechLanguage, replayKeys, enterReplays = false, keyHint = 'Space' }: Props) {
   const tools = toolsProp && !iconOnly;
   const [expanded, setExpanded] = useState(false);
   const word = useStore((s) => (wordId ? s.words.find((w) => w.id === wordId) : undefined));
@@ -176,6 +185,11 @@ export default function PronunciationAudio({ audio: audioProp, compact: compactP
     else playerRef.current?.play(url);
   }
 
+  const rootRef = useRef<View>(null);
+  useReplayKeys(rootRef, replayKeys, () => {
+    if (audio[0]) play(audio[0].url);
+  }, enterReplays);
+
   // Nothing to play, and no Fetch audio button either
   if (audio.length === 0 && (!word || !tools)) return null;
 
@@ -190,7 +204,7 @@ export default function PronunciationAudio({ audio: audioProp, compact: compactP
 
   const compact = compactProp || iconOnly || (big && audio.length > 0);
   const row = (
-    <View style={[styles.row, compact && styles.rowCompact, big && styles.rowBig, iconOnly && styles.rowIconOnly]}>
+    <View ref={big && audio.length > 0 ? undefined : rootRef} style={[styles.row, compact && styles.rowCompact, big && styles.rowBig, iconOnly && styles.rowIconOnly]}>
       {(fixing || starring ? recordings : iconOnly || (collapsed && !expanded) ? audio.slice(0, big && iconOnly ? 0 : 1) : audio).map((item, index) => {
         const playing = playingUrl === item.url;
         const isMain = item.url === mainUrl;
@@ -228,6 +242,7 @@ export default function PronunciationAudio({ audio: audioProp, compact: compactP
                 {cleanAudioLabel(item.label, headword) || (audio.length > 1 ? `Audio ${index + 1}` : 'Audio')}
               </Text>
             )}
+            {replayKeys && !big && index === 0 && !fixing && !starring ? <KeyHint label={keyHint} /> : null}
           </BusyTouchable>
         );
         // Web: a hover tooltip on a layout-neutral div; Android: a toast on long press
@@ -317,7 +332,7 @@ export default function PronunciationAudio({ audio: audioProp, compact: compactP
   if (!big || audio.length === 0) return row;
   const bigPlaying = playingUrl !== null;
   return (
-    <View style={styles.bigWrap}>
+    <View ref={rootRef} style={styles.bigWrap}>
       <BusyTouchable spinnerColor={Colors.primaryLight}
         style={[styles.bigButton, bigPlaying && styles.buttonPlaying]}
         onPress={() => play(audio[0].url)}
@@ -325,6 +340,7 @@ export default function PronunciationAudio({ audio: audioProp, compact: compactP
         accessibilityLabel="Play the word"
       >
         <Ionicons name={bigPlaying ? 'volume-high' : 'volume-medium-outline'} size={38} color={bigPlaying ? Colors.white : Colors.primaryLight} />
+        {replayKeys ? <KeyHint label={keyHint} /> : null}
       </BusyTouchable>
       {row}
     </View>

@@ -41,6 +41,7 @@ import AccentKeys, { useInputCursor } from './AccentKeys';
 import { closeQuizKeyboard, quizKeyboardType } from '../utils/quizKeyboard';
 import DueLabel from './DueLabel';
 import PronunciationAudio from './PronunciationAudio';
+import { replayListening } from '../hooks/useReplayKeys';
 import { WordFacts } from './WordStanding';
 import { useWiktionaryPronunciation } from '../hooks/useWiktionaryPronunciation';
 import { answerReachedWord, flushPendingQuizSaves, pendingQuizSaves } from '../utils/pendingQuizSaves';
@@ -502,7 +503,8 @@ export default function WordQuiz({ entry, kind, prompt, boostLine, meaning, onRe
   confirmPick.current = () => {
     if (selected !== null) void choose(selected);
   };
-  keysRef.current = { pick: select, check: () => confirmPick.current(), count: quiz.options.length };
+  // A listening quiz with nothing picked: Enter plays it again (LYR-648)
+  keysRef.current = { pick: select, check: () => (listenQuiz && selected === null ? replayListening() : confirmPick.current()), count: quiz.options.length };
   // Wide web: pick quizzes sit in a centered column, with the question centered above the options
   const centered = !!isWide && !typed && !spoken;
 
@@ -731,6 +733,12 @@ export default function WordQuiz({ entry, kind, prompt, boostLine, meaning, onRe
             value={typedText}
             onChangeText={changeTyped}
             onSubmitEditing={() => void checkTyped()}
+            // A listening quiz's empty box: Enter plays it again, and the box keeps the focus (LYR-648)
+            onKeyPress={(e: any) => {
+              if (Platform.OS !== 'web' || !listenQuiz || e.nativeEvent.key !== 'Enter' || typedBox.current.text.trim()) return;
+              e.preventDefault();
+              if (!e.nativeEvent.repeat) replayListening();
+            }}
             editable={!answered}
             autoCapitalize="none"
             autoCorrect={false}
@@ -855,7 +863,7 @@ export function ListenAudio({ entry, ...props }: { entry: WordEntry } & Omit<Rea
 
 /** The word's recordings after an answer, to hear how it sounds. Fetched once for a word saved without any. */
 /** autoPlay plays the first recording once it's there, e.g. after a right answer */
-export function AnswerAudio({ entry, collapsed = false, autoPlay = false }: { entry: WordEntry; collapsed?: boolean; autoPlay?: boolean }) {
+export function AnswerAudio({ entry, collapsed = false, autoPlay = false, replayKeys }: { entry: WordEntry; collapsed?: boolean; autoPlay?: boolean; /** An answered listening quiz's: Space still plays it */ replayKeys?: 'main' }) {
   const setWordAudio = useStore((s) => s.setWordAudio);
   const wiktionary = useWiktionaryPronunciation(entry.word, entry.language, { savedAudio: entry.audio, needsIpa: false });
   useEffect(() => {
@@ -864,7 +872,7 @@ export function AnswerAudio({ entry, collapsed = false, autoPlay = false }: { en
   // A saved word with none keeps a Fetch audio button, and the device's voice says it
   if (wiktionary.audio.length === 0 && !entry.audio) return null;
   const voiceText = wiktionary.pending ? undefined : entry.word;
-  if (collapsed) return <PronunciationAudio audio={wiktionary.audio} wordId={entry.id} short compact collapsed autoPlay={autoPlay} speechText={voiceText} speechLanguage={entry.language} />;
+  if (collapsed) return <PronunciationAudio audio={wiktionary.audio} wordId={entry.id} short compact collapsed autoPlay={autoPlay} replayKeys={replayKeys} speechText={voiceText} speechLanguage={entry.language} />;
   return (
     <View style={{ alignItems: 'flex-start' }}>
       <PronunciationAudio audio={wiktionary.audio} wordId={entry.id} short autoPlay={autoPlay} speechText={voiceText} speechLanguage={entry.language} />

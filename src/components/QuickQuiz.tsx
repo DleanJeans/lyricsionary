@@ -298,7 +298,7 @@ export default function QuickQuiz({ onLeave }: { onLeave?: () => void }) {
         {listen ? (
           <View style={styles.listen}>
             {picked ? <Text style={styles.word}>{entry.word}</Text> : null}
-            <ListenAudio key={entry.id} entry={entry} big iconOnly />
+            <ListenAudio key={entry.id} entry={entry} big iconOnly replayKeys="side" enterReplays={!picked} />
             <Text style={styles.hint}>{item.kind === 'lyric' ? 'Which word did you hear?' : 'What does it mean?'}</Text>
           </View>
         ) : wordPick ? (

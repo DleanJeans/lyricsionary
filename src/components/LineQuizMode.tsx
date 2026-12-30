@@ -352,7 +352,7 @@ function LineQuestion({
           {after}
         </Text>
       )}
-      {mode === 'listen' && <ListenAudio entry={entry} autoPlay={!answered} onAutoPlayDone={() => setHeardEntry(entry.id)} />}
+      {mode === 'listen' && <ListenAudio entry={entry} replayKeys="main" autoPlay={!answered} onAutoPlayDone={() => setHeardEntry(entry.id)} />}
       {ipa && <Text style={styles.ipa}>{formatIpa(ipa, true)}</Text>}
       {hint ? (
         <Text style={styles.hint}>

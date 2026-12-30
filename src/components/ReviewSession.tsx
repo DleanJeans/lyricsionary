@@ -32,7 +32,7 @@ import { getWiktionaryDefinitions } from '../utils/wiktionary';
 import { audioState, moveReadyFirst, preloadAudio } from '../utils/audioPreload';
 import { buildReviewItems, reviewItems, canReview, dueWords, dueTally, tallyBySkills, countsForSkills, orderExtraWords, buildTypeItems, DEFAULT_REVIEW_PRIORITY, DEFAULT_REVIEW_SKILLS, isReviewSkills, skillFilter, toggleSkill, prioritizeItems, extraPool, isReviewPriority, normalizeReviewPriority, REVIEW_FIRSTS, REVIEW_PRIORITY_KEY, type ReviewFirst, type StoredReviewPriority, moreRoundSize, moreWordsLabel, pauseSpeakingQuizzes, fallbackForSpeaking, QUIZ_TYPES, pickReviewItems, rebuildReviewQuiz, editedMeaning, reviewIpa, REVIEW_SIZES, speakingPaused, pickSwapItem, pickVersionOf, type ReviewItem, type SkillTally, reviewBoostLine } from '../utils/reviewQuiz';
 import { holdReviewingWords } from '../utils/reviewingWords';
-import { dueTypes, type Quiz } from '../utils/wordQuiz';
+import { dueTypes, type Quiz, isTypedQuiz } from '../utils/wordQuiz';
 import { offersSayIt, type SayItState } from '../utils/sayLine';
 import { easedTypeId, hintCost, hintCostLabel, hintSegmentLabel, isWritingQuiz, paidHints, PICK_SEGMENT_LABEL, writingHintCost } from '../utils/hintSection';
 import { afterTypeAnswer, answerGain, askableTypes, countsSkill, hintedTypePoints, isRefreshDue, isTicked, QUIZ_HINT_COST, quizHintedPoints, sayItGain, scoreLevel, SKILLS, type Skill, SKILL_ICONS, SKILL_NAMES, skillType, TYPE_POINTS, wordScore } from '../utils/skills';
@@ -2362,7 +2362,7 @@ function ReviewQuestion({
           />
         </View>
       ) : null}
-      {listen && !answered && <ListenAudio entry={entry} autoPlay onAutoPlayDone={() => { setHeard(true); startSong(); }} onReplay={practice ? undefined : duckQuizSong} onReplayEnd={practice ? undefined : unduckQuizSong} big={isWide} />}
+      {listen && !answered && <ListenAudio entry={entry} autoPlay onAutoPlayDone={() => { setHeard(true); startSong(); }} onReplay={practice ? undefined : duckQuizSong} onReplayEnd={practice ? undefined : unduckQuizSong} big={isWide} replayKeys="main" keyHint={item.typed || isTypedQuiz(entry.masteryLevel, kind) ? 'Enter' : 'Space'} />}
       {ipa && !answered && <Text style={styles.ipa}>{formatIpa(ipa, true)}</Text>}
       {hintShown && item.way !== 'word' ? <Text style={[styles.hint, speak && styles.lineCentered]}>{hintedTranslation(hintText!)}</Text> : null}
       <WordQuiz
@@ -2550,7 +2550,7 @@ function ReviewQuestion({
           top: (
           <>
             <Reveal delay={REVEAL.word}>
-              <AnsweredWordCard entry={current} ipa={sayItOpen ? undefined : answerIpa} meaning={meaning} partOfSpeech={meaningType} autoPlay={correct} hideAudio={sayItOpen} locked={sayItOpen} correct={correct} verdict={verdict} onLookUp={() => guardPeek(() => onLookUp(entry, line, songId, songName))} facts={<WordFacts entry={current} onLookUpWord={onCloseReview} guardOpen={guardPeek} segmented />} wrong={<WrongPill entry={current} />} note={practice ? null : <NextQuizNote entry={current} skill={skillType(item.typeId)?.skills[0]} />} />
+              <AnsweredWordCard entry={current} replayKeys={listen ? 'main' : undefined} ipa={sayItOpen ? undefined : answerIpa} meaning={meaning} partOfSpeech={meaningType} autoPlay={correct} hideAudio={sayItOpen} locked={sayItOpen} correct={correct} verdict={verdict} onLookUp={() => guardPeek(() => onLookUp(entry, line, songId, songName))} facts={<WordFacts entry={current} onLookUpWord={onCloseReview} guardOpen={guardPeek} segmented />} wrong={<WrongPill entry={current} />} note={practice ? null : <NextQuizNote entry={current} skill={skillType(item.typeId)?.skills[0]} />} />
             </Reveal>
             {line ? (
               <Reveal delay={REVEAL.context}>
@@ -2741,7 +2741,7 @@ function ReviewLineQuestion({
 }
 
 /** The word once answered: its level, recordings, IPA and meaning */
-function AnsweredWordCard({ entry, ipa, meaning, partOfSpeech, autoPlay = false, hideAudio = false, locked = false, correct, verdict, onLookUp, facts, wrong, note }: { /** Tapping the word won't open it until it's said for Bonus Speaking (LYR-576) */ locked?: boolean; /** When the word's next quiz counts and what it was asked earlier today, at the bottom (LYR-209) */ note?: React.ReactNode; /** The recording stays hidden, e.g. until the word is said for Speaking (LYR-205); shown again, it plays */ hideAudio?: boolean; onLookUp?: () => void; /** The word's songs and Top #n, beside Don't count */ facts?: React.ReactNode; /** How often it was answered wrong, a pill of its own on the Don't count line (LYR-167) */ wrong?: React.ReactNode; entry: WordEntry; ipa?: string; meaning?: string; partOfSpeech?: string; autoPlay?: boolean; correct?: boolean; verdict?: AnsweredVerdict }) {
+function AnsweredWordCard({ entry, ipa, meaning, partOfSpeech, autoPlay = false, hideAudio = false, locked = false, correct, verdict, onLookUp, facts, wrong, note, replayKeys }: { replayKeys?: 'main'; /** Tapping the word won't open it until it's said for Bonus Speaking (LYR-576) */ locked?: boolean; /** When the word's next quiz counts and what it was asked earlier today, at the bottom (LYR-209) */ note?: React.ReactNode; /** The recording stays hidden, e.g. until the word is said for Speaking (LYR-205); shown again, it plays */ hideAudio?: boolean; onLookUp?: () => void; /** The word's songs and Top #n, beside Don't count */ facts?: React.ReactNode; /** How often it was answered wrong, a pill of its own on the Don't count line (LYR-167) */ wrong?: React.ReactNode; entry: WordEntry; ipa?: string; meaning?: string; partOfSpeech?: string; autoPlay?: boolean; correct?: boolean; verdict?: AnsweredVerdict }) {
   const level = entry.masteryLevel ?? 'Seen';
   const answered = correct !== undefined;
   // A pick quiz's options stay above this card with their meanings, so the card doesn't repeat the wrong pick
@@ -2778,7 +2778,7 @@ function AnsweredWordCard({ entry, ipa, meaning, partOfSpeech, autoPlay = false,
           </View>
         )}
         <View style={{ marginLeft: 'auto' }}>
-          {hideAudio ? (locked ? <Ionicons name="lock-closed-outline" size={14} color={Colors.textMuted} accessibilityLabel="Locked until you say the word" /> : null) : <AnswerAudio entry={entry} collapsed autoPlay={autoPlay} />}
+          {hideAudio ? (locked ? <Ionicons name="lock-closed-outline" size={14} color={Colors.textMuted} accessibilityLabel="Locked until you say the word" /> : null) : <AnswerAudio entry={entry} collapsed autoPlay={autoPlay} replayKeys={replayKeys} />}
         </View>
       </View>
       <View style={styles.wordRow}>

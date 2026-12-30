@@ -1,6 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, StyleSheet, TextInput, TouchableOpacity, View } from 'react-native';
+import { useReplayKeys } from '../hooks/useReplayKeys';
+import KeyHint from './KeyHint';
+import { ActivityIndicator, StyleSheet, TextInput, TouchableOpacity, View, Platform } from 'react-native';
 import AccentKeys, { useInputCursor } from './AccentKeys';
 import { closeQuizKeyboard, quizKeyboardType } from '../utils/quizKeyboard';
 import BusyTouchable from './BusyTouchable';
@@ -130,6 +132,12 @@ export default function LineTypingQuiz({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [canPlay]);
 
+  // Space plays a heard line again outside the box, also once answered
+  const rootRef = useRef<View>(null);
+  useReplayKeys(rootRef, mode === 'listen' ? 'main' : undefined, () => {
+    if (canPlay) onPlay?.();
+  });
+
   const [checking, setChecking] = useState<null | 'check' | 'giveUp'>(null);
   const check = (giveUp = false) => {
     if (checking || result || (!giveUp && !typed.trim())) return;
@@ -173,7 +181,7 @@ export default function LineTypingQuiz({
       return !!verdictOf.get(entry.id) && !!now && !!celebrationFor(before[entry.id] ?? entry, now);
     })?.entry.id;
     return (
-      <View style={styles.container}>
+      <View ref={rootRef} style={styles.container}>
         <View style={[styles.banner, all ? styles.bannerRight : right > 0 ? styles.bannerSome : styles.bannerWrong]}>
           <Ionicons
             name={all ? 'checkmark-circle-outline' : right > 0 ? 'remove-circle-outline' : 'close-circle-outline'}
@@ -224,7 +232,7 @@ export default function LineTypingQuiz({
   }
 
   return (
-    <View style={styles.container}>
+    <View ref={rootRef} style={styles.container}>
       <View style={styles.promptRow}>
         <Text style={styles.flag}>{getFlagForLanguage(language)}</Text>
         <Text style={styles.prompt}>{mode === 'listen' ? 'Type the line you hear' : `Type the line in ${languageName}`}</Text>
@@ -248,6 +256,7 @@ export default function LineTypingQuiz({
           <Text style={styles.playText}>
             {canPlay === null ? 'Finding the line…' : canPlay ? (playing ? 'Playing the line…' : 'Play the line') : "This line can't be played"}
           </Text>
+          {canPlay && !typed.trim() ? <KeyHint label="Enter" /> : null}
         </BusyTouchable>
       ) : (
         <>
@@ -287,6 +296,12 @@ export default function LineTypingQuiz({
         autoFocus={mode === 'translate'}
         blurOnSubmit
         onSubmitEditing={() => check()}
+        // A heard line with nothing typed: Enter plays it again, and the box keeps the focus (LYR-648)
+        onKeyPress={(e: any) => {
+          if (Platform.OS !== 'web' || mode !== 'listen' || e.nativeEvent.key !== 'Enter' || typed.trim()) return;
+          e.preventDefault();
+          if (!e.nativeEvent.repeat && canPlay) onPlay?.();
+        }}
         returnKeyType="done"
         placeholder="Type the whole line"
         placeholderTextColor={Colors.textMuted}

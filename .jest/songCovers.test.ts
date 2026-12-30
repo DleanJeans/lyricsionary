@@ -64,3 +64,19 @@ describe('LYR-601: song covers in Library > All', () => {
     expect(screen).toContain("item.kind === 'song' && progress && progress.total > 0 && <ProgressRing");
   });
 });
+
+describe('LYR-646: the playing card always has a cover when one can be had', () => {
+  it('shows the playing track\'s own cover, and looks up a song that isn\'t saved', () => {
+    const card = read('src/components/NowPlayingCard.tsx');
+    expect(read('src/services/spotify.ts')).toContain('coverUrl: spotifyCoverOptions([body.item])[0]?.url');
+    expect(card).toContain("playback.coverUrl && playback.trackUri");
+    expect(card).toContain('id: `playing:${playback.trackName}');
+    expect(card).toContain('if (needsLookup) findOne(song);');
+  });
+
+  it("keeps a single song's lookup when a list asks for its own", () => {
+    const store = read('src/store/useSongCovers.ts');
+    expect(store).toContain('first.shift() ?? waiting.shift()');
+    expect(store).toContain('first.push(song);');
+  });
+});

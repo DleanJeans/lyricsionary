@@ -1,6 +1,7 @@
 import type { Song } from '../types';
 import type { MusicPlayback } from '../utils/musicSources';
 import { createListeners } from '../utils/listeners';
+import { spotifyCoverOptions } from '../utils/songCover';
 import { playQuizTrackVia } from '../utils/quizTrackPlayback';
 import { isSameTrack, lineEndTime, matchSyncedLines, parseLrc } from '../utils/syncedLyrics';
 import { getSyncedLyrics } from './syncedLyrics';
@@ -231,6 +232,7 @@ export async function getSpotifyPlayback(): Promise<SpotifyPlayback | null> {
     durationMs: body.item.duration_ms ?? 0,
     trackName: body.item.name ?? '',
     trackUri: body.item.uri ?? '',
+    coverUrl: spotifyCoverOptions([body.item])[0]?.url,
     artists: (body.item.artists ?? []).map((a: { name: string }) => a.name).join(', '),
     repeat: body.repeat_state === 'track' || body.repeat_state === 'context' ? body.repeat_state : 'off',
     contextType: typeof body.context?.type === 'string' ? body.context.type : null,

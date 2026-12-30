@@ -19,6 +19,6 @@ describe('the now-playing card (LYR-618)', () => {
   });
 
   it('stays while paused from the card', () => {
-    expect(read('components/SpotifyNowPlaying.tsx')).toContain('card && pausedHere === trackKey');
+    expect(read('components/SpotifyNowPlaying.tsx')).toContain('asCard && pausedHere === trackKey');
   });
 });

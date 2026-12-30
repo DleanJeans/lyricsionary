@@ -19,6 +19,8 @@ interface SongCoversState {
 }
 
 let waiting: Song[] = [];
+/** Asked for one at a time, so a list's `find` doesn't drop them */
+let first: Song[] = [];
 let working = false;
 let loaded: Promise<void> | null = null;
 /** Lookups made this run, so one that didn't settle isn't asked again and again */
@@ -58,9 +60,9 @@ export const useSongCovers = create<SongCoversState>((set, get) => {
     working = true;
     try {
       await load();
-      while (waiting.length) {
+      while (first.length || waiting.length) {
         const spotify = await isSpotifyConnected().catch(() => false);
-        const song = waiting.shift();
+        const song = first.shift() ?? waiting.shift();
         if (!song || !needsCoverLookup(song, get().entries[song.id], spotify)) continue;
         const key = `${song.id}\n${coverKeyOf(song)}\n${spotify}`;
         if (asked.has(key)) continue;
@@ -84,7 +86,7 @@ export const useSongCovers = create<SongCoversState>((set, get) => {
       void work();
     },
     findOne: (song) => {
-      waiting.unshift(song);
+      first.push(song);
       void work();
     },
   };

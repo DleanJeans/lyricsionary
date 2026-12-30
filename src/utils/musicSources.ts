@@ -54,6 +54,8 @@ export interface MusicPlayback {
   artists: string;
   /** The playing track's Spotify URI; empty on the other sources */
   trackUri: string;
+  /** The playing track's own cover, when the source gives one (Spotify) */
+  coverUrl?: string;
   /** Whether the track repeats, its playlist, or nothing */
   repeat: 'off' | 'track' | 'context';
   /** The playlist, album or other context the track plays from, or null when it plays on its own */

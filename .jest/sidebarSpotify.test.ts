@@ -19,17 +19,13 @@ describe('the web sidebar holds the Spotify playing bar', () => {
     expect(read('screens/LearnScreen.tsx')).toContain("Platform.OS !== 'web' && namesHidden && musicOn");
   });
 
-  it('puts the song and the artist on their own lines, the artist in gray', () => {
-    const src = read('components/SpotifyNowPlaying.tsx');
-    expect(src).toMatch(/\{playback\.trackName\}<\/Text>\s*<Text style=\{styles\.sidebarArtist\}>\{playback\.artists\}/);
-    expect(src).toContain("sidebarArtist: { fontSize: 13, color: Colors.textSecondary }");
-  });
-
-  it('puts Open / Get lyrics beside the heading when it fits, else centered at the bottom', () => {
-    const src = read('components/SpotifyNowPlaying.tsx');
-    expect(src).toContain('widths.title + HEAD_GAP + widths.action <= widths.row');
-    expect(src).toMatch(/\{beside && measuredAction\}[\s\S]*\{!beside && <View style=\{styles\.sidebarAction\}>/);
-    expect(src).toContain("sidebarAction: { alignSelf: 'center' }");
+  it('shows the Library card there, wrapping when the sidebar is narrow (LYR-647)', () => {
+    const bar = read('components/SpotifyNowPlaying.tsx');
+    expect(bar).toContain('const asCard = card || inSidebar;');
+    expect(bar).toContain('inSidebar={inSidebar}');
+    const card = read('components/NowPlayingCard.tsx');
+    expect(card).toContain('inSidebar && styles.wraps');
+    expect(card).toContain("wraps: { flexWrap: 'wrap', justifyContent: 'center' }");
   });
 
   it('says Open on web and phones alike (LYR-632)', () => {

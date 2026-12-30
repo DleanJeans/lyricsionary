@@ -5,7 +5,7 @@ import Animated, { cancelAnimation, Easing, useAnimatedStyle, useSharedValue, wi
 import { Colors } from '../constants/theme';
 import { musicErrorMessage, pauseMusic, resumeMusic } from '../services/music';
 import { useSongCovers } from '../store/useSongCovers';
-import type { Song } from '../types';
+import type { CoverArt, Song } from '../types';
 import type { MusicPlayback } from '../utils/musicSources';
 import { coverKeyOf, shownCover } from '../utils/songCover';
 import { playbackProgressAt } from '../utils/syncedLyrics';
@@ -13,6 +13,8 @@ import SongCoverArt, { CoverSourceLink } from './SongCoverArt';
 import { Text } from './Text';
 
 const COVER = 96;
+/** Smaller in the sidebar, so the card stays short and the song fits beside it */
+const SIDEBAR_COVER = 56;
 const TICK_MS = 1000;
 
 /** One bar of the little equalizer, still while paused */
@@ -49,7 +51,7 @@ function SongProgress({ playback, color }: { playback: MusicPlayback; color: str
   );
 }
 
-/** What's playing, as a card above the saved ones in the Library (LYR-618) */
+/** What's playing, as a card above the saved ones in the Library (LYR-618), and in the web sidebar (LYR-647) */
 export default function NowPlayingCard({
   playback,
   saved,
@@ -57,6 +59,7 @@ export default function NowPlayingCard({
   accent,
   onOpen,
   onToggled,
+  inSidebar = false,
 }: {
   playback: MusicPlayback;
   /** The saved song that's playing, if it is one */
@@ -68,15 +71,27 @@ export default function NowPlayingCard({
   onOpen: () => void;
   /** Pause or Play was pressed; true when it's now playing */
   onToggled: (playing: boolean) => void;
+  /** The web sidebar, which can be narrow: a smaller cover, and the song goes under it and Pause under Open when they don't fit */
+  inSidebar?: boolean;
 }) {
-  const entry = useSongCovers((s) => (saved ? s.entries[saved.id] : undefined));
-  const failed = useSongCovers((s) => (saved ? s.failed[saved.id] : undefined));
+  // A song that isn't saved is looked up by what's playing, as a saved one is by its own title and artist
+  const song = saved ?? {
+    id: `playing:${playback.trackName}\n${playback.artists}`,
+    songName: playback.trackName,
+    artistName: playback.artists.split(', ')[0] ?? '',
+  } as Song;
+  const entry = useSongCovers((s) => s.entries[song.id]);
+  const failed = useSongCovers((s) => s.failed[song.id]);
   const findOne = useSongCovers((s) => s.findOne);
+  // The playing track's own cover: nothing to search for, and never another song's
+  const own: CoverArt | null = playback.coverUrl && playback.trackUri ? { url: playback.coverUrl, link: playback.trackUri, source: 'spotify' } : null;
+  const needsLookup = !own && !saved?.coverPick;
   useEffect(() => {
-    if (saved) findOne(saved);
-  }, [saved?.id, findOne]); // eslint-disable-line react-hooks/exhaustive-deps
-  const found = saved ? shownCover(saved, entry) : null;
-  const art = saved && found === undefined && failed === coverKeyOf(saved) ? null : found;
+    if (needsLookup) findOne(song);
+  }, [song.id, needsLookup, findOne]); // eslint-disable-line react-hooks/exhaustive-deps
+  const cover = inSidebar ? SIDEBAR_COVER : COVER;
+  const found = !saved?.coverPick && own ? own : shownCover(song, entry);
+  const art = found === undefined && failed === coverKeyOf(song) ? null : found;
   const [error, setError] = useState<string | null>(null);
   const toggle = async () => {
     const play = !playback.isPlaying;
@@ -89,14 +104,14 @@ export default function NowPlayingCard({
     }
   };
   return (
-    <TouchableOpacity style={[styles.card, { borderColor: `${accent}88` }]} onPress={onOpen} activeOpacity={0.85} accessibilityRole="button" accessibilityLabel={saved ? `Open ${playback.trackName} in Learn` : `Get the lyrics for ${playback.trackName}`}>
+    <TouchableOpacity style={[styles.card, inSidebar && styles.inSidebar, { borderColor: `${accent}88` }]} onPress={onOpen} activeOpacity={0.85} accessibilityRole="button" accessibilityLabel={saved ? `Open ${playback.trackName} in Learn` : `Get the lyrics for ${playback.trackName}`}>
       <View style={[styles.tint, { backgroundColor: `${accent}14` }]} pointerEvents="none" />
-      <View style={styles.row}>
-        <View style={styles.cover}>
-          <SongCoverArt art={art} size={COVER} />
+      <View style={[styles.row, inSidebar && styles.wraps]}>
+        <View style={[styles.cover, { width: cover }]}>
+          <SongCoverArt art={art} size={cover} />
           {art && <CoverSourceLink art={art} />}
         </View>
-        <View style={styles.text}>
+        <View style={[styles.text, inSidebar && styles.sidebarText]}>
           <View style={styles.heading}>
             <View style={styles.eq}>
               {[0, 180, 90].map((delay) => (
@@ -105,17 +120,17 @@ export default function NowPlayingCard({
             </View>
             <Text style={[styles.headingText, { color: accent }]}>{heading}</Text>
           </View>
-          <Text style={styles.title}>{playback.trackName}</Text>
+          <Text style={[styles.title, inSidebar && styles.sidebarTitle]}>{playback.trackName}</Text>
           <Text style={styles.artist}>{playback.artists}</Text>
         </View>
       </View>
       <SongProgress playback={playback} color={accent} />
       {error && <Text style={styles.error}>{error}</Text>}
-      <View style={styles.buttons}>
-        <TouchableOpacity style={[styles.button, styles.primary]} onPress={onOpen} accessibilityRole="button" accessibilityLabel={saved ? 'Open' : 'Get lyrics'}>
+      <View style={[styles.buttons, inSidebar && styles.wraps, inSidebar && styles.sidebarButtons]}>
+        <TouchableOpacity style={[styles.button, inSidebar && styles.sidebarButton, styles.primary]} onPress={onOpen} accessibilityRole="button" accessibilityLabel={saved ? 'Open' : 'Get lyrics'}>
           <Text style={styles.buttonText}>{saved ? 'Open' : 'Get lyrics'}</Text>
         </TouchableOpacity>
-        <TouchableOpacity style={styles.button} onPress={() => void toggle()} accessibilityRole="button" accessibilityLabel={playback.isPlaying ? 'Pause' : 'Play'}>
+        <TouchableOpacity style={[styles.button, inSidebar && styles.sidebarButton]} onPress={() => void toggle()} accessibilityRole="button" accessibilityLabel={playback.isPlaying ? 'Pause' : 'Play'}>
           <Ionicons name={playback.isPlaying ? 'pause' : 'play'} size={15} color={Colors.text} />
           <Text style={styles.buttonText}>{playback.isPlaying ? 'Pause' : 'Play'}</Text>
         </TouchableOpacity>
@@ -126,9 +141,16 @@ export default function NowPlayingCard({
 
 const styles = StyleSheet.create({
   card: { backgroundColor: Colors.surface, borderRadius: 14, borderWidth: 1, padding: 12, marginBottom: 10, gap: 12, overflow: 'hidden' },
+  // The sidebar's footer spaces its own parts
+  inSidebar: { marginBottom: 0, padding: 10, gap: 10 },
+  wraps: { flexWrap: 'wrap', justifyContent: 'center' },
+  sidebarText: { flexGrow: 1, flexShrink: 1, flexBasis: 90, gap: 2 },
+  sidebarTitle: { fontSize: 15 },
+  sidebarButton: { flexGrow: 1, flexShrink: 0, flexBasis: 'auto', paddingHorizontal: 4, paddingVertical: 8 },
+  sidebarButtons: { gap: 6 },
   tint: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  cover: { width: COVER, alignItems: 'center', gap: 4 },
+  cover: { alignItems: 'center', gap: 4 },
   text: { flex: 1, minWidth: 0, gap: 4 },
   heading: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   eq: { flexDirection: 'row', alignItems: 'flex-end', gap: 2, height: 12 },

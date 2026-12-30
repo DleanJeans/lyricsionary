@@ -248,7 +248,7 @@ describe('Words shows at once, then draws a view or Top list the first time it o
     expect(src).toMatch(/precountSongWords\(all\.slice\(next, next \+ 4\)\);/);
   });
   it("Common and Missed are worked out once drawn, not again on each switch", () => {
-    expect(src).toContain("}, [commonDrawn, commonLang, listQuery, hideSavedInTop, savedWordIndex, isListedKnown]);");
+    expect(src).toContain("}, [commonDrawn, commonLang, listQuery, hiddenTopLevels, savedWordIndex, isListedKnown]);");
     expect(src).toContain('}, [missedDrawn, sourceWords, selectedLanguages, listQuery]);');
   });
 });

@@ -16,7 +16,7 @@ Issues moved from Linear to Plane on 2026-12-20 (Linear's 250-issue limit); old 
 - The `<work item uuid>` is the `id` of the Plane work item (from `workitem retrieve_by_identifier`). Do not use `/browse/<TEAM>-n/` (invalid) or `?workItem=<TEAM>-n` (only opens the app on mobile). The project id in the path is, for LYR, `643f8fa7-2f49-47cc-a3f2-fe46bcd1d3b9`.
 - Put screenshots and mockup images from the original prompt at the top of the issue description. For later prompts while the issue is In Review, post the requester's text (and images) as a comment. Post their words as-is (no explanation, no mention of what you did) in one comment, with their screenshots attached to it.
 - Backlink the Claude thread on the issue, labeled with the requester's name (e.g. "<name>'s Claude thread"), so threads of different people can be told apart. Mention the requester as @name.
-- Thread titles look like `<TEAM>-n: [description]` (e.g. "LYR-86: Even out translation highlight heights"). If one thread takes on several issues, put every key in the title: "<TEAM>-28 <TEAM>-32: …".
+- Thread titles look like `<TEAM>-n: [description]` (e.g. "LYR-86: Even out translation highlight heights"). If one thread takes on several issues, write `<TEAM>-` once and join the numbers with a bullet: "<TEAM>-28•32: …".
 
 ## Screenshots and mockups
 - The requester's screenshots arrive in `/mnt/project-files/uploads/hearth/`, named by id with no extension. Copy each to `/tmp` with the right extension (e.g. `.png`), host it on the `ticket-screenshots` branch (below) and embed it in the description or comment.

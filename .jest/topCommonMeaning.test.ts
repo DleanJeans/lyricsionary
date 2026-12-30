@@ -4,21 +4,23 @@ const screen = readFileSync('src/screens/WordsScreen.tsx', 'utf8');
 const row = screen.slice(screen.indexOf('const CommonRow = '), screen.indexOf("/** Opens a word's Word Details"));
 const style = (name: string) => screen.match(new RegExp(`\\n  ${name}: \\{([^\\n]*)\\},`))?.[1] ?? '';
 
-describe('Words > Top > Common shows the meaning on the right of the word (LYR-551)', () => {
-  it('draws the meaning beside the word and IPA, not under them', () => {
-    expect(row).toMatch(/styles\.commonColumns[\s\S]*styles\.commonWordSide[\s\S]*formatIpa[\s\S]*<\/View>\s*\{!!meaning && <Text style=\{styles\.commonMeaning\}>/);
+describe('Words > Top > Common shows word, IPA and meaning in three columns (LYR-642)', () => {
+  it('draws the three side by side, in that order, on every row', () => {
+    expect(row).toMatch(/styles\.commonColumns[\s\S]*styles\.commonWord,[\s\S]*styles\.commonIpa[\s\S]*styles\.commonMeaning/);
+    // A missing IPA or meaning keeps its column
+    expect(row).not.toMatch(/\{!!(ipa|meaning) &&/);
     expect(style('commonColumns')).toContain("flexDirection: 'row'");
-    expect(style('commonMeaning')).toContain('flex: 1');
+    expect(style('commonColumns')).not.toContain('flexWrap');
   });
 
-  it('puts the IPA beside the word and the meaning right after it (LYR-567)', () => {
-    expect(style('commonWordSide')).toContain("flexDirection: 'row'");
-    expect(style('commonWordSide')).not.toContain('minWidth');
+  it("sizes each column from the row's width alone, so rows line up", () => {
+    for (const name of ['commonWord', 'commonIpa', 'commonMeaning']) {
+      expect(style(name)).toContain('flexBasis: 0');
+      expect(style(name)).toContain('minWidth: 0');
+    }
   });
 
-  it('wraps the meaning in full, and drops it under only when a long word leaves no room', () => {
+  it('wraps what does not fit instead of cutting it', () => {
     expect(row).not.toContain('numberOfLines');
-    expect(style('commonColumns')).toContain("flexWrap: 'wrap'");
-    expect(style('commonMeaning')).toMatch(/minWidth: \d+/);
   });
 });

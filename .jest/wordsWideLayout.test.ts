@@ -72,10 +72,9 @@ describe('Words on wide screens: Top in three or four columns, Unsaved as one-li
     expect(read('src/components/WordActionSheet.tsx')).toContain('<Mark100Icon');
   });
 
-  it('puts the count on the word line on wide layouts, and the sort beside Not saved only in columns', () => {
+  it("puts the counts on the word's row, and the sort above the columns (LYR-643)", () => {
     const words = read('src/screens/WordsScreen.tsx');
-    expect(words).toContain('{countOnTop && trailing}');
-    expect(words).toContain('{!countOnTop && trailing}');
+    expect(words).toMatch(/styles\.frequencyOneRow\}>[\s\S]*styles\.frequencyWordSide[\s\S]*frequencyCounts\(item, from\)\}\s*<\/Text>\s*<\/View>\s*\{countOnTop && actionButtons\}\s*\{trailing\}/);
     expect(words).toContain('renderFrequencyItem(info, false, false, topColumns)');
     expect(words).toMatch(/topColumns \? <View style=\{styles\.topFiltersSort\}>/);
   });
@@ -93,7 +92,7 @@ describe('Words on wide screens: Top in three or four columns, Unsaved as one-li
   it('shows IPA on Common rows: the saved word\'s, else the one Learn preloaded', () => {
     const words = read('src/screens/WordsScreen.tsx');
     expect(words).toContain('ipa={savedWord ? savedWord.pronunciation || undefined : getPreloadedIpa(item.language, item.word)}');
-    expect(words).toMatch(/CommonRow[\s\S]*\{!!ipa && <Text style=\{styles\.frequencyIpa\}>\{formatIpa\(ipa, showIpaBrackets\)\}/);
+    expect(words).toMatch(/CommonRow[\s\S]*\{ipa \? formatIpa\(ipa, showIpaBrackets\) : ''\}/);
   });
 
   it('resizes two neighbouring Top columns by dragging the line between them, never below the narrowest width', () => {

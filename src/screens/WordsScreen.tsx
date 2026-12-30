@@ -161,7 +161,7 @@ const FrequencyRow = React.memo(function FrequencyRow({
   table?: boolean;
   /** On web: Mark 100% and Ignore show as buttons beside the count while the mouse is on the row, in place of the long press */
   hoverActions?: boolean;
-  /** Wide layouts: the count (and hover buttons) sit on the word's line, so the meaning and "n songs · n lines" get the row's whole width */
+  /** Wide layouts: the hover buttons sit beside the count, so the row has them */
   countOnTop?: boolean;
   /** What it was counted from, which names its units */
   from: TextSource;
@@ -217,33 +217,25 @@ const FrequencyRow = React.memo(function FrequencyRow({
           {trailing}
         </>
       ) : (<>
-      <View style={styles.frequencyWordColumn}>
-        <View style={countOnTop ? styles.frequencyTopLine : undefined}>
-          <View style={[styles.frequencyWordLine, countOnTop && { flex: 1 }]}>
+      {/* The counts sit on the word's row, to save height (LYR-643); they go under only where a narrow column has no room */}
+      <View style={styles.frequencyOneRow}>
+        <View style={styles.frequencyWordSide}>
+          <View style={styles.frequencyWordLine}>
             <Text style={[styles.frequencyWord, !!color && { color }]}>{item.word}</Text>
             {!!ipa && <Text style={styles.frequencyIpa}>{formatIpa(ipa, showIpaBrackets)}</Text>}
           </View>
-          {countOnTop && trailing}
-        </View>
-        {!!meaning && (
-          <Text style={styles.frequencyMeaning} numberOfLines={2}>
-            {meaning}
-          </Text>
-        )}
-        {countOnTop && hoverable ? (
-          <View style={styles.frequencySongsLine}>
-            <Text style={[styles.frequencySongs, { flex: 1 }]}>
-              {frequencyCounts(item, from)}
+          {!!meaning && (
+            <Text style={styles.frequencyMeaning} numberOfLines={2}>
+              {meaning}
             </Text>
-            {actionButtons}
-          </View>
-        ) : (
-          <Text style={styles.frequencySongs}>
-            {frequencyCounts(item, from)}
-          </Text>
-        )}
+          )}
+        </View>
+        <Text style={styles.frequencySongs}>
+          {frequencyCounts(item, from)}
+        </Text>
       </View>
-      {!countOnTop && trailing}
+      {countOnTop && actionButtons}
+      {trailing}
       </>)}
     </HoldableRow>
   );
@@ -333,11 +325,10 @@ const CommonRow = React.memo(function CommonRow({
       <Text style={styles.frequencyRank}>{item.rank}</Text>
       {hasLevelColumn([item]) && <WordLevelPill word={item.word} language={item.language} column />}
       <View style={styles.commonColumns}>
-        <View style={styles.commonWordSide}>
-          <Text style={[styles.frequencyWord, !!color && { color }]}>{item.word}</Text>
-          {!!ipa && <Text style={styles.frequencyIpa}>{formatIpa(ipa, showIpaBrackets)}</Text>}
-        </View>
-        {!!meaning && <Text style={styles.commonMeaning}>{meaning}</Text>}
+        {/* Every row draws all three, so a word without IPA or a meaning keeps the columns in line */}
+        <Text style={[styles.frequencyWord, styles.commonWord, !!color && { color }]}>{item.word}</Text>
+        <Text style={[styles.frequencyIpa, styles.commonIpa]}>{ipa ? formatIpa(ipa, showIpaBrackets) : ''}</Text>
+        <Text style={styles.commonMeaning}>{meaning ?? ''}</Text>
       </View>
     </HoldableRow>
   );
@@ -454,7 +445,6 @@ export default function WordsScreen() {
   // Saved or Top view, kept across restarts
   const [showFrequency, setShowFrequency] = usePersistedState('@lyricsionary_words_top_view', false, isBoolean);
   // Top view: only words not saved yet, the ones left to learn
-  const [hideSavedInTop, setHideSavedInTop] = usePersistedState('@lyricsionary_words_top_unsaved', false, isBoolean);
   // Top view: what ranks the words, kept across restarts
   const [topSort, setTopSort] = usePersistedState<TopSort>('@lyricsionary_words_top_sort', 'appearances', isTopSort);
   // Top view: levels hidden from the list (e.g. Known words like "ich"), kept across restarts
@@ -592,7 +582,6 @@ export default function WordsScreen() {
     setTopMode(topRequest.mode);
     setSelectedLanguages([topRequest.language]);
     setSearchQuery('');
-    setHideSavedInTop(false);
     setHiddenTopLevels([]);
     setHighlight({ key: wordKey(topRequest.language, topRequest.word), mode: topRequest.mode });
     setCommonAnchor(topRequest.mode === 'common' ? { key: wordKey(topRequest.language, topRequest.word), language: topRequest.language } : null);
@@ -689,7 +678,7 @@ export default function WordsScreen() {
   }, [words]);
   // Words marked known on the known list (e.g. by a vocabulary test) count as Known, though not saved
   const isListedKnown = React.useMemo(() => makeKnownListChecker(knownLists), [knownLists]);
-  const topLevelOf = (w: WordFrequency): MasteryLevel | 'Unsaved' =>
+  const topLevelOf = (w: Pick<WordFrequency, 'word' | 'language'>): MasteryLevel | 'Unsaved' =>
     topWordLevel(savedWordIndex.get(wordKey(w.language, w.word)), isListedKnown(w.word, w.language)) ?? 'Unsaved';
 
   // Top and Unsaved's lists, both kept so switching between them redraws nothing
@@ -707,7 +696,7 @@ export default function WordsScreen() {
       counts[level] = (counts[level] ?? 0) + 1;
     }
     const searched = searchedIn(languageFrequencies);
-    const top = searched.filter((w) => (!hideSavedInTop || levelOf.get(w) === 'Unsaved') && !hiddenTopLevels.includes(levelOf.get(w)!));
+    const top = searched.filter((w) => !hiddenTopLevels.includes(levelOf.get(w)!));
     const levelRank = (w: WordFrequency) => TOP_LEVELS.indexOf(levelOf.get(w)!);
     const by = {
       songs: (a: WordFrequency, b: WordFrequency) => b.songCount - a.songCount || b.sentenceCount - a.sentenceCount,
@@ -724,7 +713,7 @@ export default function WordsScreen() {
     };
     // topLevelOf comes from savedWordIndex; preloadedVersion tells when Learn preloaded more words
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [seenFrequencies, selectedLanguages, savedWordIndex, isListedKnown, listQuery, hideSavedInTop, hiddenTopLevels, topSort, preloadedVersion]);
+  }, [seenFrequencies, selectedLanguages, savedWordIndex, isListedKnown, listQuery, hiddenTopLevels, topSort, preloadedVersion]);
 
   // Common: the language's frequency list, one language at a time; ranks stay the list's own when filtered
   const commonLang = React.useMemo(() => commonLanguage(selectedLanguages), [selectedLanguages]);
@@ -738,14 +727,27 @@ export default function WordsScreen() {
     // Elided starts like c' and l' keep their rank but aren't listed
     return sortBySearch(items.filter((w) => !w.word.endsWith("'") &&
       (!listQuery.trim() || matchesSearch(w.word, listQuery)) &&
-      (!hideSavedInTop || (!savedWordIndex.has(wordKey(w.language, w.word)) && !isListedKnown(w.word, w.language)))),
+      (!hiddenTopLevels.length || !hiddenTopLevels.includes(topLevelOf(w)))),
       listQuery, (w) => [w.word]);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [commonDrawn, commonLang, listQuery, hideSavedInTop, savedWordIndex, isListedKnown]);
+  }, [commonDrawn, commonLang, listQuery, hiddenTopLevels, savedWordIndex, isListedKnown]);
+  // How many of Common's words each level has, for its level filter
+  const commonLevelCounts = React.useMemo(() => {
+    const counts: Partial<Record<MasteryLevel | 'Unsaved', number>> = {};
+    if (!commonDrawn || !commonLang) return counts;
+    for (const word of vocabList(commonLang)?.words ?? []) {
+      if (word.endsWith("'")) continue;
+      const level = topLevelOf({ word, language: commonLang });
+      counts[level] = (counts[level] ?? 0) + 1;
+    }
+    return counts;
+    // topLevelOf comes from savedWordIndex and isListedKnown
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [commonDrawn, commonLang, savedWordIndex, isListedKnown]);
   // Where Common starts: a few dozen rows above the pill's word while you're on what the pill opened
   // (its language, no search, saved words shown), else at the top
   const commonAnchorIndex = commonAnchor && commonLang && languageKey(commonLang) === languageKey(commonAnchor.language) &&
-    !listQuery.trim() && !hideSavedInTop ? commonItems.findIndex((w) => wordKey(w.language, w.word) === commonAnchor.key) : -1;
+    !listQuery.trim() && !hiddenTopLevels.length ? commonItems.findIndex((w) => wordKey(w.language, w.word) === commonAnchor.key) : -1;
   const commonStart = listStartAbove(commonAnchorIndex, COMMON_ROWS_ABOVE, commonMoreAbove);
   const commonShown = React.useMemo(() => (commonStart ? commonItems.slice(commonStart) : commonItems), [commonItems, commonStart]);
   // The pill's settings changed (another language, a search): Common starts at the top from then on
@@ -883,7 +885,10 @@ export default function WordsScreen() {
     ignore: (item) => rowActionsRef.current.ignoreFrequencyWord(item),
   }), []);
   // Seen and Unsaved keep the CEFR column while any of their words' languages has levels
-  const seenLevelColumn = React.useMemo(() => hasLevelColumn(seenFrequencies), [seenFrequencies]);
+  const seenLevelColumn = React.useMemo(
+    () => hasLevelColumn(selectedLanguages.length ? selectedLanguages.map((language) => ({ language })) : seenFrequencies),
+    [seenFrequencies, selectedLanguages],
+  );
   const renderFrequencyItem = ({ item, index }: { item: WordFrequency; index: number }, table = false, hoverActions = false, countOnTop = false, from: TextSource = source) => {
     const key = wordKey(item.language, item.word);
     const savedWord = savedWordIndex.get(key);
@@ -1204,6 +1209,33 @@ export default function WordsScreen() {
     </Dropdown>
   );
 
+  // Which levels Common and Seen show, "Not saved" among them
+  const levelItems = (counts: Partial<Record<MasteryLevel | 'Unsaved', number>>) => (
+    <>
+      <MenuHeader title="Show levels" />
+      {TOP_LEVELS.map((level) => (
+        <MenuItem
+          key={level}
+          icon="ellipse"
+          iconColor={level === 'Unsaved' ? Colors.textMuted : getMasteryLevelColor(level)}
+          label={level === 'Unsaved' ? 'Not saved' : level}
+          count={counts[level] ?? 0}
+          checked={!hiddenTopLevels.includes(level)}
+          onPress={() =>
+            setHiddenTopLevels(hiddenTopLevels.includes(level) ? hiddenTopLevels.filter((l) => l !== level) : [...hiddenTopLevels, level])
+          }
+        />
+      ))}
+    </>
+  );
+
+  // Common has its own order, so only the levels
+  const commonFilterMenu = (
+    <Dropdown icon="options-outline" link label="Levels" accessibilityLabel="Filter common words by level">
+      {() => levelItems(commonLevelCounts)}
+    </Dropdown>
+  );
+
   const topSortMenu = (
     <Dropdown
       icon="swap-vertical-outline"
@@ -1219,20 +1251,7 @@ export default function WordsScreen() {
           <MenuItem kind="radio" icon="repeat-outline" label="Appearances" checked={topSort === 'appearances'} onPress={() => setTopSort('appearances')} />
           <MenuItem kind="radio" icon="stats-chart-outline" label="Level" checked={topSort === 'level'} onPress={() => setTopSort('level')} />
           <MenuDivider />
-          <MenuHeader title="Show levels" />
-          {TOP_LEVELS.map((level) => (
-            <MenuItem
-              key={level}
-              icon="ellipse"
-              iconColor={level === 'Unsaved' ? Colors.textMuted : getMasteryLevelColor(level)}
-              label={level === 'Unsaved' ? 'Not saved' : level}
-              count={topLevelCounts[level] ?? 0}
-              checked={!hiddenTopLevels.includes(level)}
-              onPress={() =>
-                setHiddenTopLevels(hiddenTopLevels.includes(level) ? hiddenTopLevels.filter((l) => l !== level) : [...hiddenTopLevels, level])
-              }
-            />
-          ))}
+          {levelItems(topLevelCounts)}
         </>
       )}
     </Dropdown>
@@ -1721,25 +1740,10 @@ export default function WordsScreen() {
             />
           </View>
         )}
-        {/* One slim line: a Not saved only checkbox on the left, the sort (Seen) on the right */}
-        {/* In columns, Not saved only filters Common and Seen (Missed only has saved words) and the sort sits on Seen */}
+        {/* One slim line with the level filter and, on Seen, the sort (Missed only has saved words) */}
         {showFrequency && (topColumns || topMode !== 'missed') && <View style={styles.topFilters}>
-          <TouchableOpacity
-            style={styles.unsavedToggle}
-            onPress={() => setHideSavedInTop(!hideSavedInTop)}
-            accessibilityRole="checkbox"
-            accessibilityState={{ checked: hideSavedInTop }}
-            accessibilityLabel="Only words not saved yet"
-          >
-            <View style={[styles.unsavedBox, hideSavedInTop && styles.unsavedBoxOn]}>
-              {hideSavedInTop && <Ionicons name="checkmark" size={12} color={Colors.white} />}
-            </View>
-            <Text style={[styles.unsavedText, hideSavedInTop && { color: Colors.primaryLight }]} numberOfLines={1}>
-              {topColumns || topMode === 'common' || !unsavedFrequencyCount ? 'Not saved only' : `Not saved only · ${unsavedFrequencyCount.toLocaleString('en-US')}`}
-            </Text>
-          </TouchableOpacity>
-          {/* In columns the sort (it ranks Seen) sits right beside Not saved only, on the one line above the columns */}
-          {topColumns ? <View style={styles.topFiltersSort}><Text style={styles.topFiltersHint}>Seen by</Text>{topSortMenu}</View> : topMode === 'seen' && topSortMenu}
+          {/* In columns it sits on the one line above them, and filters Common and Seen */}
+          {topColumns ? <View style={styles.topFiltersSort}><Text style={styles.topFiltersHint}>Seen by</Text>{topSortMenu}</View> : topMode === 'seen' ? topSortMenu : commonFilterMenu}
         </View>}
         </>
       ) : null}
@@ -1850,6 +1854,8 @@ export default function WordsScreen() {
     </ScreenWrapper>
   );
 }
+
+const webWordBreak = Platform.OS === 'web' ? ({ wordBreak: 'break-word' } as object) : {};
 
 const styles = StyleSheet.create({
   splitRow: { flex: 1, flexDirection: 'row' },
@@ -2043,18 +2049,12 @@ const styles = StyleSheet.create({
   // Mark 100% and Ignore over the row's left end while the mouse is on an Unsaved row (web)
   hoverActions: { width: ROW_ACTIONS_SLOT_WIDTH, flexShrink: 0, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 2 },
   hoverActionsHidden: { opacity: 0 },
-  frequencySongsLine: { flexDirection: 'row', alignItems: 'center' },
-  frequencyTopLine: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  topFiltersSort: { flexDirection: 'row', alignItems: 'center', gap: 4, marginLeft: 12, marginRight: 'auto' },
+  topFiltersSort: { flexDirection: 'row', alignItems: 'center', gap: 4, marginRight: 'auto' },
   topFiltersHint: { fontSize: 12, color: Colors.textMuted },
   hoverAction: { width: 30, height: 30, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
   hoverActionOn: { backgroundColor: Colors.surfaceLight },
   topModes: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', flexWrap: 'wrap', gap: 6, marginHorizontal: -4, paddingBottom: 8 },
   // Sub-tabs: the Saved | Top | Unsaved track, smaller, with a soft tinted pick
-  unsavedToggle: { flexDirection: 'row', alignItems: 'center', gap: 8, height: 28, flexShrink: 1, minWidth: 0 },
-  unsavedBox: { width: 16, height: 16, borderRadius: 4, borderWidth: 1.5, borderColor: Colors.textMuted, alignItems: 'center', justifyContent: 'center' },
-  unsavedBoxOn: { backgroundColor: Colors.primary, borderColor: Colors.primary },
-  unsavedText: { fontSize: 13, fontWeight: '600', color: Colors.textSecondary, flexShrink: 1 },
   highlightRow: { backgroundColor: Colors.primary + '22', borderRadius: 10 },
   topFilters: {
     flexDirection: 'row',
@@ -2087,6 +2087,9 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: Colors.text,
   },
+  // The word (its meaning under it) and its counts, side by side
+  frequencyOneRow: { flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: 0, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 12, rowGap: 2 },
+  frequencyWordSide: { flexGrow: 1, flexShrink: 1, flexBasis: 80, minWidth: 0, gap: 2 },
   frequencyWordColumn: {
     flex: 1,
     gap: 2,
@@ -2101,11 +2104,12 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: Colors.textSecondary,
   },
-  // A Common row: the word, its IPA and then its meaning (LYR-551, LYR-567). The meaning goes under only
-  // when a long word in a narrow column leaves it too little room; neither is ever cut
-  commonColumns: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: 8, rowGap: 2 },
-  commonWordSide: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: 8, maxWidth: '100%' },
-  commonMeaning: { flex: 1, minWidth: 100, fontSize: 13, color: Colors.textSecondary },
+  // A Common row: word, IPA and meaning in three columns, each the same width on every row (LYR-642).
+  // What doesn't fit wraps inside its column; nothing is ever cut
+  commonColumns: { flex: 1, flexDirection: 'row', alignItems: 'baseline', columnGap: 8 },
+  commonWord: { flexGrow: 10, flexShrink: 1, flexBasis: 0, minWidth: 0, ...webWordBreak },
+  commonIpa: { flexGrow: 11, flexShrink: 1, flexBasis: 0, minWidth: 0, ...webWordBreak },
+  commonMeaning: { flexGrow: 11, flexShrink: 1, flexBasis: 0, minWidth: 0, fontSize: 13, color: Colors.textSecondary, ...webWordBreak },
   frequencyIpa: {
     flexShrink: 1,
     fontSize: 13,

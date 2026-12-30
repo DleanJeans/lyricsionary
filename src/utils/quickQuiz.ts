@@ -6,6 +6,7 @@ import { contextTranslation } from './wordOfTheDay';
 import { findMeaningHighlight, findPickedHighlight } from './definitionHighlight';
 import { peekSynonyms } from './meaningSynonyms';
 import { isBelowA1 } from './skills';
+import { isSnippetBookId } from './snippets/ids';
 
 /** The sidebar's Quick quiz (LYR-480) asks only Review's pick-from-options types about a word and its line */
 export const QUICK_READ_TYPES = ['meaning', 'word-pick', 'lyric', 'lyric-blind'];
@@ -161,4 +162,10 @@ export function quickQuizSource(item: ReviewItem, songs: ReviewSong[], gapped = 
   const artist = unsaved ? unsaved.artistName : song?.artistName;
   const title = gapped && wordAt ? blankWord(name, line.slice(wordAt.start, wordAt.end)) : name;
   return artist ? `${title} · ${artist}` : title;
+}
+
+/** The icon before that name, as on a Words card: a song, a book or a snippet */
+export function quickQuizSourceIcon(item: ReviewItem): 'musical-note' | 'book' | 'chatbubble-ellipses' {
+  const bookId = item.unsaved ? undefined : lineContext(item)?.bookId;
+  return isSnippetBookId(bookId) ? 'chatbubble-ellipses' : bookId ? 'book' : 'musical-note';
 }

@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { WordEntry } from '../src/types';
 import { flushPendingQuizSaves, pendingQuizSaves, saveAfterPaint } from '../src/utils/pendingQuizSaves';
-import { gapLine, QUICK_QUIZ_TYPES, quickQuizHighlight, quickQuizItem, quickQuizSource, quickQuizTranslation, quickQuizWords, nextQuizLanguage, withAnswers, withGiven } from '../src/utils/quickQuiz';
+import { gapLine, QUICK_QUIZ_TYPES, quickQuizHighlight, quickQuizItem, quickQuizSource, quickQuizSourceIcon, quickQuizTranslation, quickQuizWords, nextQuizLanguage, withAnswers, withGiven } from '../src/utils/quickQuiz';
 import { dueWords } from '../src/utils/reviewQuiz';
 import { answerChanges, dueTypes } from '../src/utils/wordQuiz';
 import { holdReviewingWords, reviewingWords } from '../src/utils/reviewingWords';
@@ -70,6 +70,16 @@ describe('quick quiz', () => {
     expect(from({ bookId: 'b1', bookTitle: 'Le Petit Prince' })).toBe('Le Petit Prince');
     expect(from({})).toBeUndefined();
     expect(quickQuizSource({ ...item, line: undefined }, songs)).toBeUndefined();
+  });
+
+  it('puts a song, book or snippet icon before that name (LYR-631)', () => {
+    const item = { ...quickQuizItem(french, all, [])!, entry: french[0], line: 'Je vois porte', unsaved: undefined };
+    const from = (context: object) => quickQuizSourceIcon({ ...item, entry: { ...french[0], contexts: [{ context: 'Je vois porte', ...context }] } });
+    expect(from({ songId: 's1' })).toBe('musical-note');
+    expect(from({ bookId: 'b1' })).toBe('book');
+    expect(from({ bookId: 'snippet-1' })).toBe('chatbubble-ellipses');
+    // Another song's line, not saved from it
+    expect(quickQuizSourceIcon({ ...item, unsaved: { songId: 's2', songName: 'Chez moi', definition: 'door' } })).toBe('musical-note');
   });
 
   it('offers the next due language after the one just asked, never where Next word goes (LYR-526)', () => {

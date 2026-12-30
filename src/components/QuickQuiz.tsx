@@ -14,7 +14,7 @@ import { afterPaint } from '../utils/afterPaint';
 import { pointsEarned } from '../utils/earnedPoints';
 import { saveAfterPaint } from '../utils/pendingQuizSaves';
 import { useLoadTimer } from '../utils/loadTimer';
-import { gapLine, type GivenAnswers, LISTEN_SHARE, NO_LISTEN_MS, nextQuizLanguage, quickListenItem, quickQuizHighlight, quickQuizSource, quickQuizTranslation, quickQuizWords, quickReadItem, withAnswers, withGiven } from '../utils/quickQuiz';
+import { gapLine, type GivenAnswers, LISTEN_SHARE, NO_LISTEN_MS, nextQuizLanguage, quickListenItem, quickQuizHighlight, quickQuizSource, quickQuizSourceIcon, quickQuizTranslation, quickQuizWords, quickReadItem, withAnswers, withGiven } from '../utils/quickQuiz';
 import { audioState, preloadAudio } from '../utils/audioPreload';
 import { useReviewingWords } from '../utils/reviewingWords';
 import { dueWords, lineBoostIds, rebuildReviewQuiz, type ReviewItem } from '../utils/reviewQuiz';
@@ -326,7 +326,11 @@ export default function QuickQuiz({ onLeave }: { onLeave?: () => void }) {
           )
         ) : null}
         {translation ? <Text style={styles.hint}>{picked ? highlighted(translation, quickQuizHighlight(item, translation)) : translation}</Text> : null}
-        {source ? <Text style={styles.source}>{source}</Text> : null}
+        {source ? (
+          <Text style={styles.source}>
+            <Ionicons name={quickQuizSourceIcon(item)} size={12} color={Colors.textMuted} /> {source}
+          </Text>
+        ) : null}
         <View style={styles.options}>
           {item.quiz.options.map((option, i) => {
             const right = !!picked && i === item.quiz.answerIndex;

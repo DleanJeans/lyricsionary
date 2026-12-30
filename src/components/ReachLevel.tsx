@@ -1,15 +1,16 @@
 import { Ionicons } from '@expo/vector-icons';
-import React from 'react';
+import React, { useRef } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { getFlagForLanguage } from '../constants/languages';
 import { Colors, Radius, Tint } from '../constants/theme';
 import { startLevelReview } from '../navigation/levelReview';
 import type { TextSource } from '../types';
 import type { CefrProgress } from '../utils/cefr';
-import { CLOSE_ANSWERS, closerLabel, levelSkillName, nextLevelKind, readyLabel, reachEndText, wordsLeftLabel, type LevelTarget, type NextLevel } from '../utils/levelReview';
+import { CLOSE_ANSWERS, closerLabel, levelSkillName, nextLevelKind, readyLabel, reachEndText, shownStep, wordsLeftLabel, type LevelTarget, type NextLevel, type ShownStep } from '../utils/levelReview';
 import { nameOfLanguage } from '../utils/reviewGoal';
 import BusyTouchable from './BusyTouchable';
 import { CefrMiniBar } from './CefrLevel';
+import FoldAway from './FoldAway';
 import { Text } from './Text';
 
 const capital = (text: string) => text[0].toUpperCase() + text.slice(1);
@@ -59,9 +60,26 @@ export function NextLevelAction({ next, onStart }: { next: NextLevel | undefined
   return next ? <ReachButton next={next} onStart={onStart} /> : <View style={styles.room} />;
 }
 
-/** Over Review setup's skill selector: the nearest step of the languages there; `undefined` keeps its room while it's worked out */
-export function NextLevelStrip({ next, source }: { next: NextLevel | undefined; source?: TextSource }) {
-  if (!next) return <View style={[styles.strip, styles.stripRoom]} />;
+/**
+ * Over Review setup's skill selector: the nearest step of the languages there. It takes no room until there's one to
+ * show, then opens its place, and closes it when there's none (LYR-651). `gap` is the space under it, which folds too.
+ */
+export function NextLevelStrip({ next, working, wanted, source, gap }: { next: NextLevel | undefined; /** The steps are being worked out */ working: boolean; wanted: boolean; source?: TextSource; gap: number }) {
+  const last = useRef<ShownStep>({ open: false });
+  const shown = (last.current = shownStep(last.current, next, working, wanted));
+  return (
+    <FoldAway collapsed={!shown.open}>
+      {/* A card held while the steps are worked out again is not to be pressed */}
+      {shown.next && (
+        <View style={{ paddingBottom: gap }} pointerEvents={working ? 'none' : 'auto'}>
+          <Strip next={shown.next} source={source} />
+        </View>
+      )}
+    </FoldAway>
+  );
+}
+
+function Strip({ next, source }: { next: NextLevel; source?: TextSource }) {
   const skill = levelSkillName(next.skill);
   return (
     <View style={styles.strip}>
@@ -127,7 +145,6 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(162, 155, 254, 0.45)',
     backgroundColor: Tint.selected,
   },
-  stripRoom: { height: 54, borderColor: 'transparent', backgroundColor: 'transparent' },
   flag: { fontSize: 22 },
   texts: { flex: 1, minWidth: 0 },
   stripTitle: { fontSize: 14, fontWeight: '700', color: Colors.text },

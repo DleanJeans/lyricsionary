@@ -203,6 +203,22 @@ export function offeredLevel(levels: NextLevel[], picked: string[]): NextLevel |
     .sort((a, b) => KIND_ORDER[nextLevelKind(a)] - KIND_ORDER[nextLevelKind(b)] || a.answers - b.answers)[0];
 }
 
+/** The Reach card as drawn: whose step it shows, and whether it has its place */
+export interface ShownStep {
+  next?: NextLevel;
+  open: boolean;
+}
+
+/**
+ * Review setup's Reach card opens only once there's a step to show (LYR-651). One already shown stays while the steps are
+ * worked out again (another skill, an answer), and keeps what it showed while it closes.
+ */
+export function shownStep(last: ShownStep, found: NextLevel | undefined, working: boolean, wanted: boolean): ShownStep {
+  if (wanted && working) return last;
+  if (wanted && found) return { next: found, open: true };
+  return { next: last.next, open: false };
+}
+
 /** What a review that ran out of due words says of its step: "3.5 words closer to A0.5", and what's left */
 export function reachEndText(target: LevelTarget, left: { wordsLeft: number; known: number }, asked: number, next: NextLevel | null, now: number): { title: string; detail: string } {
   const closer = target.from === undefined ? 0 : left.known - target.from;

@@ -821,7 +821,9 @@ export default function ReviewSession(props: ReviewSessionProps) {
             </View>
               </>
             )}
-            {!!props.dueTotals && languages.length > 0 && skillsPicked.length > 0 && (!nextLevels || !!offered) && <NextLevelStrip next={offered} source={props.source} />}
+            {/* One box with the card below, so a closed Reach card leaves no gap */}
+            <View>
+            <NextLevelStrip next={offered} working={!nextLevels} wanted={!!props.dueTotals && languages.length > 0 && skillsPicked.length > 0} source={props.source} gap={6} />
             <View style={styles.priorityCard}>
               <Text style={styles.sectionLabel}>Skills</Text>
               <View style={{ flexDirection: 'row', gap: 8, marginTop: 4 }}>
@@ -842,6 +844,7 @@ export default function ReviewSession(props: ReviewSessionProps) {
                   );
                 })}
               </View>
+            </View>
             </View>
             <View style={[styles.priorityCard, styles.priorityRowCard]}>
               <View style={styles.priorityGroup}>

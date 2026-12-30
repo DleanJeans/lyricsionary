@@ -11,6 +11,6 @@ describe('Look up beside Next (LYR-392)', () => {
 describe('Next moving with Look up (LYR-516)', () => {
   it('keeps the row a native view, so Next\'s layout transition doesn\'t animate the row\'s own moves', () => {
     const source = readFileSync('src/components/ReviewSession.tsx', 'utf8');
-    expect(source).toMatch(/<View ref=\{actionsRef\} collapsable=\{false\} style=\{\[styles\.actions/);
+    expect(source).toMatch(/<View ref=\{actionsRef\} collapsable=\{false\} style=\{styles\.actions\}/);
   });
 });

@@ -62,7 +62,7 @@ describe('arrow and elements shown in part', () => {
   });
 
   it('knows every element a review answer can end on', () => {
-    expect(read('ReviewSession.tsx').match(/<BelowMark \/>/g)).toHaveLength(3);
+    expect(read('ReviewSession.tsx').match(/<BelowMark \/>/g)).toHaveLength(4);
     expect(read('WordQuiz.tsx').match(/<BelowMark \/>/g)).toHaveLength(2);
     expect(read('SayMore.tsx').match(/<BelowMark \/>/g)).toHaveLength(2);
     expect(read('SayItRow.tsx')).toContain('<BelowMark />');

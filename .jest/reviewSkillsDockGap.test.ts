@@ -26,11 +26,10 @@ describe('review skills strip gap above the buttons', () => {
 describe('review skills strip dock', () => {
   const src = readFileSync(join(__dirname, '../src/components/ReviewSession.tsx'), 'utf8');
 
-  it('sits under the buttons, so it stays put whether the quiz has a Check button or not', () => {
+  it('sits under Check, so it stays put whether the quiz has a Check button or not', () => {
     const strip = src.indexOf('<ReviewSkillsStrip entry=');
     expect(strip).toBeGreaterThan(src.indexOf('<PickCheckButton pick={pickCheck!}'));
-    expect(strip).toBeGreaterThan(src.indexOf('<Text style={styles.outlineText}>Look up</Text>'));
-    expect(src).toMatch(/style=\{\[styles\.skillsDock, \(checkShown \|\| nextShown\) && styles\.skillsDockUnderButtons, bottomPad\]\}>[\s\S]{0,200}<View style=\{\(checkShown \|\| nextShown\) && styles\.skillsDockSpace\}>\s*<ReviewSkillsStrip/);
+    expect(src).toMatch(/style=\{\[styles\.skillsDock, checkShown && styles\.skillsDockUnderButtons, bottomPad\]\}>[\s\S]{0,200}<View style=\{checkShown && styles\.skillsDockSpace\}>\s*<ReviewSkillsStrip/);
   });
 
   it('is never hidden and popped back in', async () => {
@@ -40,19 +39,28 @@ describe('review skills strip dock', () => {
   });
 });
 
-// LYR-163: Check turns into Next in one row, and Look up slides in from the left, instead of the row popping in
+// LYR-638: Look up and Next aren't docked, they scroll with the answered quiz. Check stays docked, so it's never under the fold
 describe('review answer buttons', () => {
   const src = readFileSync(join(__dirname, '../src/components/ReviewSession.tsx'), 'utf8');
-  const row = src.slice(src.indexOf('{(checkShown || nextShown) && ('), src.indexOf('panel={skillsDocked ? ('));
+  const scrolled = src.slice(src.indexOf('<MoreBelowScroll arrow='), src.indexOf('</MoreBelowScroll>'));
+  const split = scrolled.indexOf('usePanelHeld={');
+  const docked = scrolled.slice(0, split);
+  const content = scrolled.slice(split);
 
-  it('keeps one row through the answer, Check and Next in the same animated slot', () => {
-    expect(row).toMatch(/<Animated\.View layout=\{LinearTransition[^>]*style=\{styles\.mainAction\}>\s*\{nextShown \? \(/);
-    expect(row).toContain('<PickCheckButton pick={pickCheck!}');
-    expect(row).not.toMatch(/<Reveal /);
+  it('end the scrolling quiz, after the question', () => {
+    expect(content.indexOf('<QuizResumedContext.Provider')).toBeLessThan(content.indexOf('ref={actionsRef}'));
+    expect(content).toContain('<Text style={styles.outlineText}>Look up</Text>');
+    expect(content).toContain('onPress={goNext}');
+    expect(docked).not.toContain('onPress={goNext}');
+    expect(docked).toContain('<PickCheckButton pick={pickCheck!}');
+  });
+
+  it('get the more below arrow while they are under the fold', () => {
+    expect(content).toMatch(/ref=\{actionsRef\}[\s\S]{0,200}<BelowMark \/>/);
   });
 
   it('slides Look up in from off the left edge', () => {
-    expect(row).toMatch(/entering=\{SlideInLeft[^}]*\}>\s*<BusyTouchable[^>]*\n\s*style=\{\[styles\.button, styles\.outlineButton, styles\.actionButton\]\}/);
-    expect(row.indexOf('SlideInLeft')).toBeLessThan(row.indexOf('styles.mainAction'));
+    expect(content).toMatch(/entering=\{SlideInLeft[^}]*\}>\s*<BusyTouchable[^>]*\n\s*style=\{\[styles\.button, styles\.outlineButton, styles\.actionButton\]\}/);
+    expect(content.indexOf('SlideInLeft')).toBeLessThan(content.indexOf('styles.mainAction'));
   });
 });

@@ -162,7 +162,7 @@ type Props = ScrollViewProps & {
   arrow: boolean;
   wrapStyle?: StyleProp<ViewStyle>;
   handle?: React.Ref<MoreBelowHandle>;
-  /** What sits under the scroll: the progress bar and Look up / Next */
+  /** What sits under the scroll: the progress bar and Check */
   footer?: React.ReactNode;
   /**
    * The Skills panel, under the footer. While there are FollowedCards it goes down with them as far as the quiz is

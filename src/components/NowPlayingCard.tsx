@@ -112,8 +112,8 @@ export default function NowPlayingCard({
       <SongProgress playback={playback} color={accent} />
       {error && <Text style={styles.error}>{error}</Text>}
       <View style={styles.buttons}>
-        <TouchableOpacity style={[styles.button, styles.primary]} onPress={onOpen} accessibilityRole="button" accessibilityLabel={saved ? 'Learn' : 'Get lyrics'}>
-          <Text style={styles.buttonText}>{saved ? 'Learn' : 'Get lyrics'}</Text>
+        <TouchableOpacity style={[styles.button, styles.primary]} onPress={onOpen} accessibilityRole="button" accessibilityLabel={saved ? 'Open' : 'Get lyrics'}>
+          <Text style={styles.buttonText}>{saved ? 'Open' : 'Get lyrics'}</Text>
         </TouchableOpacity>
         <TouchableOpacity style={styles.button} onPress={() => void toggle()} accessibilityRole="button" accessibilityLabel={playback.isPlaying ? 'Pause' : 'Play'}>
           <Ionicons name={playback.isPlaying ? 'pause' : 'play'} size={15} color={Colors.text} />

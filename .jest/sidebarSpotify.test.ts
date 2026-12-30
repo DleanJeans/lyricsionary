@@ -32,7 +32,7 @@ describe('the web sidebar holds the Spotify playing bar', () => {
     expect(src).toContain("sidebarAction: { alignSelf: 'center' }");
   });
 
-  it('says Open on web and Learn on phones', () => {
-    expect(read('components/SpotifyNowPlaying.tsx')).toContain("isWeb ? 'Open' : 'Learn'");
+  it('says Open on web and phones alike (LYR-632)', () => {
+    expect(read('components/SpotifyNowPlaying.tsx')).toContain("saved ? 'Open' : 'Get lyrics'");
   });
 });

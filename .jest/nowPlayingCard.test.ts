@@ -10,9 +10,9 @@ describe('the now-playing card (LYR-618)', () => {
     expect(src).toMatch(/Platform\.OS (!==|===) 'web'/);
   });
 
-  it('has Learn or Get lyrics, Pause or Play, and the song progress', () => {
+  it('has Open or Get lyrics, Pause or Play, and the song progress', () => {
     const src = read('components/NowPlayingCard.tsx');
-    expect(src).toContain("saved ? 'Learn' : 'Get lyrics'");
+    expect(src).toContain("saved ? 'Open' : 'Get lyrics'");
     expect(src).toContain("playback.isPlaying ? 'Pause' : 'Play'");
     expect(src).toContain('<SongProgress');
     expect(src).not.toContain('numberOfLines');

@@ -34,6 +34,7 @@ export default function SpotifyNowPlaying({
   compact = false,
   paused = false,
   card = false,
+  onCardSong,
 }: {
   onOpen: (song: Song) => void;
   onFetch: (songName: string, artistName: string) => void;
@@ -44,6 +45,8 @@ export default function SpotifyNowPlaying({
   paused?: boolean;
   /** The Library's card above the saved songs, instead of the bar (LYR-618) */
   card?: boolean;
+  /** The saved song on the card, or null: its list leaves it out (LYR-632). Pass a stable function */
+  onCardSong?: (songId: string | null) => void;
 }) {
   const source = useStore((s) => s.musicSource);
   // YouTube only plays a song already open in Learn
@@ -81,10 +84,16 @@ export default function SpotifyNowPlaying({
     }, [connected, paused, source, card]),
   );
 
-  if (!connected || !playback?.trackName) return null;
-  const trackKey = `${playback.trackName}\n${playback.artists}`;
-  if (!playback.isPlaying && !(card && pausedHere === trackKey)) return null;
-  const saved = songs.find((s) => isSameTrack(s.songName, s.artistName ?? '', playback.trackName, playback.artists));
+  const trackKey = playback ? `${playback.trackName}\n${playback.artists}` : '';
+  const shows = connected && !!playback?.trackName && (playback.isPlaying || (card && pausedHere === trackKey));
+  const saved = shows ? songs.find((s) => isSameTrack(s.songName, s.artistName ?? '', playback.trackName, playback.artists)) : undefined;
+  const cardSongId = card ? (saved?.id ?? null) : null;
+  useEffect(() => {
+    onCardSong?.(cardSongId);
+    return () => onCardSong?.(null);
+  }, [cardSongId, onCardSong]);
+
+  if (!playback || !shows) return null;
   // It lists every artist; the first one is what a lyrics search needs
   const firstArtist = playback.artists.split(', ')[0] ?? '';
 
@@ -115,7 +124,7 @@ export default function SpotifyNowPlaying({
     );
   }
 
-  const action = <Text style={styles.action}>{saved ? (isWeb ? 'Open' : 'Learn') : 'Get lyrics'}</Text>;
+  const action = <Text style={styles.action}>{saved ? 'Open' : 'Get lyrics'}</Text>;
   const spotifyLabel = <Text style={[styles.label, { color: accent }]}>{`Playing on ${playingOn(MUSIC_SOURCES[source], playback.appName)}`}</Text>;
   const track = (
     <Text style={styles.track}>

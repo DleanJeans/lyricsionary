@@ -33,6 +33,7 @@ import { useSnippets } from '../store/useSnippets';
 import { useSongCovers } from '../store/useSongCovers';
 import { libraryItems, matchesItem, type LibraryItem } from '../utils/libraryItems';
 import { libraryRouteOf } from '../utils/navTabs';
+import { withoutPlaying } from '../utils/nowPlayingList';
 import { TEXT_KIND_ICONS, TEXT_KIND_LABELS } from '../utils/textKinds';
 import { snippetDate } from '../utils/snippets/snippets';
 import { coverKeyOf, shownCover } from '../utils/songCover';
@@ -193,12 +194,17 @@ export default function LibraryScreen() {
     [navigation],
   );
 
+  // The song on the Now playing card isn't listed again under it (LYR-632)
+  const [cardSong, setCardSong] = useState<string | null>(null);
+  const listed = useMemo(() => withoutPlaying(shown, cardSong, quizLockedSong, (item) => (item.kind === 'song' ? item.id : undefined)), [shown, cardSong, quizLockedSong]);
+
   // What's playing, as a card above the saved ones (LYR-618). On web it's in the sidebar (SidebarSpotify)
   const nowPlaying = useMemo(
     () =>
       Platform.OS === 'web' || listQuery.trim() ? null : (
         <SpotifyNowPlaying
           card
+          onCardSong={setCardSong}
           onOpen={(song) => openSongCard(song, navigation)}
           onFetch={(songName, artistName) => navigation.navigate('Editor', { autoFetchSong: { songName, artistName } })}
         />
@@ -211,7 +217,7 @@ export default function LibraryScreen() {
       <HidingList
         {...hiding.listProps}
         key={columns}
-        data={shown}
+        data={listed}
         keyExtractor={(item) => `${item.kind}:${item.id}`}
         numColumns={columns}
         columnWrapperStyle={columns > 1 ? styles.columns : undefined}
@@ -236,7 +242,7 @@ export default function LibraryScreen() {
         )}
       />
     ),
-    [shown, columns, bottomInset, hiding.top, hiding.listProps, progress, quizLockedSong, downloading, reimporting, open, hold, onViewableItemsChanged, coverOf, nowPlaying],
+    [listed, columns, bottomInset, hiding.top, hiding.listProps, progress, quizLockedSong, downloading, reimporting, open, hold, onViewableItemsChanged, coverOf, nowPlaying],
   );
 
   const toggleSearch = () => {

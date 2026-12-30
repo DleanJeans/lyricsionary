@@ -47,6 +47,7 @@ import { useSongCovers } from '../store/useSongCovers';
 import { coverKeyOf, shownCover } from '../utils/songCover';
 import ProgressRing from '../components/ProgressRing';
 import SpotifyNowPlaying from '../components/SpotifyNowPlaying';
+import { withoutPlaying } from '../utils/nowPlayingList';
 import SpotifyPlaylists from '../components/SpotifyPlaylists';
 import { buildReviewItems, canReview, dueWords } from '../utils/reviewQuiz';
 import { isQuizSongLocked } from '../utils/quizSongLock';
@@ -626,6 +627,11 @@ export default function SongsScreen() {
       )
     : languageFilteredSongs, [languageFilteredSongs, listQuery]);
 
+  // The song on the Now playing card isn't listed again under it (LYR-632); a search and Archived list everything
+  const [cardSong, setCardSong] = useState<string | null>(null);
+  const hiddenSong = listQuery.trim() || (archivedCount && showArchived) ? null : cardSong;
+  const listedSongs = useMemo(() => withoutPlaying(filteredSongs, hiddenSong, quizLockedSong, (song) => song.id), [filteredSongs, hiddenSong, quizLockedSong]);
+
   // The songs on screen and the next few, a few at a time, once the ones before them are drawn
   useEffect(() => {
     if (!counting || !onScreen.length) return;
@@ -799,6 +805,7 @@ export default function SongsScreen() {
         {Platform.OS !== 'web' && (
           <SpotifyNowPlaying
             card
+            onCardSong={setCardSong}
             onOpen={(song) => handlePressSong(song)}
             onFetch={(songName, artistName) => navigation.navigate('Editor', { autoFetchSong: { songName, artistName } })}
           />
@@ -842,7 +849,7 @@ export default function SongsScreen() {
               {...hiding.listProps}
               key={numColumns}
               numColumns={numColumns}
-              data={filteredSongs}
+              data={listedSongs}
               extraData={[quizLockedSong, coverEntries, coversFailed]}
               keyExtractor={(item) => item.id}
               renderItem={renderSong}

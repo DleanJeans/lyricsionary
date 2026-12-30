@@ -2,6 +2,8 @@ import { readFileSync } from 'node:fs';
 import { changelogFromLog, parseSubject } from '../scripts/changelog';
 import { changelogRows } from '../src/utils/changelog';
 import { hasNewBundle } from '../src/utils/webUpdate';
+import { isOwner } from '../src/utils/owner';
+import { planeUrl } from '../src/utils/planeLink';
 
 describe('changelog from commit messages (LYR-644)', () => {
   it('reads the screen and description', () => {
@@ -43,5 +45,28 @@ describe('web update check', () => {
     const deployed = '<script src="/_expo/static/js/web/index-1.js" defer></script>';
     expect(hasNewBundle(`<script src="https://accounts.google.com/gsi/client"></script>${deployed}`, deployed)).toBe(false);
     expect(hasNewBundle(deployed, deployed.replace('index-1', 'index-2'))).toBe(true);
+  });
+});
+
+describe('ticket codes and Plane links (LYR-644)', () => {
+  it('are for the owner only', () => {
+    expect(isOwner('dleanjeans@gmail.com')).toBe(true);
+    expect(isOwner('DLeanJeans@Gmail.com')).toBe(true);
+    expect(isOwner('someone@gmail.com')).toBe(false);
+    expect(isOwner(null)).toBe(false);
+    const source = readFileSync('src/screens/ChangelogScreen.tsx', 'utf8');
+    expect(source).toContain('if (!owner) return <View');
+  });
+
+  it('open the ticket by its id, or by its code when the id is missing', () => {
+    expect(planeUrl('LYR-644')).toMatch(/issues\/2ee9e89c-0b06-4997-b7a8-96cda06d8d39$/);
+    expect(planeUrl('LYR-99999')).toMatch(/issues\/\?workItem=LYR-99999$/);
+  });
+
+  it("don't repeat a shared commit's card without the codes", () => {
+    const changes = [{ area: 'Words', text: 'Three columns' }];
+    const entries = [{ code: 'LYR-642', at: 0, changes }, { code: 'LYR-643', at: 0, changes }];
+    expect(changelogRows(entries, 0, false)).toHaveLength(2);
+    expect(changelogRows(entries, 0)).toHaveLength(3);
   });
 });

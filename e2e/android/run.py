@@ -32,8 +32,10 @@ def alive(where):
 
 
 def seed():
+    # The empty app opens on the setup of a new profile (LYR-610)
     device.launch()
-    wait(r'(Books|Songs|Learn)', 120)
+    wait(r"What's your native language\?", 120)
+    device.screenshot('00-setup')
     time.sleep(5)
     device.stop()
     device.write_storage(fixtures.song_storage())

@@ -14,7 +14,7 @@ import { afterPaint } from '../utils/afterPaint';
 import { pointsEarned } from '../utils/earnedPoints';
 import { saveAfterPaint } from '../utils/pendingQuizSaves';
 import { useLoadTimer } from '../utils/loadTimer';
-import { gapLine, type GivenAnswers, LISTEN_SHARE, NO_LISTEN_MS, nextQuizLanguage, quickListenItem, quickQuizHighlight, quickQuizTranslation, quickQuizWords, quickReadItem, withAnswers, withGiven } from '../utils/quickQuiz';
+import { gapLine, type GivenAnswers, LISTEN_SHARE, NO_LISTEN_MS, nextQuizLanguage, quickListenItem, quickQuizHighlight, quickQuizSource, quickQuizTranslation, quickQuizWords, quickReadItem, withAnswers, withGiven } from '../utils/quickQuiz';
 import { audioState, preloadAudio } from '../utils/audioPreload';
 import { useReviewingWords } from '../utils/reviewingWords';
 import { dueWords, lineBoostIds, rebuildReviewQuiz, type ReviewItem } from '../utils/reviewQuiz';
@@ -291,6 +291,8 @@ export default function QuickQuiz({ onLeave }: { onLeave?: () => void }) {
     // Once answered, the line's translation whatever was asked; before that only a gap quiz's hint
     const other = picked ? nextQuizLanguage(languages, language, nextLanguage) : undefined;
     const translation = (picked && item.wordAt ? quickQuizTranslation(item, songs) : undefined) ?? (gap && !item.noTranslation ? item.hint : undefined);
+    const lineShown = !!item.line && !!item.wordAt && ((!listen && !item.lineAfter) || !!picked);
+    const source = lineShown ? quickQuizSource(item, songs, gap && !picked) : undefined;
     return (
       <>
         {listen ? (
@@ -312,7 +314,7 @@ export default function QuickQuiz({ onLeave }: { onLeave?: () => void }) {
             <Text style={styles.hint}>{item.line && !item.lineAfter ? 'What does it mean here?' : 'What does it mean?'}</Text>
           </View>
         )}
-        {item.line && item.wordAt && ((!listen && !item.lineAfter) || picked) ? (
+        {lineShown && item.line && item.wordAt ? (
           gap && !picked ? (
             <Text style={styles.line}>{gapLine(item.line, item.wordAt)}</Text>
           ) : (
@@ -324,6 +326,7 @@ export default function QuickQuiz({ onLeave }: { onLeave?: () => void }) {
           )
         ) : null}
         {translation ? <Text style={styles.hint}>{picked ? highlighted(translation, quickQuizHighlight(item, translation)) : translation}</Text> : null}
+        {source ? <Text style={styles.source}>{source}</Text> : null}
         <View style={styles.options}>
           {item.quiz.options.map((option, i) => {
             const right = !!picked && i === item.quiz.answerIndex;
@@ -450,6 +453,7 @@ const styles = StyleSheet.create({
   // Nested Text resets its font size, so each piece of the line repeats it
   line: { fontSize: 15, color: Colors.text, fontStyle: 'italic' },
   lineWord: { fontWeight: '700', color: Colors.primaryLight },
+  source: { fontSize: 12, color: Colors.textMuted },
   // Two to a row; a long option wraps inside its cell, whose row grows with it
   options: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   option: { flexBasis: '45%', flexGrow: 1, justifyContent: 'center', borderWidth: 1, borderColor: Colors.border, borderRadius: Radius.tile, backgroundColor: Colors.surfaceLight, paddingVertical: 9, paddingHorizontal: 8 },

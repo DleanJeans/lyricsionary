@@ -4,7 +4,8 @@ import * as Notifications from 'expo-notifications';
 import { useEffect, useRef } from 'react';
 import type { WordEntry } from '../types';
 import { isLanguageExcluded, useStore } from '../store/useStore';
-import { buildReviewItems, dueWords, type ReviewItem } from '../utils/reviewQuiz';
+import { quickQuizSource } from '../utils/quickQuiz';
+import { buildReviewItems, dueWords, type ReviewItem, type ReviewSong } from '../utils/reviewQuiz';
 import { accentPoints, answerChanges, checkTypedAnswer, type QuizKind } from '../utils/wordQuiz';
 import { mustCapitalize } from '../languages/german/nouns';
 import { allowReviewReminders } from './reviewReminder';
@@ -56,12 +57,13 @@ export function nextQuizTime(now: number, everyHours: number): number {
   return time.getTime();
 }
 
-/** The line with the word blanked out, or the word's meaning question when it has no line */
-function questionFor(item: ReviewItem, typed: boolean): string {
+/** The line with the word blanked out and the song it's from, or the word's meaning question when it has no line */
+export function questionFor(item: ReviewItem, typed: boolean, songs: ReviewSong[]): string {
   if (item.way === 'word') return `Which word means "${item.target?.answer}"?`;
   if (item.kind === 'meaning' || !item.line || !item.wordAt) return `What does "${item.entry.word}" mean?`;
   const gapped = `${item.line.slice(0, item.wordAt.start)}_____${item.line.slice(item.wordAt.end)}`;
-  return `${typed ? 'Type the missing word' : 'Which word is missing?'}\n${gapped}${item.hint ? `\n${item.hint}` : ''}`;
+  const source = quickQuizSource(item, songs, true);
+  return `${typed ? 'Type the missing word' : 'Which word is missing?'}\n${gapped}${item.hint ? `\n${item.hint}` : ''}${source ? `\n♪ ${source}` : ''}`;
 }
 
 /** The first due word that fits in a notification: a meaning or lyric quiz, with no audio, IPA or speaking */
@@ -110,7 +112,7 @@ async function prepareQuiz(words: WordEntry[], time: number, prefix: string): Pr
       : shown.options.map((text, i) => ({ identifier: `${OPTION_ACTION}${i}`, buttonTitle: text, options: { opensAppToForeground: false } }))
   );
   const data: QuizData = { wordId: item.entry.id, kind: item.kind, typed, typeId: item.typeId, ...shown, profile: await openProfile() };
-  return { title: withLanguageFlag('Quick word', item.entry.language), body: questionFor(item, typed), categoryIdentifier: category, data };
+  return { title: withLanguageFlag('Quick word', item.entry.language), body: questionFor(item, typed, useStore.getState().songs), categoryIdentifier: category, data };
 }
 
 /** Replaces the scheduled quiz with one for the next time, or none when it's off or nothing's due */

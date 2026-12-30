@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { WordEntry } from '../src/types';
 import { flushPendingQuizSaves, pendingQuizSaves, saveAfterPaint } from '../src/utils/pendingQuizSaves';
-import { gapLine, QUICK_QUIZ_TYPES, quickQuizHighlight, quickQuizItem, quickQuizTranslation, quickQuizWords, nextQuizLanguage, withAnswers, withGiven } from '../src/utils/quickQuiz';
+import { gapLine, QUICK_QUIZ_TYPES, quickQuizHighlight, quickQuizItem, quickQuizSource, quickQuizTranslation, quickQuizWords, nextQuizLanguage, withAnswers, withGiven } from '../src/utils/quickQuiz';
 import { dueWords } from '../src/utils/reviewQuiz';
 import { answerChanges, dueTypes } from '../src/utils/wordQuiz';
 import { holdReviewingWords, reviewingWords } from '../src/utils/reviewingWords';
@@ -54,6 +54,22 @@ describe('quick quiz', () => {
     expect(quickQuizTranslation(item, [song])).toBe('I see a door');
     expect(quickQuizTranslation({ ...item, unsaved: { songId: 's2', songName: 'x', translation: 'other', definition: 'door' } }, [])).toBe('other');
     expect(quickQuizTranslation({ ...item, line: undefined }, [song])).toBeUndefined();
+  });
+
+  it("names the line's song and artist, without giving the missing word away (LYR-631)", () => {
+    const porte = { ...french[0], contexts: [{ context: 'Je vois porte', definition: 'door', songId: 's1' }] };
+    const item = { ...quickQuizItem(french, all, [])!, entry: porte, line: 'Je vois porte', wordAt: { start: 8, end: 13 }, unsaved: undefined };
+    const songs = [{ id: 's1', songName: 'La porte bleue', artistName: 'Zaz' }];
+    expect(quickQuizSource(item, songs)).toBe('La porte bleue · Zaz');
+    expect(quickQuizSource(item, songs, true)).toBe('La _____ bleue · Zaz');
+    // Another song's line, not saved from it
+    expect(quickQuizSource({ ...item, unsaved: { songId: 's2', songName: 'Chez moi', artistName: 'Camille', definition: 'door' } }, songs)).toBe('Chez moi · Camille');
+    // A song no longer in the library keeps the name saved with the word, and a book line names the book
+    const from = (context: object) => quickQuizSource({ ...item, entry: { ...porte, contexts: [{ context: 'Je vois porte', ...context }] } }, []);
+    expect(from({ songId: 'gone', songName: 'Ancienne' })).toBe('Ancienne');
+    expect(from({ bookId: 'b1', bookTitle: 'Le Petit Prince' })).toBe('Le Petit Prince');
+    expect(from({})).toBeUndefined();
+    expect(quickQuizSource({ ...item, line: undefined }, songs)).toBeUndefined();
   });
 
   it('offers the next due language after the one just asked, never where Next word goes (LYR-526)', () => {

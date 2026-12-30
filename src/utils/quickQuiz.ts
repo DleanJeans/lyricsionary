@@ -136,9 +136,29 @@ export function quickQuizHighlight(item: ReviewItem, translation: string): Array
   return findPickedHighlight(translation, context) ?? findMeaningHighlight(translation, definitions, synonyms);
 }
 
+const blankWord = (text: string, word: string) => {
+  const escaped = word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return text.replace(new RegExp(`(?<![\\p{L}\\p{N}])${escaped}(?![\\p{L}\\p{N}])`, 'giu'), '_____');
+};
+
 /** The line with every whole-word copy of the word blanked out */
 export function gapLine(line: string, wordAt: { start: number; end: number }): string {
-  const word = line.slice(wordAt.start, wordAt.end);
-  const escaped = word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  return line.replace(new RegExp(`(?<![\\p{L}\\p{N}])${escaped}(?![\\p{L}\\p{N}])`, 'giu'), '_____');
+  return blankWord(line, line.slice(wordAt.start, wordAt.end));
+}
+
+/**
+ * Where the question's line is from, shown with it: "Song · Artist", or the book or snippet it was saved from.
+ * With `gapped` (the missing word not picked yet), a title that has the word doesn't give it away
+ */
+export function quickQuizSource(item: ReviewItem, songs: ReviewSong[], gapped = false): string | undefined {
+  const { line, wordAt, unsaved } = item;
+  if (!line) return undefined;
+  const context = lineContext(item);
+  const songId = unsaved?.songId ?? context?.songId;
+  const song = songs.find((s) => s.id === songId);
+  const name = unsaved ? unsaved.songName : context?.songName || song?.songName || context?.bookTitle;
+  if (!name) return undefined;
+  const artist = unsaved ? unsaved.artistName : song?.artistName;
+  const title = gapped && wordAt ? blankWord(name, line.slice(wordAt.start, wordAt.end)) : name;
+  return artist ? `${title} · ${artist}` : title;
 }

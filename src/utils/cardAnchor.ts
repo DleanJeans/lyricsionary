@@ -36,20 +36,20 @@ export function findAnchorBlock<T extends AnchorableBlock>(blocks: T[], anchor: 
 
 /**
  * LYR-564: where to scroll so a card being edited stays put after what's above it grew by `growth` (shrank when
- * negative). Shrinking by more than was scrolled gets blank room on top instead.
+ * negative). Shrinking by more than was scrolled moves the card up: blank room never shows on top (LYR-637).
  */
 export function keptScroll(scrollY: number, spacer: number, growth: number, viewportHeight: number) {
   const raw = Math.round(scrollY - spacer + growth);
   const next = Math.max(0, raw);
-  return { spacer: Math.max(0, -raw), scrollY: next, minHeight: next + viewportHeight };
+  return { scrollY: next, minHeight: next + viewportHeight };
 }
 
 /**
- * LYR-564: the same place reached with as little scrolling as can be from `scrollY`: blank room above takes up the rest.
- * `by` is what's left to scroll.
+ * LYR-564: the same place reached with as little scrolling as can be from `scrollY`: blank room above, scrolled past
+ * out of view, takes up the rest. `by` is what's left to scroll.
  */
-export function pagePlace(next: { spacer: number; scrollY: number }, scrollY: number): { spacer: number; by: number } {
-  const spacer = next.spacer - next.scrollY + scrollY;
+export function pagePlace(next: { scrollY: number }, scrollY: number): { spacer: number; by: number } {
+  const spacer = scrollY - next.scrollY;
   return spacer < 0 ? { spacer: 0, by: -spacer } : { spacer, by: 0 };
 }
 
@@ -85,11 +85,10 @@ export function heightOf(view: unknown): number | undefined {
 
 /**
  * Where to scroll so a card at `cardY` in the details sits `offset` below the top of the screen again.
- * A page with less above the card than that gets blank room on top (`spacer`), and a short one is made
- * tall enough to scroll that far (`minHeight`).
+ * A page with less above the card than that shows the card higher rather than blank room on top (LYR-637), and a
+ * short one is made tall enough to scroll that far (`minHeight`).
  */
 export function anchorScroll(cardY: number, offset: number, viewportHeight: number) {
-  const spacer = Math.max(0, Math.round(offset - cardY));
-  const scrollY = Math.max(0, Math.round(cardY + spacer - offset));
-  return { spacer, scrollY, minHeight: scrollY + viewportHeight };
+  const scrollY = Math.max(0, Math.round(cardY - offset));
+  return { scrollY, minHeight: scrollY + viewportHeight };
 }

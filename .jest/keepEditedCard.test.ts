@@ -4,22 +4,25 @@ import { keptScroll, pagePlace, staysPut, topIn } from '../src/utils/cardAnchor'
 
 describe('LYR-564 the edited card stays put while Meanings rows come and go', () => {
   it('scrolls by as much as what is above grew or shrank', () => {
-    expect(keptScroll(300, 0, 46, 800)).toEqual({ spacer: 0, scrollY: 346, minHeight: 1146 });
-    expect(keptScroll(300, 0, -46, 800)).toEqual({ spacer: 0, scrollY: 254, minHeight: 1054 });
+    expect(keptScroll(300, 0, 46, 800)).toEqual({ scrollY: 346, minHeight: 1146 });
+    expect(keptScroll(300, 0, -46, 800)).toEqual({ scrollY: 254, minHeight: 1054 });
   });
 
-  it('adds blank room on top when there is less scrolled than it shrank, and gives it back', () => {
-    expect(keptScroll(10, 0, -46, 800)).toEqual({ spacer: 36, scrollY: 0, minHeight: 800 });
-    expect(keptScroll(0, 36, 46, 800)).toEqual({ spacer: 0, scrollY: 10, minHeight: 810 });
+  it('moves the card up rather than add blank room on top when there is less scrolled than it shrank (LYR-637)', () => {
+    expect(keptScroll(10, 0, -46, 800)).toEqual({ scrollY: 0, minHeight: 800 });
+    // Room a phone has scrolled past doesn't count as part of what is above
+    expect(keptScroll(100, 36, 46, 800)).toEqual({ scrollY: 110, minHeight: 910 });
   });
 
-  it('scrolls a phone only by what the blank room above cannot take', () => {
-    // Meanings went: the room grows, no scroll
-    expect(pagePlace({ spacer: 89, scrollY: 0 }, 136)).toEqual({ spacer: 225, by: 0 });
+  it('scrolls a phone only by what the blank room scrolled past above cannot take', () => {
+    // Meanings went: the room grows, no scroll, all of it out of view
+    expect(pagePlace({ scrollY: 0 }, 136)).toEqual({ spacer: 136, by: 0 });
     // They came back: the room shrinks
-    expect(pagePlace({ spacer: 0, scrollY: 48 }, 136)).toEqual({ spacer: 88, by: 0 });
+    expect(pagePlace({ scrollY: 48 }, 136)).toEqual({ spacer: 88, by: 0 });
     // More than there's room for: the page scrolls by the rest
-    expect(pagePlace({ spacer: 0, scrollY: 48 }, 0)).toEqual({ spacer: 0, by: 48 });
+    expect(pagePlace({ scrollY: 48 }, 0)).toEqual({ spacer: 0, by: 48 });
+    // Never blank room in view: none when the page is at its top
+    expect(pagePlace({ scrollY: 0 }, 0)).toEqual({ spacer: 0, by: 0 });
   });
 
   it('is asked for by every edit in a card, and animates the rows', () => {

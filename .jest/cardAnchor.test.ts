@@ -4,15 +4,15 @@ import { openWordDetails, useEmbeddedLookup } from '../src/navigation/embeddedLo
 
 describe('keeping a context card in place across a lookup (LYR-259)', () => {
   it('scrolls so the card sits where it was', () => {
-    expect(anchorScroll(500, 120, 700)).toEqual({ spacer: 0, scrollY: 380, minHeight: 1080 });
+    expect(anchorScroll(500, 120, 700)).toEqual({ scrollY: 380, minHeight: 1080 });
   });
 
-  it('makes room above a card with less over it than before', () => {
-    expect(anchorScroll(300, 450, 700)).toEqual({ spacer: 150, scrollY: 0, minHeight: 700 });
+  it('shows a card with less over it than before higher, with no blank room above (LYR-637)', () => {
+    expect(anchorScroll(300, 450, 700)).toEqual({ scrollY: 0, minHeight: 700 });
   });
 
   it('keeps a card that was scrolled partly off the top there', () => {
-    expect(anchorScroll(300, -40, 700)).toEqual({ spacer: 0, scrollY: 340, minHeight: 1040 });
+    expect(anchorScroll(300, -40, 700)).toEqual({ scrollY: 340, minHeight: 1040 });
   });
 
   it('finds the card of the same line, preferring the same word of it', () => {

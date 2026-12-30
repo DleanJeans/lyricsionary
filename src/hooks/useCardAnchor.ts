@@ -134,8 +134,8 @@ export function useCardAnchor(
     if (SCROLLS_AT_ONCE) {
       // Room already made at the bottom stays, so Save sliding in under the page doesn't draw it again
       const minHeight = scrollY.current === next.scrollY ? Math.max(now.minHeight, next.minHeight) : next.minHeight;
-      if (pad.current.key !== key || now.spacer !== next.spacer || now.minHeight !== minHeight) {
-        pad.current = { key, spacer: next.spacer, drawn: 0, minHeight };
+      if (pad.current.key !== key || now.spacer || now.minHeight !== minHeight) {
+        pad.current = { key, spacer: 0, drawn: 0, minHeight };
         drawPad.current?.();
       }
       scrollY.current = next.scrollY;
@@ -196,7 +196,7 @@ export function useCardAnchor(
     if (!visible || !held || held.key !== key || held.touched || Date.now() > held.until) {
       if (top === undefined || !before || before.key !== key || Math.abs(top - before.y) < 0.5) return;
       const editing = kept.current?.key === key && Date.now() <= kept.current.until;
-      // Blank room above gives way first
+      // Blank room scrolled past above gives way first
       if (!editing && !room && !staysPut(before.y, scrollY.current)) return;
       place(key, keptScroll(scrollY.current, room, top - before.y, viewportHeight.current));
       return;

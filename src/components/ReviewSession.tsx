@@ -1630,7 +1630,6 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
             footer={buildingShown || checkShown ? (
               <>
                 {buildingShown ? <QuizBuildingBar building={growing!} inline={inline} below={(!!pickCheck || skillsDocked) && !finished} /> : null}
-                {checkShown && pickCheck?.bonus ? <QuickBonusBar key={`bonus-${item!.entry.id}-${isRetry}`} {...pickCheck.bonus} /> : null}
                 {checkShown && (
                   <View style={[styles.actions, !skillsDocked && bottomPad]}>
                     <PickCheckButton pick={pickCheck!} style={{ flex: 1 }} />
@@ -1643,6 +1642,8 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
               <View key={`${item.entry.id}-${isRetry}`} style={[styles.skillsDock, checkShown && styles.skillsDockUnderButtons, bottomPad]}>
                 {/* Its space under the buttons goes down with it, so they end up close to the bottom (LYR-413) */}
                 <View style={checkShown && styles.skillsDockSpace}>
+                  {/* The Quick Bonus countdown sits on the skills it would add to */}
+                  {checkShown && pickCheck?.bonus ? <QuickBonusBar key={`bonus-${item.entry.id}-${isRetry}`} style={styles.dockBonus} {...pickCheck.bonus} /> : null}
                   <ReviewSkillsStrip entry={shownEntry?.id === item.entry.id ? shownEntry : item.entry} typeId={item.typeId} practice={isRetry || !!preview} quick={shownEntry?.id === item.entry.id && !isRetry ? shown?.quick : undefined} answered={answered} asked={typeTag?.asked} />
                 </View>
               </View>
@@ -3147,6 +3148,7 @@ const styles = StyleSheet.create({
   // Under Check: the space between them is inside what slides down, in place of the column's gap (LYR-153, LYR-163, LYR-413)
   skillsDockUnderButtons: { marginTop: -REVIEW_CARD_GAP },
   skillsDockSpace: { paddingTop: SKILLS_DOCK_GAP },
+  dockBonus: { marginBottom: 8 },
   actions: { flexDirection: 'row', alignSelf: 'stretch', gap: 10 },
   // Next, taking the row's width beside Look up (LYR-163)
   mainAction: { flex: 1, flexDirection: 'row' },

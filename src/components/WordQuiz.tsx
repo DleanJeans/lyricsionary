@@ -904,12 +904,12 @@ function Step({ k, before, after, t, color }: { k: number; before: number; after
 }
 
 /** The word's score on the level colors' gradient, sliding from where it was to where the answer put it, also back on Undo */
-export function ScoreBar({ from, to }: { from: number; to: number }) {
+export function ScoreBar({ from, to, delay = REVEAL.fill }: { from: number; to: number; delay?: number }) {
   const clamp = (n: number) => Math.max(0, Math.min(100, n));
   // The cover starts where the score was, then slides to where it is now after a short pause
   const cover = useSharedValue(100 - clamp(from));
   useEffect(() => {
-    cover.value = withDelay(REVEAL.fill, withTiming(100 - clamp(to), { duration: REVEAL_MS, easing: Easing.out(Easing.cubic) }));
+    cover.value = withDelay(delay, withTiming(100 - clamp(to), { duration: REVEAL_MS, easing: Easing.out(Easing.cubic) }));
   }, [to]);
   const coverStyle = useAnimatedStyle(() => ({ width: `${cover.value}%` }));
   return (

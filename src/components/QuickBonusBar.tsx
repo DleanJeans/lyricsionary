@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import React, { useEffect, useRef, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { Colors } from '../constants/theme';
 import type { AnswerTimer } from '../utils/answerTimer';
@@ -23,7 +23,7 @@ const MISSED_MS = 3000;
 const SLIDE_MS = 350;
 
 /** The Quick Bonus countdown above Check (LYR-406). Gone or not timed, it keeps its space, so nothing jumps */
-export default function QuickBonusBar({ label, limit, timer, picks }: QuickBonus) {
+export default function QuickBonusBar({ label, limit, timer, picks, style }: QuickBonus & { style?: StyleProp<ViewStyle> }) {
   const [now, setNow] = useState(() => Date.now());
   const missedAt = useRef<number | null>(null);
   const clock = timer.clock(now);
@@ -60,7 +60,7 @@ export default function QuickBonusBar({ label, limit, timer, picks }: QuickBonus
   const color = view?.phase === 'locked' ? Colors.success : missed ? Colors.textMuted : late ? Colors.orange : Colors.warning;
   const text = missed ? 'Quick Bonus missed' : view?.phase === 'locked' ? `${label} locked` : label;
   return (
-    <Animated.View style={[styles.wrap, barStyle]} pointerEvents="none" accessibilityElementsHidden={away} importantForAccessibility={away ? 'no-hide-descendants' : 'auto'}>
+    <Animated.View style={[styles.wrap, style, barStyle]} pointerEvents="none" accessibilityElementsHidden={away} importantForAccessibility={away ? 'no-hide-descendants' : 'auto'}>
       <View style={styles.row}>
         <Ionicons name={view?.phase === 'locked' ? 'checkmark' : 'flash'} size={14} color={color} />
         <Text style={[styles.label, { color }]}>{text}</Text>

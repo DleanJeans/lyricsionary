@@ -20,7 +20,7 @@ describe('skills panel out of the way of the bonus Speaking quiz (LYR-413)', () 
   const scroll = readFileSync('src/components/MoreBelowScroll.tsx', 'utf8');
 
   it('goes down while there are cards to make room for, and not while it celebrates (LYR-430)', () => {
-    expect(session).toMatch(/panel=\{skillsDocked \? \([\s\S]{0,600}<ReviewSkillsStrip/);
+    expect(session).toMatch(/panel=\{skillsDocked \? \([\s\S]{0,900}<ReviewSkillsStrip/);
     expect(scroll).toContain('const moves = hasCards && !panelHeld && !asked && height > 0;');
   });
 });

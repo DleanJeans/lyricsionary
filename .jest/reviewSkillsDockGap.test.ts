@@ -29,7 +29,7 @@ describe('review skills strip dock', () => {
   it('sits under Check, so it stays put whether the quiz has a Check button or not', () => {
     const strip = src.indexOf('<ReviewSkillsStrip entry=');
     expect(strip).toBeGreaterThan(src.indexOf('<PickCheckButton pick={pickCheck!}'));
-    expect(src).toMatch(/style=\{\[styles\.skillsDock, checkShown && styles\.skillsDockUnderButtons, bottomPad\]\}>[\s\S]{0,200}<View style=\{checkShown && styles\.skillsDockSpace\}>\s*<ReviewSkillsStrip/);
+    expect(src).toMatch(/style=\{\[styles\.skillsDock, checkShown && styles\.skillsDockUnderButtons, bottomPad\]\}>[\s\S]{0,200}<View style=\{checkShown && styles\.skillsDockSpace\}>[\s\S]{0,500}<ReviewSkillsStrip/);
   });
 
   it('is never hidden and popped back in', async () => {

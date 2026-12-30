@@ -129,6 +129,7 @@ export default function ReviewSkillsStrip({ entry: saved, typeId, practice = fal
   const entry = flown?.id === saved.id ? flown : saved;
   const quick = flown?.id === saved.id ? note && flownQuick : note;
   const rows = reviewSkillRows(entry, typeId);
+  const flyingDelay = useFlightsBusy() ? 0 : undefined;
   // Names are tucked away until the strip is pressed, and slide in and out
   const [named, setNamed] = useState(false);
   const shown = useSharedValue(0);
@@ -200,8 +201,8 @@ export default function ReviewSkillsStrip({ entry: saved, typeId, practice = fal
       <View style={styles.scoreRow}>
         <Ionicons name="stats-chart-outline" size={16} color={Colors.textSecondary} />
         <RevealLabel shown={shown} width={SCORE_NAME_WIDTH} style={styles.scoreName}>Score</RevealLabel>
-        <CountUpText style={styles.scoreName} value={score} suffix="%" />
-        <ScoreBar from={scoreBefore} to={score} />
+        <CountUpText style={styles.scoreName} value={score} suffix="%" delay={flyingDelay} />
+        <ScoreBar from={scoreBefore} to={score} delay={flyingDelay} />
         {!practice && <Text style={styles.scoreChip} numberOfLines={1}>{score !== scoreBefore ? signed(score - scoreBefore, '%') : '+0%'}</Text>}
       </View>
       </Pressable>

@@ -50,6 +50,8 @@ const CONFETTI_COLORS = [...SKILLS.map((s) => SKILL_COLORS[s]), Colors.success, 
 const BARS_FULL_MS = REVEAL.fill + REVEAL_MS;
 /** Points earned by saying it show in a row of their own, with no bars to wait for */
 const SAID_WAIT_MS = 250;
+/** A beat after flown points have filled the bars (LYR-635) */
+const AFTER_FLIGHT_MS = 250;
 /** A change of points this long after the answer isn't the answer's */
 const ARMED_MS = 5000;
 
@@ -485,10 +487,7 @@ export function useCelebrations(shown: WordEntry | null, questionKey: string): S
       timers = [];
       if (store.getState().active) store.setState(RESTING, true);
     };
-    const start = (active: Active) => {
-      stop();
-      store.setState({ ...RESTING, active }, true);
-      const wait = active.origin === 'answer' ? BARS_FULL_MS : SAID_WAIT_MS;
+    const play = (active: Active, wait: number) => {
       const { stageEnd, hit, end } = celebrationTimes(active);
       timers = [
         setTimeout(() => store.setState({ playing: true }), wait),
@@ -497,8 +496,14 @@ export function useCelebrations(shown: WordEntry | null, questionKey: string): S
         setTimeout(stop, wait + end + 60),
       ];
     };
+    const start = (active: Active) => {
+      stop();
+      store.setState({ ...RESTING, active }, true);
+      // While points are flying, the old score is held but nothing plays yet
+      if (!held) play(active, active.origin === 'answer' ? BARS_FULL_MS : SAID_WAIT_MS);
+    };
     const check = (now = latest.current.shown) => {
-      if (!now || !armed || held) return;
+      if (!now || !armed) return;
       const { base, until, origin } = armed;
       if (base.id !== now.id || Date.now() > until) {
         armed = null;
@@ -521,9 +526,15 @@ export function useCelebrations(shown: WordEntry | null, questionKey: string): S
       disarm: () => {
         armed = null;
       },
+      // The answered card asks for a check before the flights start, so one already waiting to play is put off too
       hold: (now: boolean) => {
         held = now;
-        if (!held) check();
+        const { active, playing, done } = store.getState();
+        if (!active || playing || done) return check();
+        timers.forEach(clearTimeout);
+        timers = [];
+        // The bars have filled by the time the flights end
+        if (!held) play(active, AFTER_FLIGHT_MS);
       },
     };
   });

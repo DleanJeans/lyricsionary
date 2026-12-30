@@ -14,8 +14,8 @@ import PopoverRow from './PopoverRow';
 import SnippetDialog, { type SnippetDialogRequest } from './SnippetDialog';
 import { Text } from './Text';
 
-/** The Library's Add button (LYR-494): a song, a book or a snippet. `glass`: just a purple +, at the end of the header's glass (LYR-566) */
-export default function AddMenu({ glass = false }: { glass?: boolean }) {
+/** The Library's Add button (LYR-494): a song, a book or a snippet. `glass`: just a purple +, at the end of the header's glass (LYR-566). `big`: under the message of an empty Library */
+export default function AddMenu({ glass = false, big = false }: { glass?: boolean; big?: boolean }) {
   const navigation = useNavigation<any>();
   const { ref, anchor, open, close } = usePopover();
   const [snippet, setSnippet] = useState<SnippetDialogRequest | null>(null);
@@ -38,7 +38,7 @@ export default function AddMenu({ glass = false }: { glass?: boolean }) {
   return (
     <>
       {glass ? <GlassButton on icon="add" label="Add" onPress={open} anchor={ref} /> : (
-      <TouchableOpacity {...shortcut('N')} ref={ref} style={styles.add} onPress={open} accessibilityRole="button" accessibilityLabel="Add">
+      <TouchableOpacity {...(big ? {} : shortcut('N'))} ref={ref} style={[styles.add, big && styles.big]} onPress={open} accessibilityRole="button" accessibilityLabel="Add">
         <Ionicons name="add" size={18} color={Colors.white} />
         <Text style={styles.addText}>Add</Text>
       </TouchableOpacity>
@@ -64,5 +64,6 @@ export default function AddMenu({ glass = false }: { glass?: boolean }) {
 
 const styles = StyleSheet.create({
   add: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: Colors.primary, borderRadius: 10, paddingHorizontal: 12, minHeight: 40 },
+  big: { minHeight: 48, borderRadius: 12, paddingHorizontal: 24 },
   addText: { color: Colors.white, fontWeight: '700', fontSize: 14 },
 });

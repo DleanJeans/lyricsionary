@@ -41,6 +41,11 @@ The Plane workflow (issues, status, push comments, commit format) is in [plane-w
 - Keep it that way: save through AsyncStorage, `createWebStore` (a new database also goes in `databases.ts`) and `profileFolder`, never `Paths.document`, `indexedDB` or another store directly. `.jest/profilesApart.test.ts` guards this. `sessionStorage` keys that hold account data need the profile in them (driveAuth.web).
 - One Google account per profile and one profile per account (`accounts.ts`): a sign-in counts only once it's linked, and every sync asks again. Tests of the whole app with two profiles go in `.jest/profiles/`.
 
+## New profiles (LYR-610, LYR-636)
+- An empty profile opens on two questions, its native language and the languages to learn (`ProfileSetup.tsx`), drawn by `App.tsx` in the navigator's place. `profileSetupNeeded` decides: nothing saved, never asked before, and all of its data could be read. A profile with anything in it never sees them.
+- The languages being learned (`useLearningLanguages`) come first in every language picker through `LanguageSelect` and `MultiLanguageSelect`; a picker of the language translated into passes `learningFirst={false}`.
+- The Russian alphabet shows or not only through `useShowsLetters`: the switch in Settings > Learning, or while it's unset, whether there's anything Russian. Turned off, its progress is kept.
+
 ## Wiktionary requests
 - Every request goes through `wiktionaryFetch` (src/utils/wiktionaryFetch.ts). What was read about a known word (saved or on the known list) is kept and synced by `src/utils/knownLookups.ts` (LYR-467); raise `WIKTIONARY_SUGGESTIONS_VERSION` when the way pages are read changes, so kept words are read again as they come on screen.
 - Meanings of a language learned from Vietnamese (Settings > Learning > Learn from) come from vi.wiktionary.org, with the English one for words it lacks (LYR-539, `src/utils/meaningsWiktionary.ts`); IPA, recordings and base forms stay on the English one. Keep anything read from Wiktionary under `meaningsKey(language)`, never the bare language, so English and Vietnamese meanings don't mix.

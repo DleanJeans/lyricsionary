@@ -1071,6 +1071,7 @@ export default function EditorScreen() {
       value=""
       languages={addChoices}
       priorityLanguages={[pickedFrom]}
+      learningFirst={false}
       onValueChange={handleAddTranslation}
       trigger={(open) => (
         <TouchableOpacity style={styles.addTab} onPress={open}>

@@ -4,6 +4,8 @@ import { languageKey } from '../constants/languages';
 import { useSnippets } from '../store/useSnippets';
 import { useStore } from '../store/useStore';
 import { isLetterProgress, LETTERS_KEY, type LetterProgress, type WordSources } from '../utils/letters';
+import { useLearningLanguages } from '../utils/learningLanguages';
+import { useRussianAlphabetSetting } from '../utils/russianAlphabet';
 import { hasVoiceFor } from '../utils/voiceAvailable';
 import { setPersistedState, usePersistedState } from './usePersistedState';
 
@@ -33,13 +35,18 @@ export const hasRussianVoice = () => hasVoiceFor('ru');
 
 const isRussian = (language?: string) => !!language && languageKey(language) === 'russian';
 
-/** Whether the course has a place in Review: a Russian song, book, snippet or word, or letters already met */
-export function useHasRussian(progress: LetterProgress): boolean {
+/**
+ * Whether the course shows, and changing it (LYR-636). Until it's switched on or off it shows for who learns Russian: a
+ * Russian song, book, snippet or word, letters already met, or Russian among the languages being learned
+ */
+export function useShowsLetters(progress: LetterProgress): [boolean, (shown: boolean) => void] {
+  const [setting, setSetting] = useRussianAlphabetSetting();
+  const [learning] = useLearningLanguages();
   // Each answers yes or no, so a saved answer doesn't draw the review again
   const word = useStore((s) => s.words.some((w) => isRussian(w.language)));
   const song = useStore((s) => s.songs.some((x) => isRussian(x.originalLanguages?.[0])));
   const snippet = useSnippets((s) => s.snippets.some((x) => isRussian(x.language)));
-  return word || song || snippet || Object.keys(progress).length > 0;
+  return [setting ?? (word || song || snippet || learning.some(isRussian) || Object.keys(progress).length > 0), setSetting];
 }
 
 /** Where practice words come from, read only when a quiz or a card asks for one */

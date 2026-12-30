@@ -33,7 +33,7 @@ export default function ProfileMenu({ rows, onClose }: { rows: ProfileRow[]; onC
           <ProfileAvatar profile={row.profile} photoURL={row.photoURL} size={28} />
           <View style={styles.texts}>
             <Text style={styles.name}>{row.name}</Text>
-            <Text style={styles.detail}>{row.profile?.native ?? 'Your own'}</Text>
+            <Text style={styles.detail}>{row.profile ? row.profile.native || 'Not set up yet' : 'Your own'}</Text>
           </View>
           {row.open && <Ionicons name="checkmark" size={18} color={Colors.success} />}
           {opening === row.id && <ActivityIndicator size="small" color={Colors.primaryLight} />}

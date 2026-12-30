@@ -102,7 +102,7 @@ import { GoalButton, GoalLine } from './ReviewGoal';
 import LetterRound from './LetterRound';
 import LetterResults, { type LetterResult } from './LetterResults';
 import LettersReviewRow from './LettersReviewRow';
-import { hasRussianVoice, useHasRussian, useLetters } from '../hooks/useLetters';
+import { hasRussianVoice, useLetters, useShowsLetters } from '../hooks/useLetters';
 import { dueLetters, knownLetters, letterStreakWords, typedInWords, type DueLetter } from '../utils/letters';
 import { usePersistedState } from '../hooks/usePersistedState';
 import { hasVocabTest } from '../utils/vocabTest';
@@ -442,8 +442,12 @@ export default function ReviewSession(props: ReviewSessionProps) {
   // A setup with no quiz built yet (Books', every due word in Songs' Learn) always asks, even for one
   // language: its quizzes are built for the count picked, not for every due word (LYR-290)
   const setupFirst = setupOnly({ byLanguage, builtItems: props.dueItems.length });
+  // The alphabet course's letters have a row of their own, ticked apart from the words (LYR-611), unless switched off (LYR-636)
+  const letters = useLetters();
+  const [lettersShown] = useShowsLetters(letters);
+  const showLetters = !props.wordFilter && lettersShown;
   // Russian asks too, even alone: the letters have their row in the setup (LYR-611)
-  const forLetters = !props.wordFilter && !props.startSize && languages.some((l) => languageKey(l) === 'russian');
+  const forLetters = showLetters && !props.startSize && languages.some((l) => languageKey(l) === 'russian');
   // A setup with one language starts with it ticked
   const pickedSel = ticked ?? ((setupFirst || forLetters) && languages.length === 1 ? languages : []);
   const [sizePick, setSizePick] = useState<number>(10);
@@ -459,10 +463,6 @@ export default function ReviewSession(props: ReviewSessionProps) {
   const [skillsPicked, setSkillsPicked] = usePersistedState('@lyricsionary_review_skills', DEFAULT_REVIEW_SKILLS, isReviewSkills);
   const skills = skillFilter(skillsPicked);
   const [started, setStarted] = useState<{ items: ReviewItem[]; size: number; building?: { done: number; total: number } } | null>(null);
-  // The alphabet course's letters have a row of their own, ticked apart from the words (LYR-611)
-  const letters = useLetters();
-  const hasRussian = useHasRussian(letters);
-  const showLetters = !props.wordFilter && hasRussian;
   const [lettersTicked, setLettersTicked] = useState(false);
   // The letters' round, asked before the words; and how the last one went, shown on the words' Review done
   const [letterRound, setLetterRound] = useState<{ due: DueLetter[]; words: boolean } | null>(null);

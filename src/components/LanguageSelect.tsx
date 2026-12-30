@@ -4,6 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '../constants/theme';
 import { getFlagForLanguage, LANGUAGES, languageLabel } from '../constants/languages';
 import type { Rect } from '../utils/dropdownPlace';
+import { currentLearningLanguages } from '../utils/learningLanguages';
 import { InModal } from './InModal';
 import LanguageDropdown from './LanguageDropdown';
 import { Text } from './Text';
@@ -19,6 +20,8 @@ interface LanguageSelectProps {
   languages?: { code: string; name: string; flag: string }[];
   /** Listed first (e.g. the song's) */
   priorityLanguages?: (string | undefined)[];
+  /** Off for a language that isn't learned (a native one, a translation's): the ones being learned aren't listed first then */
+  learningFirst?: boolean;
   /** Something else to tap instead of the button showing the language (a chip, a pill, a row) */
   trigger?: (open: () => void) => React.ReactNode;
   /** The style of what holds the button or `trigger` */
@@ -29,7 +32,7 @@ interface LanguageSelectProps {
 }
 
 /** A button showing the language, that opens the dropdown to change it */
-export default function LanguageSelect({ value, onValueChange, placeholder = 'Select language', languages = LANGUAGES, priorityLanguages, trigger, style, anchor, onClose }: LanguageSelectProps) {
+export default function LanguageSelect({ value, onValueChange, placeholder = 'Select language', languages = LANGUAGES, priorityLanguages, learningFirst = true, trigger, style, anchor, onClose }: LanguageSelectProps) {
   const button = useRef<View>(null);
   const [opened, setOpened] = useState<Rect | null>(null);
   const inModal = useContext(InModal);
@@ -72,7 +75,7 @@ export default function LanguageSelect({ value, onValueChange, placeholder = 'Se
           inModal={inModal}
           value={value}
           languages={languages}
-          likely={[value, ...(priorityLanguages ?? [])]}
+          likely={[value, ...(priorityLanguages ?? []), ...(learningFirst ? currentLearningLanguages() : [])]}
           onPick={(language) => {
             onValueChange(language);
             close();

@@ -8,10 +8,12 @@ interface LanguageSearchInputProps {
   value: string;
   onChangeText: (text: string) => void;
   autoFocus?: boolean;
+  onFocus?: () => void;
+  onBlur?: () => void;
 }
 
 // Search field at the top of the language pickers
-export default function LanguageSearchInput({ value, onChangeText, autoFocus }: LanguageSearchInputProps) {
+export default function LanguageSearchInput({ value, onChangeText, autoFocus, onFocus, onBlur }: LanguageSearchInputProps) {
   return (
     <View style={styles.container}>
       <Ionicons name="search" size={18} color={Colors.textMuted} />
@@ -22,6 +24,8 @@ export default function LanguageSearchInput({ value, onChangeText, autoFocus }: 
         value={value}
         onChangeText={onChangeText}
         autoFocus={autoFocus}
+        onFocus={onFocus}
+        onBlur={onBlur}
         autoCorrect={false}
         autoCapitalize="none"
         accessibilityLabel="Search languages"

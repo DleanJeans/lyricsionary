@@ -6,6 +6,7 @@ import { Colors } from '../constants/theme';
 import { useIsWide } from '../hooks/useLayout';
 import { useStore } from '../store/useStore';
 import { DEFAULT_LEARN_FROM, useLearnFrom, withException, withoutException } from '../utils/learnFrom';
+import { useLearningLanguages } from '../utils/learningLanguages';
 import { useNativeLanguages } from '../utils/nativeLanguages';
 import type { Rect } from '../utils/dropdownPlace';
 import LanguageDropdown, { type LanguageDropdownProps } from './LanguageDropdown';
@@ -35,6 +36,7 @@ function FromPill({ language, picked, open, label, onPress }: { language: string
 export default function LearnFromSettings() {
   const [setting, setSetting] = useLearnFrom();
   const [native] = useNativeLanguages();
+  const [learning] = useLearningLanguages();
   const songs = useStore((s) => s.songs);
   const isWide = useIsWide();
   const [dropdown, setDropdown] = useState<{ ask: Ask; anchor: Rect } | null>(null);
@@ -71,7 +73,7 @@ export default function LearnFromSettings() {
     if (ask.kind === 'add') {
       return {
         languages: LANGUAGES.filter((l) => !exceptionOf(l.name)),
-        likely: learned,
+        likely: [...learning, ...learned],
         onPick: (language) => {
           setSetting(withException(setting, language, ''));
           close();

@@ -1,8 +1,6 @@
 import { create } from 'zustand';
-import { LEARN_FROM_KEY } from '../../utils/learnFrom';
-import { NATIVE_LANGUAGES_KEY } from '../../utils/nativeLanguages';
 import { openProfile, PROFILE_LIST_KEY } from './openProfile';
-import { deleteStorageOf, rawStore, readFromMain, writeInto } from './raw/rawStore';
+import { deleteStorageOf, rawStore, readFromMain } from './raw/rawStore';
 import { MAIN_PROFILE, NO_PROFILES, parseProfileList, type Profile, type ProfileList } from './types';
 
 /** The profiles (LYR-602), for the sidebar and Settings. `open` is null until it's known: nothing about profiles shows then */
@@ -55,17 +53,22 @@ export async function loadProfiles(): Promise<void> {
 const MAX_NAME = 40;
 const cleanName = (name: string) => name.trim().slice(0, MAX_NAME);
 
-/** Adds an empty profile that only knows its native language, and returns its id. It isn't opened */
-export async function addProfile({ name, native }: { name: string; native: string }): Promise<string> {
+/** Adds an empty profile and returns its id. It isn't opened; once it is, its setup asks for its languages (LYR-610) */
+export async function addProfile({ name }: { name: string }): Promise<string> {
   const id = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6).padEnd(4, '0')}`;
-  // Its settings first: a profile only counts once it's on the list
-  await writeInto(id, {
-    [NATIVE_LANGUAGES_KEY]: JSON.stringify([native]),
-    [LEARN_FROM_KEY]: JSON.stringify({ default: native, except: [] }),
-  });
-  const profile: Profile = { id, name: cleanName(name) || `${native} speaker`, native, addedAt: Date.now() };
+  const profile: Profile = { id, name: cleanName(name), native: '', addedAt: Date.now() };
   await changeProfileList((list) => ({ list: { ...list, added: [...list.added, profile] }, result: undefined }));
   return id;
+}
+
+/** The open profile's native language, for its flag; one added without a name is named after it. The first profile has neither */
+export async function setProfileNative(native: string): Promise<void> {
+  const open = await openProfile();
+  if (open === MAIN_PROFILE) return;
+  await changeProfileList((list) => ({
+    list: { ...list, added: list.added.map((p) => (p.id === open ? { ...p, native, name: p.name || `${native} speaker` } : p)) },
+    result: undefined,
+  }));
 }
 
 export const renameProfile = (id: string, name: string): Promise<void> =>

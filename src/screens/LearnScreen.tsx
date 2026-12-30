@@ -114,7 +114,7 @@ import { lockedSongFor, setQuizLockedSong, songButtonLocked, songOpenedMidReview
 import { endReview, getHostedReview, reviewSourceOf, startReview, updateReview, useHostedReview } from '../navigation/reviewHost';
 import { learnAddressParams } from '../navigation/wordUrl';
 import { dueReviewSetup, dueTotal } from '../utils/dueReviewSetup';
-import { hasRussianVoice, useLetters } from '../hooks/useLetters';
+import { hasRussianVoice, useLetters, useShowsLetters } from '../hooks/useLetters';
 import { dueLetters, typedInWords } from '../utils/letters';
 import LineDrill from '../components/LineDrill';
 import LineQuizMode from '../components/LineQuizMode';
@@ -2065,18 +2065,19 @@ export default function LearnScreen() {
   const [noSongDue, setNoSongDue] = useState<number | null>(null);
   // The alphabet course's due letters are Review's too (LYR-611)
   const letters = useLetters();
+  const [showsLetters] = useShowsLetters(letters);
   useEffect(() => {
     if (song || !learnFocused) return;
     let live = true;
     void afterPaint(() => {
       if (!live) return;
       const state = useStore.getState();
-      setNoSongDue(dueTotal(dueReviewSetup(state, (l) => isLanguageExcluded(state.excludedLanguages, l))) + dueLetters(letters, Date.now(), { ear: hasRussianVoice(), fresh: typedInWords(state.words) }).length);
+      setNoSongDue(dueTotal(dueReviewSetup(state, (l) => isLanguageExcluded(state.excludedLanguages, l))) + (showsLetters ? dueLetters(letters, Date.now(), { ear: hasRussianVoice(), fresh: typedInWords(state.words) }).length : 0));
     });
     return () => {
       live = false;
     };
-  }, [!!song, learnFocused, words, excludedLanguages, letters]);
+  }, [!!song, learnFocused, words, excludedLanguages, letters, showsLetters]);
   const [noSongIdle, setNoSongIdle] = useState(false);
   useEffect(() => {
     setNoSongIdle(false);
@@ -2147,7 +2148,8 @@ export default function LearnScreen() {
     const noSongSwitch = (
       <LearnModeSwitch
         mode={writing ? 'write' : preparingReview ? 'quiz' : 'song'}
-        disabledModes={noSongDue === 0 ? ['song', 'quiz'] : ['song']}
+        // The alphabet's lessons start from Review, with nothing due too
+        disabledModes={noSongDue === 0 && !showsLetters ? ['song', 'quiz'] : ['song']}
         noSongOpen
         
         onModeChange={(next) => {

@@ -19,6 +19,8 @@ const ENTRIES = {
   word: ['src/screens/WordLookupScreen.tsx'],
   history: ['src/screens/ReviewHistoryScreen.tsx'],
   settings: ['src/screens/SettingsScreen.tsx'],
+  // What an empty profile opens on
+  setup: ['src/components/ProfileSetup.tsx'],
 };
 
 const EXTENSIONS = ['', '.web.tsx', '.web.ts', '.tsx', '.ts', '/index.tsx', '/index.ts'];

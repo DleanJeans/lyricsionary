@@ -5,6 +5,7 @@ import { useIsFocused, useNavigation } from '@react-navigation/native';
 import { useListBottomInset } from '../navigation/floatingTabBar';
 import { useLibrarySeeThrough } from '../navigation/librarySlide';
 import BookCover from '../components/BookCover';
+import AddMenu from '../components/AddMenu';
 import EmptyState from '../components/EmptyState';
 import HidingList from '../components/HidingList';
 import LibraryBody from '../components/LibraryBody';
@@ -31,6 +32,8 @@ import { useLibrary } from '../store/useLibrary';
 import { useReimports } from '../store/useReimports';
 import { useSnippets } from '../store/useSnippets';
 import { useSongCovers } from '../store/useSongCovers';
+import { useLearningLanguages } from '../utils/learningLanguages';
+import { emptyLibraryMessage } from '../utils/profileSetup';
 import { libraryItems, matchesItem, type LibraryItem } from '../utils/libraryItems';
 import { libraryRouteOf } from '../utils/navTabs';
 import { withoutPlaying } from '../utils/nowPlayingList';
@@ -132,6 +135,7 @@ export default function LibraryScreen() {
   const snippets = useSnippets((s) => s.snippets);
   const snippetsLoaded = useSnippets((s) => s.loaded);
   const booksLoaded = useBooks((s) => s.loaded);
+  const [learning] = useLearningLanguages();
   const lastTexts = useLastTexts((s) => s.texts);
   const downloading = useDriveBooks((s) => s.downloading);
   const reimporting = useReimports((s) => s.parts);
@@ -261,7 +265,9 @@ export default function LibraryScreen() {
             {items.length > 0 ? (
               <Text style={styles.noMatches}>No matches</Text>
             ) : booksLoaded && snippetsLoaded ? (
-              <EmptyState icon="library-outline" title="Nothing here yet" message="Add brings in a song, book or snippet." />
+              <EmptyState icon="library-outline" title="Nothing here yet" message={emptyLibraryMessage(learning)}>
+                <AddMenu big />
+              </EmptyState>
             ) : null}
           </View>
         )}

@@ -38,6 +38,8 @@ const ROUTES = {
   history: '/reviews',
   // No address of its own: the sidebar's cog opens it
   settings: '/songs',
+  // Drawn in the app's place while the profile is empty: started without the test data
+  setup: '/library',
 };
 const SCREENS = Object.values(ROUTES).map((route) => route.split(/[/?]/)[1]);
 // A phone, where the sidebar is a drawer, and a computer window, where it is beside the screen
@@ -196,7 +198,7 @@ async function main() {
   };
 
   async function run(job) {
-    const context = await newContext({ viewport: SIZES[job.size], storageState });
+    const context = await newContext({ viewport: SIZES[job.size], ...(job.entry === 'setup' ? {} : { storageState }) });
     try {
       const page = await context.newPage();
       const errors = [];

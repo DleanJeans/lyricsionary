@@ -12,9 +12,11 @@ interface EmptyStateProps {
   message: string;
   actionLabel?: string;
   onAction?: () => void;
+  /** A button of its own, under the message */
+  children?: React.ReactNode;
 }
 
-export default function EmptyState({ icon, title, message, actionLabel, onAction }: EmptyStateProps) {
+export default function EmptyState({ icon, title, message, actionLabel, onAction, children }: EmptyStateProps) {
   return (
     <View style={styles.container}>
       <View style={styles.iconContainer}>
@@ -44,6 +46,7 @@ export default function EmptyState({ icon, title, message, actionLabel, onAction
           />
         </Pressable>
       ) : null}
+      {children ? <View style={styles.children}>{children}</View> : null}
     </View>
   );
 }
@@ -88,6 +91,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     borderRadius: 12,
     backgroundColor: Colors.primary,
+  },
+  children: {
+    marginTop: 24,
   },
   actionPressed: {
     opacity: 0.8,

@@ -4,6 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '../constants/theme';
 import { LANGUAGES } from '../constants/languages';
 import type { Rect } from '../utils/dropdownPlace';
+import { currentLearningLanguages } from '../utils/learningLanguages';
 import { InModal } from './InModal';
 import LanguageDropdown from './LanguageDropdown';
 import { Text } from './Text';
@@ -59,7 +60,7 @@ export default function MultiLanguageSelect({ value, onValueChange, title, place
           multiple
           value={open.picked}
           languages={LANGUAGES}
-          likely={open.first}
+          likely={[...open.first, ...currentLearningLanguages()]}
           onPick={(language) => setOpen({ ...open, picked: open.picked.includes(language) ? open.picked.filter((l) => l !== language) : [...open.picked, language] })}
           onClose={close}
         />

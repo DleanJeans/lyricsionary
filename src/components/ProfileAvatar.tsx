@@ -12,7 +12,7 @@ export default function ProfileAvatar({ profile, photoURL, size = 34 }: { profil
   if (profile) {
     return (
       <View style={[styles.added, circle]}>
-        <Text style={{ fontSize: Math.round(size * 0.5), lineHeight: Math.round(size * 0.66) }}>{getFlagForLanguage(profile.native)}</Text>
+        <Text style={{ fontSize: Math.round(size * 0.5), lineHeight: Math.round(size * 0.66) }}>{profile.native ? getFlagForLanguage(profile.native) : '🌐'}</Text>
       </View>
     );
   }

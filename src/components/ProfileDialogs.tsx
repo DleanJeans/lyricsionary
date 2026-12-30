@@ -5,7 +5,6 @@ import type { ProfileRow } from '../hooks/useProfileRows';
 import { addProfile, renameProfile } from '../services/profiles/list';
 import { removeAndLeave, switchProfile } from '../services/profiles/switchProfile';
 import Dialog, { DialogButtons, dialogStyles } from './Dialog';
-import LanguageSelect from './LanguageSelect';
 import { Text } from './Text';
 
 export type ProfileAsk = { kind: 'add' } | { kind: 'edit' | 'remove'; row: ProfileRow };
@@ -52,15 +51,13 @@ function useWork() {
 const Problem = ({ text }: { text: string | null }) => (text ? <Text style={styles.error}>{text}</Text> : null);
 
 function AddProfile({ onClose }: { onClose: () => void }) {
-  const [native, setNative] = useState('');
   const [name, setName] = useState('');
   const { busy, error, run } = useWork();
   const added = useRef<string | null>(null);
-  const suggested = native ? `${native} speaker` : '';
   const add = () =>
     run(async () => {
       // Added once, also when it couldn't be opened and the button is pressed again
-      added.current ??= await addProfile({ name: name || suggested, native });
+      added.current ??= await addProfile({ name });
       const problem = await openProfileRow(added.current);
       if (problem) throw new Error(problem);
       onClose();
@@ -73,13 +70,11 @@ function AddProfile({ onClose }: { onClose: () => void }) {
       closeOnOutsideTap={false}
       atTop
       scroll
-      footer={<DialogButtons onCancel={onClose} confirmText="Add and open" onConfirm={() => void add()} disabled={!native} loading={busy} />}
+      footer={<DialogButtons onCancel={onClose} confirmText="Add and open" onConfirm={() => void add()} loading={busy} />}
     >
-      <Text style={dialogStyles.message}>It starts empty, with its own words, songs, books and settings.</Text>
-      <Text style={dialogStyles.label}>Native language</Text>
-      <LanguageSelect value={native} onValueChange={setNative} />
+      <Text style={dialogStyles.message}>It starts empty, with its own words, songs, books and settings. You pick its languages next.</Text>
       <Text style={dialogStyles.label}>Name</Text>
-      <TextInput style={dialogStyles.input} value={name} onChangeText={setName} placeholder={suggested || 'Name'} placeholderTextColor={Colors.textMuted} maxLength={40} accessibilityLabel="Profile name" />
+      <TextInput style={dialogStyles.input} value={name} onChangeText={setName} placeholder="Named after its language if empty" placeholderTextColor={Colors.textMuted} maxLength={40} accessibilityLabel="Profile name" />
       <Problem text={error} />
     </Dialog>
   );

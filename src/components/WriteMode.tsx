@@ -639,6 +639,7 @@ function WriteModeBody({ songLanguage, modeSwitch, lookupPanel }: Props) {
     <LanguageSelect
       value={side === 'from' ? from : to}
       priorityLanguages={writePickerLanguages(entries, from, to, songLanguage)}
+      learningFirst={side === 'to'}
       onValueChange={(language) => setSettings(side === 'from' ? { ...settings, from: language } : { from: pickedLearnFrom(language, learnFrom) ?? settings.from, to: language })}
       trigger={trigger}
     />

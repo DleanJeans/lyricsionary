@@ -179,7 +179,7 @@ describe('One account for each profile (LYR-602)', () => {
   it("leaves the first profile's data and cloud identical over a whole visit to a test profile", async () => {
     const first = await start();
     await first.sync.syncNow();
-    const id = await first.list.addProfile({ name: 'Yuki', native: 'Japanese' });
+    const id = await first.list.addProfile({ name: 'Yuki' });
     await first.go(id);
     const before = { disk: mine(), cloud: cloudText('dj') };
 
@@ -211,7 +211,7 @@ describe('One account for each profile (LYR-602)', () => {
   const visit = async () => {
     const first = await start();
     await first.sync.syncNow();
-    await first.go(await first.list.addProfile({ name: 'Yuki', native: 'Japanese' }));
+    await first.go(await first.list.addProfile({ name: 'Yuki' }));
     return start();
   };
 
@@ -235,7 +235,7 @@ describe('One account for each profile (LYR-602)', () => {
     disk.delete('@lyricsionary_cached_user');
     const first = await start();
     expect(first.status().user).toBeNull();
-    await first.go(await first.list.addProfile({ name: 'Yuki', native: 'Japanese' }));
+    await first.go(await first.list.addProfile({ name: 'Yuki' }));
     const test = await start();
     expect(await test.signIn(DJ)).toMatch(/linked with your own profile/);
     expect(recordsOf('dj').size).toBe(0);
@@ -244,7 +244,7 @@ describe('One account for each profile (LYR-602)', () => {
   it('refuses it after the first profile signs out, and lets the first profile back in', async () => {
     const first = await start();
     await first.sync.signOut();
-    await first.go(await first.list.addProfile({ name: 'Yuki', native: 'Japanese' }));
+    await first.go(await first.list.addProfile({ name: 'Yuki' }));
     const test = await start();
     expect(await test.signIn(DJ)).toMatch(/linked with your own profile/);
     await test.go('main');
@@ -272,7 +272,7 @@ describe('One account for each profile (LYR-602)', () => {
     const other = await start();
     expect(await other.signIn(TEST)).toMatch(/belongs to an added profile/);
     expect(words('test')).toEqual(['neu']);
-    await other.go(await other.list.addProfile({ name: 'Yuki', native: 'Japanese' }));
+    await other.go(await other.list.addProfile({ name: 'Yuki' }));
     const same = await start();
     expect(await same.signIn(TEST)).toBeNull();
     expect(same.useStore.getState().words.map((w) => w.id)).toEqual(['neu']);
@@ -292,7 +292,7 @@ describe('One account for each profile (LYR-602)', () => {
     const test = await visit();
     await test.signIn(TEST);
     const { open } = test.list.useProfiles.getState();
-    await test.go(await test.list.addProfile({ name: 'Lucía', native: 'Spanish' }));
+    await test.go(await test.list.addProfile({ name: 'Lucía' }));
     const second = await start();
     expect(await second.signIn(TEST)).toMatch(/linked with Yuki/);
     await second.list.removeProfile(open!);

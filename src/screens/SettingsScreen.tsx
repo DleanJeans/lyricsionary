@@ -14,6 +14,7 @@ import DriveBooksSettings from '../components/DriveBooksSettings';
 import KeyboardTestPanel from '../components/KeyboardTestPanel';
 import LoadTimerPanel from '../components/LoadTimerPanel';
 import LearnFromSettings from '../components/LearnFromSettings';
+import LearningLanguages from '../components/LearningLanguages';
 import NativeLanguages from '../components/NativeLanguages';
 import NotificationSettings from '../components/NotificationSettings';
 import PerfLogPanel from '../components/PerfLogPanel';
@@ -151,6 +152,8 @@ export default function SettingsScreen() {
         <Pane shown={tab === 'learning'}>
           <Section title="Languages">
             <NativeLanguages />
+            <View style={styles.divider} />
+            <LearningLanguages />
             <View style={styles.divider} />
             <LearnFromSettings />
           </Section>

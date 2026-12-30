@@ -28,8 +28,10 @@ beforeEach(() => {
 
 async function addAndOpen(name = 'Yuki', native = 'Japanese') {
   const { list, open } = await start();
-  const id = await list.addProfile({ name, native });
+  const id = await list.addProfile({ name });
   await open.markOpen(id);
+  // What its setup saves once it's open (LYR-610)
+  disk.set(`@profile_${id}/@lyricsionary_native_languages`, JSON.stringify([native]));
   return id;
 }
 
@@ -43,12 +45,19 @@ describe('Profiles on the phone (LYR-602)', () => {
     expect(Object.fromEntries(disk)).toEqual(MINE);
   });
 
-  it('starts an added profile empty, but for its native language', async () => {
-    await addAndOpen();
-    const { storage } = await start();
-    expect([...(await storage.getAllKeys())].sort()).toEqual(['@lyricsionary_learn_from', '@lyricsionary_native_languages']);
-    expect(await storage.getItem('@lyricsionary_native_languages')).toBe('["Japanese"]');
-    expect(JSON.parse((await storage.getItem('@lyricsionary_learn_from'))!)).toEqual({ default: 'Japanese', except: [] });
+  it('starts an added profile fully empty, and names it by the native language its setup asks (LYR-610)', async () => {
+    const first = await start();
+    await first.list.setProfileNative('German');
+    expect(disk.has('@profiles_list')).toBe(false);
+    const named = await first.list.addProfile({ name: 'Yuki' });
+    const id = await first.list.addProfile({ name: ' ' });
+    await first.open.markOpen(id);
+    const { storage, list } = await start();
+    expect(await storage.getAllKeys()).toEqual([]);
+    await list.setProfileNative('Japanese');
+    const { added } = await list.readProfileList();
+    expect(added.map((p) => [p.id, p.name, p.native])).toEqual([[named, 'Yuki', ''], [id, 'Japanese speaker', 'Japanese']]);
+    expect(mine()).toEqual(MINE);
     expect(await storage.getItem('@lyricsionary_words')).toBeNull();
     expect(await storage.getItem('firebase:authUser:key:[DEFAULT]')).toBeNull();
   });
@@ -107,7 +116,7 @@ describe('Profiles on the phone (LYR-602)', () => {
     disk.set('@profiles_list', '{"added"');
     const { storage, list } = await start();
     expect(await storage.getItem('@lyricsionary_native_languages')).toBe('["Japanese"]');
-    await expect(list.addProfile({ name: 'X', native: 'Korean' })).rejects.toThrow();
+    await expect(list.addProfile({ name: 'X' })).rejects.toThrow();
     expect(disk.get('@profiles_list')).toBe('{"added"');
   });
 

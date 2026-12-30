@@ -13,13 +13,6 @@ export const rawStore = {
   write: (key: string, value: string): Promise<void> => store.put(key, value),
 };
 
-/** Saves values in a profile that isn't open */
-export async function writeInto(id: string, entries: Record<string, string>): Promise<void> {
-  const other = createIdbStore(databaseOf('lyricsionary', id), 'keyvalue');
-  for (const [key, value] of Object.entries(entries)) await other.put(key, value);
-  (await other.open()).close();
-}
-
 /** Reads a key of the first profile, whichever is open */
 export async function readFromMain(key: string): Promise<string | null> {
   const main = createIdbStore(databaseOf('lyricsionary', MAIN_PROFILE), 'keyvalue');

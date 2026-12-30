@@ -14,10 +14,6 @@ export const rawStore = {
 /** What an added profile's keys start with in the phone's storage. Never `@lyricsionary_`, which is the first profile's data */
 export const profilePrefix = (id: string) => `@profile_${id}/`;
 
-/** Saves values in a profile that isn't open */
-export const writeInto = (id: string, entries: Record<string, string>): Promise<void> =>
-  AsyncStorage.multiSet(Object.entries(entries).map(([key, value]) => [profilePrefix(id) + key, value]));
-
 /** Reads a key of the first profile, whichever is open */
 export const readFromMain = (key: string): Promise<string | null> => AsyncStorage.getItem(key);
 

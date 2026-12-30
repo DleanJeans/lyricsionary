@@ -27,7 +27,7 @@ export default function ProfilesCard() {
           <ProfileAvatar profile={row.profile} photoURL={row.photoURL} />
           <View style={styles.texts}>
             <Text style={styles.name}>{row.name}</Text>
-            <Text style={styles.detail}>{row.email ?? (row.profile ? `${row.profile.native}, no account` : 'No account')}</Text>
+            <Text style={styles.detail}>{row.email ?? (row.profile?.native ? `${row.profile.native}, no account` : 'No account')}</Text>
           </View>
           {row.open ? (
             <View style={styles.button} accessible accessibilityLabel={`${row.name} is open`}>

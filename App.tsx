@@ -1,12 +1,18 @@
 import { loadPerfOn, perfMark, perfTime, usePerfRender } from './src/utils/perfLog';
 loadPerfOn();
 import { initLoadTimer } from './src/utils/loadTimer';
+import ProfileSetup from './src/components/ProfileSetup';
+import LaunchLoading from './src/components/LaunchLoading';
+import { profileSetupNeeded, type SetupStart } from './src/services/profileSetup';
+import { watchLearningLanguages } from './src/utils/learningLanguages';
+import { watchRussianAlphabet } from './src/utils/russianAlphabet';
 import LevelUpHost from './src/components/LevelUpHost';
 import LoadTimerPopup from './src/components/LoadTimerPopup';
 void initLoadTimer();
 import React, { useEffect, useRef, useState } from 'react';
 import { StatusBar } from 'expo-status-bar';
-import { Appearance, AppState, Linking, Platform, View } from 'react-native';
+import { Appearance, AppState, Linking, Platform, StyleSheet, View } from 'react-native';
+import Animated, { useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 import { DefaultTheme, NavigationContainer, getPathFromState } from '@react-navigation/native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -66,7 +72,7 @@ import { takeOverSyncedReview } from './src/navigation/reviewHandoff';
 import { checkUpdateOnResume } from './src/services/resumeUpdate';
 import { downloadUpdateInBackground } from './src/utils/resumeUpdate';
 import { applyOtaResume, reloadForUpdate, takeOtaResume } from './src/utils/otaResume';
-import { finishLaunchStep, LAUNCH_WAIT_CAP_MS, launchText, onLaunchStep, planLaunchSteps, setLaunchPhase, updateBeforeLaunch, type LaunchPhase } from './src/navigation/launchLoading';
+import { finishLaunchStep, LAUNCH_WAIT_CAP_MS, launchText, onLaunchStep, planLaunchSteps, setLaunchPhase, updateBeforeLaunch, useLaunchCoverShown, useLaunchPhase, type LaunchPhase } from './src/navigation/launchLoading';
 // The timing recorder (sidebar) shows each step of the start, to find what makes it slow (LYR-177)
 onLaunchStep((step) => perfMark(`start: ${step}`));
 
@@ -146,6 +152,8 @@ function AppContent() {
   const loadLearnSettings = useStore((s) => s.loadLearnSettings);
   const loadActivity = useStore((s) => s.loadActivity);
   const [dataLoaded, setDataLoaded] = useState(false);
+  // An empty profile is asked its languages in the app's place (LYR-610); leaving, it fades off the Library
+  const [setup, setSetup] = useState<{ start: SetupStart; leaving: boolean } | null>(null);
   useEffect(() => {
     if (dataLoaded) startKnownWordLookups();
   }, [dataLoaded]);
@@ -270,6 +278,13 @@ function AppContent() {
     if (opening.current.navigation && opening.current.start) markStartupDone();
   };
 
+  // The setup up is a start that finished: the screens only come after it
+  const settingUp = !!setup && !setup.leaving;
+  useEffect(() => {
+    if (settingUp && dataLoaded) startOpened('navigation');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [settingUp, dataLoaded]);
+
   useEffect(() => {
     setupNowPlayingNotifications();
 
@@ -349,6 +364,8 @@ function AppContent() {
         track('compound splits', loadCompoundSplits),
         track('Learn settings', loadLearnSettings),
         track('Learn from', watchLearnFrom),
+        track('learning languages', watchLearningLanguages),
+        track('Russian alphabet', watchRussianAlphabet),
         track('activity', loadActivity),
         track('books', () => useBooks.getState().loadBooks()),
         track('snippets', () => useSnippets.getState().loadSnippets()),
@@ -357,6 +374,9 @@ function AppContent() {
       // Seeded from the songs and books, so after them
       await track('last texts', () => useLastTexts.getState().load(useStore.getState().songs, useBooks.getState().books));
       if (!mounted) return;
+      const needed = await track('profile setup', profileSetupNeeded);
+      if (!mounted) return;
+      if (needed) setSetup({ start: needed, leaving: false });
       if (!safeStart) {
         markStartupStep('known words move');
         await track('known words move', () => useStore.getState().moveBareKnownWords());
@@ -565,21 +585,55 @@ function AppContent() {
       <NotificationSchedules ready={dataLoaded} />
       <SafeAreaProvider>
         <View style={{ flex: 1 }} onStartShouldSetResponderCapture={() => { markTouched(); return false; }}>
+        {!settingUp && (
         <NavigationContainer ref={navigationRef} linking={linking} documentTitle={{ formatter: formatDocumentTitle }} theme={navigationTheme} onReady={() => {
           setNavigationReady(true);
           startOpened('navigation');
+          if (setup) (navigationRef as any).navigate('Tabs', { screen: 'Library' });
         }}>
           <SwipeBack>
             <AppNavigator />
           </SwipeBack>
         </NavigationContainer>
+        )}
         <BackToQuizPill />
         <LoadTimerPopup />
         <LevelUpHost />
+        {setup && (
+          <SetupCover leaving={setup.leaving && navigationReady} onGone={() => setSetup(null)}>
+            <ProfileSetup start={setup.start} onDone={() => setSetup({ ...setup, leaving: true })} />
+          </SetupCover>
+        )}
         </View>
         <CoverShrinker />
       </SafeAreaProvider>
     </GestureHandlerRootView>
+  );
+}
+
+/** Holds the setup over the app: under the loading screen as it starts, and fading off the Library once it's answered */
+function SetupCover({ leaving, onGone, children }: { leaving: boolean; onGone: () => void; children: React.ReactNode }) {
+  const phase = useLaunchPhase();
+  const loading = useLaunchCoverShown(phase);
+  const shown = useSharedValue(1);
+  const gone = useRef(onGone);
+  gone.current = onGone;
+  useEffect(() => {
+    if (!leaving) return;
+    shown.value = withDelay(120, withTiming(0, { duration: 260 }));
+    const timer = setTimeout(() => gone.current(), 420);
+    return () => clearTimeout(timer);
+  }, [leaving, shown]);
+  const style = useAnimatedStyle(() => ({ opacity: shown.value }));
+  return (
+    <Animated.View style={[StyleSheet.absoluteFill, style]} pointerEvents={leaving ? 'none' : 'auto'}>
+      {children}
+      {loading && (
+        <View style={StyleSheet.absoluteFill} pointerEvents={phase.kind === 'ready' ? 'none' : 'auto'}>
+          <LaunchLoading phase={phase} />
+        </View>
+      )}
+    </Animated.View>
   );
 }
 

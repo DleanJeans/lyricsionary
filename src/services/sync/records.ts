@@ -92,6 +92,9 @@ export const SYNCED_KEYS = [
   'native_languages',
   // The language each learning language is translated into (LYR-499)
   'learn_from',
+  // The languages being learned, and whether the Russian alphabet shows (LYR-610, LYR-636)
+  'learning_languages',
+  'russian_alphabet',
   // Which skills the review picker has ticked, and the Spotify song mode and header menu choices (LYR-210)
   'review_skills',
   'quiz_song_mode',

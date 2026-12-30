@@ -3,8 +3,9 @@ export const MAIN_PROFILE = 'main';
 
 export interface Profile {
   id: string;
+  /** Empty when it was added without one, until its setup names it */
   name: string;
-  /** The native language it was added with */
+  /** The native language its setup was answered with; empty until then (LYR-610) */
   native: string;
   addedAt: number;
   /** Being removed: no longer listed or opened, its data goes as soon as it can */
@@ -45,5 +46,7 @@ export const accountOf = (list: ProfileList, profile: string): (LinkedAccount & 
   return found && { uid: found[0], ...found[1] };
 };
 
+const addedName = (profile?: Profile) => (profile ? profile.name || 'New profile' : 'Removed profile');
+
 export const profileName = (list: ProfileList, id: string, fallback = 'My profile'): string =>
-  id === MAIN_PROFILE ? list.mainName || fallback : (list.added.find((p) => p.id === id)?.name ?? 'Removed profile');
+  id === MAIN_PROFILE ? list.mainName || fallback : addedName(list.added.find((p) => p.id === id));

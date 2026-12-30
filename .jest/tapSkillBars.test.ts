@@ -27,7 +27,7 @@ describe('tapping a bar sets a skill, everywhere', () => {
   });
 
   it('draws the Total bar in two halves like the others', () => {
-    expect(src('components/WordSkills.tsx')).toContain('<SplitScoreBar score={score} />');
+    expect(src('components/WordSkills.tsx')).toContain('<SplitScoreBar score={score} from={from} />');
   });
 
   it('gives back what undoes a skill, and all of them', async () => {

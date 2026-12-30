@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { StyleProp, StyleSheet, TouchableOpacity, View, ViewStyle, TextStyle } from 'react-native';
+import Animated, { FadeIn, ZoomIn } from 'react-native-reanimated';
 import { Colors } from '../constants/theme';
 import type { WordEntry } from '../types';
 import {
@@ -26,7 +27,9 @@ import {
 import { barTapValue } from '../utils/meaningBars';
 import { wordMeanings } from '../utils/wordMeanings';
 import { scoreColor } from '../utils/scoreColor';
-import { useBarUndos, type Undo } from './barUndo';
+import { rememberShown, shownBefore, useBarUndos, type Undo } from './barUndo';
+import CountUpText from './CountUpText';
+import { HalfFill, Unlocked, useFilling } from './SkillFill';
 import { Text } from './Text';
 import { SplitScoreBar } from './WordQuiz';
 
@@ -72,70 +75,84 @@ const UndoIcon = () => (
   </View>
 );
 
-/** A bar's name, and its percentage right-aligned in a column of its own (LYR-582) */
-function Name({ name, value, style }: { name: string; value: number | null; style?: StyleProp<TextStyle> }) {
+/**
+ * A bar's name, and its percentage right-aligned in a column of its own (LYR-582). A locked skill has its lock in that
+ * column instead (LYR-639), which opens for a moment as it unlocks.
+ */
+function Name({ name, value, from, lock, style }: { name: string; value: number | null; from?: number; lock?: Lock; style?: StyleProp<TextStyle> }) {
   return (
     <View style={styles.nameBox}>
       <Text style={[styles.skillName, style]}>{name}</Text>
-      {value !== null && <Text style={[styles.skillValue, style]}>{`${value}%`}</Text>}
+      {lock ? (
+        <Animated.View key={lock.open ? 'open' : 'shut'} entering={lock.changed ? ZoomIn.duration(250) : undefined} style={styles.lock}>
+          <Ionicons name={lock.open ? 'lock-open' : 'lock-closed'} size={13} color={lock.open ? Colors.success : Colors.textMuted} />
+        </Animated.View>
+      ) : value !== null ? (
+        <CountUpText style={[styles.skillValue, style]} value={value} from={from} suffix="%" delay={0} />
+      ) : null}
     </View>
   );
 }
 
+type Lock = { open: boolean; changed: boolean };
+
+/** How long an unlocking skill shows its opened lock */
+const UNLOCK_MS = 700;
+
+/** Follows a skill locking and unlocking, to animate the change. `was` is how it showed before this mounted */
+function useLock(locked: boolean, was: boolean = locked) {
+  const [state, setState] = useState({ locked: was, opening: false, changed: false });
+  if (state.locked !== locked) setState({ locked, opening: !locked, changed: true });
+  useEffect(() => {
+    if (!state.opening) return;
+    const timer = setTimeout(() => setState((s) => ({ ...s, opening: false })), UNLOCK_MS);
+    return () => clearTimeout(timer);
+  }, [state.opening]);
+  return { opening: !locked && state.opening, changed: state.changed };
+}
+
 /** A skill's bar in two halves: easy types fill the first, hard ones either */
-function SkillRow({ state, skill, onSet, undo, rowRef, barRef }: { rowRef?: React.RefObject<View | null>; barRef?: React.RefObject<View | null>; state: SkillState; skill: Skill; onSet?: (value: SkillSetting) => void; undo?: Undo }) {
+function SkillRow({ state, skill, onSet, undo, rowRef, barRef, before }: { rowRef?: React.RefObject<View | null>; barRef?: React.RefObject<View | null>; state: SkillState; skill: Skill; onSet?: (value: SkillSetting) => void; undo?: Undo; before?: { points: number; locked: boolean } }) {
   const { counted, locked, points: value } = state;
-  // A locked skill still shows what it carried over from the old levels
-  const note = !counted ? (skill === 'speaking' ? 'Off' : 'No audio') : locked && !value ? `Meaning ${UNLOCK_MEANING[skill]}% to unlock` : null;
+  const off = counted ? null : skill === 'speaking' ? 'Off' : 'No audio';
+  // A locked skill shows no bar, only what unlocks it, even with points carried over (LYR-639)
+  const { opening, changed } = useLock(locked, before?.locked);
+  const points = useFilling(value, before?.points);
   const color = scoreColor(value);
-  const noteRow = note ? (
-    <View style={styles.noteRow} pointerEvents="none">
-      {locked && <Ionicons name="lock-closed" size={11} color={Colors.textMuted} />}
-      <Text style={styles.skillNote} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>{note}</Text>
-    </View>
-  ) : null;
-  const halves = (
-    <View style={styles.bar}>
-      <View style={styles.half}>
-        <View style={[styles.fill, { width: `${Math.min(100, value * 2)}%`, backgroundColor: color }]} />
-      </View>
-      <View style={styles.half}>
-        <View style={[styles.fill, { width: `${Math.max(0, value * 2 - 100)}%`, backgroundColor: color }]} />
-      </View>
-    </View>
-  );
+  const delay = SKILLS.indexOf(skill) * 100;
   return (
     <View style={[styles.skillRow, !counted && styles.faded]}>
-      <Head label={`${SKILL_NAMES[skill]}, now ${value}%`} undo={undo} headRef={rowRef}>
+      <Head label={`${SKILL_NAMES[skill]}, ${locked ? 'locked' : `now ${value}%`}`} undo={undo} headRef={rowRef}>
         {undo ? <UndoIcon /> : (
           <View style={styles.icon}>
             <Ionicons name={SKILL_ICONS[skill] as any} size={18} color={Colors.primaryLight} />
           </View>
         )}
-        <Name name={SKILL_NAMES[skill]} value={note ? null : value} />
+        <Name name={SKILL_NAMES[skill]} value={off ? null : value} from={before?.points} lock={locked || opening ? { open: opening, changed } : undefined} />
       </Head>
-      {!counted ? noteRow : (
-        // A locked skill can be set too: it says what unlocks it above its empty bar
+      {off || locked ? (
+        <Animated.View key="note" entering={changed ? FadeIn.duration(250) : undefined} style={styles.noteRow} pointerEvents="none">
+          <Text style={styles.skillNote}>{off ?? `Unlocked at Meaning ${UNLOCK_MEANING[skill]}%`}</Text>
+        </Animated.View>
+      ) : (
         <TapBar value={state.same} label={SKILL_NAMES[skill]} onSet={onSet} barRef={barRef}>
-          {noteRow && !onSet ? noteRow : (
-            <>
-              {noteRow}
-              {halves}
-            </>
-          )}
+          <Unlocked animate={changed} delay={delay}>
+            <View style={styles.bar}>
+              {([0, 1] as const).map((half) => (
+                <View key={half} style={styles.half}>
+                  <HalfFill points={points} half={half} style={[styles.fill, { backgroundColor: color }]} />
+                </View>
+              ))}
+            </View>
+          </Unlocked>
         </TapBar>
-      )}
-      {!note && locked && (
-        <View accessibilityLabel={`Unlocks when Meaning is ${UNLOCK_MEANING[skill]}`}>
-          <Ionicons name="lock-closed" size={12} color={Colors.textMuted} />
-        </View>
       )}
     </View>
   );
 }
 
 /** The word's score under its skill bars, where a ring used to be (LYR-558). Tapping its bar sets all the skills */
-function TotalRow({ score, value, onSet, undo, headRef, barRef }: { score: number; value: number; onSet?: (value: SkillSetting) => void; undo?: Undo; headRef?: React.RefObject<View | null>; barRef?: React.RefObject<View | null> }) {
+function TotalRow({ score, from, value, onSet, undo, headRef, barRef }: { from?: number; score: number; value: number; onSet?: (value: SkillSetting) => void; undo?: Undo; headRef?: React.RefObject<View | null>; barRef?: React.RefObject<View | null> }) {
   return (
     <View style={styles.total}>
       <View style={styles.skillRow}>
@@ -145,11 +162,11 @@ function TotalRow({ score, value, onSet, undo, headRef, barRef }: { score: numbe
               <Ionicons name="stats-chart-outline" size={18} color={Colors.textSecondary} />
             </View>
           )}
-          <Name name="Total" value={score} style={styles.totalName} />
+          <Name name="Total" value={score} from={from} style={styles.totalName} />
         </Head>
         <TapBar value={value} label="all skills" onSet={onSet} barRef={barRef}>
           <View style={styles.totalBar}>
-            <SplitScoreBar score={score} />
+            <SplitScoreBar score={score} from={from} />
           </View>
         </TapBar>
       </View>
@@ -158,22 +175,22 @@ function TotalRow({ score, value, onSet, undo, headRef, barRef }: { score: numbe
 }
 
 /** One meaning's Meaning bar under the Meaning row (LYR-80), in its level's color */
-function SenseRow({ text, points, onSet, undo }: { text: string; points: number; onSet?: (value: SkillSetting) => void; undo?: Undo }) {
+function SenseRow({ text, points, from, onSet, undo }: { from?: number; text: string; points: number; onSet?: (value: SkillSetting) => void; undo?: Undo }) {
   const color = scoreColor(points);
+  const filled = useFilling(points, from);
   return (
     <View style={styles.skillRow} accessible={!onSet} accessibilityLabel={onSet ? undefined : `Meaning “${text}” ${points} points`}>
       <Head label={`Meaning of “${text}”, now ${points}%`} undo={undo} style={styles.senseRow}>
         {undo ? <Ionicons name="arrow-undo" size={14} color={Colors.text} /> : <View style={styles.senseElbow} />}
-        <Name name={text} value={points} style={styles.senseName} />
+        <Name name={text} value={points} from={from} style={styles.senseName} />
       </Head>
       <TapBar value={points} label={`Meaning of “${text}”`} onSet={onSet}>
         <View style={styles.bar}>
-          <View style={styles.half}>
-            <View style={[styles.fill, { width: `${Math.min(100, points * 2)}%`, backgroundColor: color }]} />
-          </View>
-          <View style={styles.half}>
-            <View style={[styles.fill, { width: `${Math.max(0, points * 2 - 100)}%`, backgroundColor: color }]} />
-          </View>
+          {([0, 1] as const).map((half) => (
+            <View key={half} style={styles.half}>
+              <HalfFill points={filled} half={half} style={[styles.fill, { backgroundColor: color }]} />
+            </View>
+          ))}
         </View>
       </TapBar>
     </View>
@@ -230,15 +247,22 @@ function ResultIcon({ entry, typeId, onPreview }: { entry: WordEntry; typeId?: s
  */
 export function WordSkillBars({ entry, onSetSkill, onSetAll, meaningRef, barRef, totalRef, totalBarRef }: { /** The meaning guess reads where the Meaning and Total rows and their bars are (LYR-537) */ meaningRef?: React.RefObject<View | null>; barRef?: React.RefObject<View | null>; totalRef?: React.RefObject<View | null>; totalBarRef?: React.RefObject<View | null>; entry: WordEntry; /** Both give back what undoes them */ onSetSkill?: (skill: Skill, value: SkillSetting, meaning?: string) => unknown; onSetAll?: (value: SkillSetting) => unknown }) {
   // By the word, not its id: a new word's bars stay through its save
-  const undos = useBarUndos(`skills ${entry.language} ${entry.word.toLowerCase()}`);
+  const scope = `skills ${entry.language} ${entry.word.toLowerCase()}`;
+  const undos = useBarUndos(scope);
   const score = wordScore(entry);
   // A word with several meanings: a Meaning bar for each, under the Meaning row (LYR-80)
   const senses = meaningScores(entry);
   const texts = new Map(wordMeanings(entry.contexts ?? []).saved.map((m) => [m.key, m.text]));
   const states = SKILLS.map((s) => skillState([entry], s));
-  const set = (row: string, run: () => unknown) => void undos.set(row, run);
+  // Saving a new word swaps its card for the saved word's, whose bars run on from what was tapped (LYR-639)
+  const before = useMemo(() => shownBefore(scope), [scope]);
+  const set = (row: string, run: () => unknown) => {
+    rememberShown(scope, { skills: states, senses: Object.fromEntries(senses.map((s) => [s.key, s.points])), score });
+    void undos.set(row, run);
+  };
   return (
-    <View>
+    // By the word, so another word's bars don't run on from this one's
+    <View key={scope}>
       {onSetSkill && <Scale />}
       {SKILLS.map((skill, i) => (
         <React.Fragment key={skill}>
@@ -246,6 +270,7 @@ export function WordSkillBars({ entry, onSetSkill, onSetAll, meaningRef, barRef,
             rowRef={skill === 'meaning' ? meaningRef : undefined}
             barRef={skill === 'meaning' ? barRef : undefined}
             state={states[i]}
+            before={before?.skills[i]}
             skill={skill}
             undo={undos.undo(skill)}
             onSet={onSetSkill ? (v) => set(skill, () => onSetSkill(skill, v)) : undefined}
@@ -256,13 +281,14 @@ export function WordSkillBars({ entry, onSetSkill, onSetAll, meaningRef, barRef,
                 key={key}
                 text={texts.get(key) ?? key}
                 points={points}
+                from={before?.senses[key]}
                 undo={undos.undo(`sense:${key}`)}
                 onSet={onSetSkill ? (v) => set(`sense:${key}`, () => onSetSkill('meaning', v, key)) : undefined}
               />
             ))}
         </React.Fragment>
       ))}
-      <TotalRow score={score} value={sharedValue(states)} undo={undos.undo('all')} headRef={totalRef} barRef={totalBarRef} onSet={onSetAll ? (v) => set('all', () => onSetAll(v)) : undefined} />
+      <TotalRow score={score} from={before?.score} value={sharedValue(states)} undo={undos.undo('all')} headRef={totalRef} barRef={totalBarRef} onSet={onSetAll ? (v) => set('all', () => onSetAll(v)) : undefined} />
     </View>
   );
 }
@@ -380,8 +406,10 @@ const styles = StyleSheet.create({
   nameBox: { width: 112, flexDirection: 'row', alignItems: 'center', gap: 4 },
   skillName: { flex: 1, fontSize: 13, color: Colors.text },
   skillValue: { flexGrow: 0, flexShrink: 0, flexBasis: 'auto', minWidth: 38, textAlign: 'right', fontSize: 13, color: Colors.text, fontVariant: ['tabular-nums'] },
-  noteRow: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 4 },
+  // As tall as a bar's row, so nothing moves as a skill unlocks
+  noteRow: { flex: 1, flexDirection: 'row', alignItems: 'center', minHeight: 36 },
   skillNote: { flexShrink: 1, fontSize: 11, color: Colors.textMuted },
+  lock: { minWidth: 38, alignItems: 'flex-end' },
   total: { marginTop: 4, paddingTop: 4, borderTopWidth: 1, borderTopColor: Colors.border },
   totalName: { color: Colors.textSecondary },
   totalBar: { flexDirection: 'row' },

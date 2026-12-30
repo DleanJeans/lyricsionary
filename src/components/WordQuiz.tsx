@@ -48,6 +48,7 @@ import { gradientStyle } from '../utils/gradientStyle';
 import { SCORE_GRADIENT } from '../utils/scoreColor';
 import { quizKeyAction } from '../utils/quizKeys';
 import RollingText from './RollingText';
+import { useFilling } from './SkillFill';
 
 interface WordQuizProps {
   /** Tells the host the word as shown now: what the answer will save before it's saved, then the saved word, and the old one on Undo */
@@ -921,19 +922,27 @@ export function ScoreBar({ from, to }: { from: number; to: number }) {
 }
 
 /** ScoreBar in two halves like the skill bars, for where each half is tapped to set all skills. The gradient runs across both */
-export function SplitScoreBar({ score }: { score: number }) {
+export function SplitScoreBar({ score, from }: { score: number; from?: number }) {
+  const shown = useFilling(score, from);
   return (
     <View style={styles.splitBar}>
-      {[0, 1].map((half) => {
-        const fill = Math.max(0, Math.min(100, score * 2 - half * 100));
-        return (
-          <View key={half} style={[styles.scoreBar, styles.splitHalf]}>
-            {fill > 0 && <View style={[styles.splitGradient, { left: half ? '-100%' : 0 }, SCORE_GRADIENT_STYLE]} />}
-            {/* Past the edges, or the gradient shows as a rim around the rounded end */}
-            {fill > 0 && fill < 100 && <View style={[styles.splitCover, { left: `${fill}%` }]} />}
-          </View>
-        );
-      })}
+      <SplitHalf score={shown} half={0} />
+      <SplitHalf score={shown} half={1} />
+    </View>
+  );
+}
+
+function SplitHalf({ score, half }: { score: SharedValue<number>; half: 0 | 1 }) {
+  const gradient = useAnimatedStyle(() => ({ opacity: score.value * 2 - half * 100 > 0 ? 1 : 0 }));
+  const cover = useAnimatedStyle(() => {
+    const fill = Math.max(0, Math.min(100, score.value * 2 - half * 100));
+    return { left: `${fill}%`, opacity: fill < 100 ? 1 : 0 };
+  });
+  return (
+    <View style={[styles.scoreBar, styles.splitHalf]}>
+      <Animated.View style={[styles.splitGradient, { left: half ? '-100%' : 0 }, SCORE_GRADIENT_STYLE, gradient]} />
+      {/* Past the edges, or the gradient shows as a rim around the rounded end */}
+      <Animated.View style={[styles.splitCover, cover]} />
     </View>
   );
 }

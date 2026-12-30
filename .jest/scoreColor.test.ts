@@ -22,7 +22,7 @@ describe('a skill bar\'s color', () => {
 
   it('colors the skill and meaning bars', () => {
     const skills = readFileSync('src/components/WordSkills.tsx', 'utf8');
-    expect(skills.match(/backgroundColor: color/g)).toHaveLength(4);
+    expect(skills.match(/backgroundColor: color/g)).toHaveLength(2);
     expect(skills).toContain('scoreColor(value)');
     expect(skills).toContain('scoreColor(points)');
   });

@@ -5,9 +5,9 @@ import { REVEAL, REVEAL_MS } from './Reveal';
 import { Text } from './Text';
 
 /** A number that counts to its new value when it changes, in step with the bars filling (same pause and curve) */
-export default function CountUpText({ value, suffix = '', format, style, delay = REVEAL.fill }: { value: number; /** The pause before counting */ delay?: number; suffix?: string; /** The whole text for a number, in place of the suffix */ format?: (value: number) => string; style?: StyleProp<TextStyle> }) {
-  const [shown, setShown] = useState(value);
-  const last = useRef(value);
+export default function CountUpText({ value, from: start, suffix = '', format, style, delay = REVEAL.fill }: { value: number; /** Counts up from this as it mounts */ from?: number; /** The pause before counting */ delay?: number; suffix?: string; /** The whole text for a number, in place of the suffix */ format?: (value: number) => string; style?: StyleProp<TextStyle> }) {
+  const [shown, setShown] = useState(start ?? value);
+  const last = useRef(start ?? value);
   useEffect(() => {
     const from = last.current;
     last.current = value;

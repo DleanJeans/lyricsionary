@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
-import { Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Platform, StyleProp, StyleSheet, Text, TouchableOpacity, View, ViewStyle } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import Animated, { FadeIn, FadeOut, LayoutAnimationConfig, LinearTransition } from 'react-native-reanimated';
 import { Colors, getMasteryLevelColor } from '../constants/theme';
+import { HalfFill, useFilling } from './SkillFill';
 import { barTapValue, pillColumnWidth, pillRoom, type MeaningBar } from '../utils/meaningBars';
 import { scoreLevel, type SkillSetting } from '../utils/skills';
 import type { SavedMeaning, SuggestedMeaning, SuggestionList } from '../utils/wordMeanings';
@@ -17,6 +18,11 @@ const ANIMATE = {
   // Not on web, where the copy that fades out moves the page's scroll
   ...(Platform.OS === 'web' ? {} : { exiting: FadeOut.duration(160) }),
 };
+
+/** A half of a meaning's bar, running to its new value when set (LYR-639) */
+function MeaningFill({ points, half, style }: { points: number; half: 0 | 1; style: StyleProp<ViewStyle> }) {
+  return <HalfFill points={useFilling(points)} half={half} style={style} />;
+}
 
 /** A pill's height */
 const PILL_HEIGHT = 36;
@@ -147,7 +153,7 @@ export default function WordMeanings({ saved, suggested, list, selectedKey, onSe
                         accessibilityLabel={`Set Meaning of “${meaning.text}” to ${to}%`}
                       >
                         <View style={styles.track}>
-                          <View style={[styles.fill, { width: `${Math.max(0, Math.min(100, points * 2 - (half - 1) * 100))}%`, backgroundColor: color }]} />
+                          <MeaningFill points={points} half={half === 1 ? 0 : 1} style={[styles.fill, { backgroundColor: color }]} />
                         </View>
                       </TouchableOpacity>
                     );

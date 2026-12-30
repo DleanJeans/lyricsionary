@@ -70,3 +70,19 @@ export function useBarUndos(scope: string) {
   );
   return { set, undo: (row: string) => undoOf(scope, row) };
 }
+
+/** What a word's bars showed as one was tapped, for bars that mount straight after to run on from */
+export interface ShownBars {
+  skills: { points: number; locked: boolean }[];
+  senses: Record<string, number>;
+  score: number;
+}
+
+const tapped = new Map<string, { shown: ShownBars; at: number }>();
+
+export const rememberShown = (scope: string, shown: ShownBars) => void tapped.set(scope, { shown, at: Date.now() });
+
+export function shownBefore(scope: string): ShownBars | undefined {
+  const last = tapped.get(scope);
+  return last && Date.now() - last.at < 1500 ? last.shown : undefined;
+}

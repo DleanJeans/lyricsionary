@@ -12,9 +12,9 @@ describe('a Total bar where the score ring was, percentages beside the names (LY
   });
 
   it('writes each percentage right-aligned in a column after the names (LYR-582)', () => {
-    expect(skills).toContain('<Name name={SKILL_NAMES[skill]} value={note ? null : value} />');
-    expect(skills).toContain('<Name name={text} value={points} style={styles.senseName} />');
-    expect(skills).toContain('<Name name="Total" value={score} style={styles.totalName} />');
+    expect(skills).toContain('<Name name={SKILL_NAMES[skill]} value={off ? null : value} from={before?.points}');
+    expect(skills).toContain('<Name name={text} value={points} from={from} style={styles.senseName} />');
+    expect(skills).toContain('<Name name="Total" value={score} from={from} style={styles.totalName} />');
     expect(skills).toMatch(/skillValue: \{[^}]*textAlign: 'right'/);
   });
 

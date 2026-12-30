@@ -11,6 +11,7 @@ import Dropdown, { MenuItem } from './Dropdown';
 import { cleanAudioLabel, mainAudioFirst, shortAudioLabels } from '../utils/audioLabels';
 import { isSpeechUrl, parseSpeechUrl, speechLang, withSpeechFallback } from '../utils/speechFallback';
 import { speak } from '../services/textToSpeech';
+import { cloudClipPlayed, cloudClipUrl, isCloudClipUrl } from '../services/cloudVoice';
 import { useCanSpeak } from '../hooks/useCanSpeak';
 import { useReplayKeys } from '../hooks/useReplayKeys';
 import type { ReplayPlace } from '../utils/replayKeys';
@@ -137,6 +138,8 @@ export default function PronunciationAudio({ audio: audioProp, compact: compactP
   const replayingRef = useRef<string | null>(null);
   // Stops the voice this row started, without reporting its end
   const stopVoiceRef = useRef<(() => void) | null>(null);
+  // The server's clip being played in a voice's place, and what to say if it won't
+  const clipRef = useRef<{ clip: string; url: string; text: string; lang: string } | null>(null);
   useEffect(
     () => () => {
       stopVoiceRef.current?.();
@@ -169,8 +172,18 @@ export default function PronunciationAudio({ audio: audioProp, compact: compactP
     if (autoPlay && url === firstUrl) autoDoneRef.current?.();
   }
 
+  // A voice's words: the server's clip (LYR-649), or the device's voice where there is none
   function say(text: string, lang: string, url: string) {
     stopVoiceRef.current?.();
+    stopVoiceRef.current = null;
+    const clip = cloudClipUrl(text, lang);
+    if (clip && playerRef.current) {
+      clipRef.current = { clip, url, text, lang };
+      playerRef.current.play(clip);
+    } else deviceSay(text, lang, url);
+  }
+
+  function deviceSay(text: string, lang: string, url: string) {
     stopVoiceRef.current = speak(text, lang, () => {
       stopVoiceRef.current = null;
       finished(url);
@@ -180,6 +193,7 @@ export default function PronunciationAudio({ audio: audioProp, compact: compactP
   function start(url: string) {
     stopVoiceRef.current?.();
     stopVoiceRef.current = null;
+    clipRef.current = null;
     const spoken = parseSpeechUrl(url);
     if (spoken) say(spoken.text, spoken.lang, url);
     else playerRef.current?.play(url);
@@ -322,6 +336,15 @@ export default function PronunciationAudio({ audio: audioProp, compact: compactP
       <AudioPlayer
         ref={playerRef}
         onFinished={(url, failed) => {
+          if (isCloudClipUrl(url)) {
+            cloudClipPlayed(url, !failed);
+            const playing = clipRef.current;
+            if (playing?.clip !== url) return;
+            clipRef.current = null;
+            if (failed) deviceSay(playing.text, playing.lang, playing.url);
+            else finished(playing.url);
+            return;
+          }
           // A recording that won't play (blocked, gone from Commons) is said by the voice instead
           if (failed && voiceOk && voiceText && voiceLanguage && playingUrl === url) say(voiceText, speechLang(voiceLanguage), url);
           else finished(url);

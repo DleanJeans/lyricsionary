@@ -1,5 +1,4 @@
 import { RUSSIAN_LESSONS, RUSSIAN_LETTERS } from '../src/languages/russianAlphabet';
-import { RUSSIAN_STROKES } from '../src/languages/russianStrokes';
 import { goalStreak, dailyWordCounts } from '../src/utils/languageStreaks';
 import {
   ALPHABET,
@@ -16,10 +15,8 @@ import {
   practiceWord,
   readableCount,
   readOptions,
-  traced,
   typedInWords,
   type LetterProgress,
-  type Point,
 } from '../src/utils/letters';
 import { SYNCED_KEYS } from '../src/services/sync/records';
 import type { WordEntry } from '../src/types';
@@ -28,11 +25,10 @@ const common: string[] = require('../src/data/vocabTest/ru.json').words;
 const NOW = new Date(2026, 11, 28, 12).getTime();
 
 describe('Russian alphabet course', () => {
-  it('teaches all 33 letters once, each with data and strokes to trace', () => {
+  it('teaches all 33 letters once, each with a word that holds it', () => {
     expect(new Set(ALPHABET).size).toBe(33);
     for (const c of ALPHABET) {
       expect(RUSSIAN_LETTERS[c].word).toContain(c);
-      expect(RUSSIAN_STROKES[c].length).toBeGreaterThan(0);
     }
   });
 
@@ -107,13 +103,6 @@ describe('Russian alphabet course', () => {
     expect(options).toHaveLength(4);
     expect(new Set(options).size).toBe(4);
     expect(options).toContain('ryestoran');
-  });
-
-  it('measures a tracing', () => {
-    const letter: Point[][] = [[[0, 0], [100, 0]]];
-    expect(traced(letter, [[[0, 2], [100, 2]]], 10)).toEqual({ covered: 100, off: false });
-    expect(traced(letter, [[[0, 0], [40, 0]]], 10).covered).toBeLessThan(75);
-    expect(traced(letter, [[[0, 80], [100, 80]]], 10).off).toBe(true);
   });
 
   it('syncs, keeping the answers of both devices', () => {

@@ -221,30 +221,3 @@ export function readOptions(word: string, random = Math.random): string[] {
 export const letterOptions = (letter: string, random = Math.random) => shuffle([letter, ...RUSSIAN_LETTERS[letter].near], random);
 
 export const latinReading = latinOf;
-
-// --- Tracing
-
-export type Point = [number, number];
-
-/** Points along a stroke no further than `step` apart */
-export function along(stroke: Point[], step: number): Point[] {
-  const out: Point[] = stroke.length ? [stroke[0]] : [];
-  for (let i = 1; i < stroke.length; i++) {
-    const [ax, ay] = stroke[i - 1];
-    const [bx, by] = stroke[i];
-    const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) / step));
-    for (let k = 1; k <= n; k++) out.push([ax + ((bx - ax) * k) / n, ay + ((by - ay) * k) / n]);
-  }
-  return out;
-}
-
-/** How much of the pale letter is covered by the ink (%), and whether too much ink is off it */
-export function traced(letter: Point[][], ink: Point[][], near: number): { covered: number; off: boolean } {
-  const shape = letter.flatMap((s) => along(s, near / 3));
-  const drawn = ink.flatMap((s) => along(s, near / 3));
-  if (!shape.length || !drawn.length) return { covered: 0, off: false };
-  const close = (p: Point, to: Point[], r: number) => to.some((q) => Math.hypot(p[0] - q[0], p[1] - q[1]) <= r);
-  const covered = Math.round((shape.filter((p) => close(p, drawn, near)).length / shape.length) * 100);
-  const off = drawn.filter((p) => !close(p, shape, near * 1.4)).length / drawn.length > 0.3;
-  return { covered, off };
-}

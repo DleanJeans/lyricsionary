@@ -49,7 +49,6 @@ function Course({ onClose, startLesson }: { onClose: () => void; startLesson?: b
   const ear = hasRussianVoice();
   const [view, setView] = useState<View_ | null>(null);
   const [picking, setPicking] = useState<string[] | null>(null);
-  const [drawing, setDrawing] = useState(false);
   const upcoming = nextLesson(progress);
   // Opened from a lesson's button: that lesson, once the saved letters are read
   const shown: View_ = view ?? (startLesson && upcoming >= 0 ? { at: 'lesson', lesson: upcoming, i: 0 } : { at: 'grid' });
@@ -134,7 +133,7 @@ function Course({ onClose, startLesson }: { onClose: () => void; startLesson?: b
     body = (
       <>
         {header('Letter', `${knownLetters(progress, ear)} of ${ALPHABET.length} known`)}
-        <LetterCard letter={shown.letter} onDrawing={setDrawing} />
+        <LetterCard letter={shown.letter} />
       </>
     );
   } else if (shown.at === 'lesson') {
@@ -143,7 +142,7 @@ function Course({ onClose, startLesson }: { onClose: () => void; startLesson?: b
       <>
         {header(`Lesson ${shown.lesson + 1}`, `New letter ${shown.i + 1} of ${letters.length}`)}
         <LetterSegments done={Array.from({ length: letters.length * 2 }, (_, i) => (i < shown.i ? true : null))} />
-        <LetterCard letter={letters[shown.i]} onDrawing={setDrawing} />
+        <LetterCard letter={letters[shown.i]} />
       </>
     );
     footer = (
@@ -214,7 +213,7 @@ function Course({ onClose, startLesson }: { onClose: () => void; startLesson?: b
         <InModal.Provider value>
           <View style={[styles.screen, { paddingTop: insets.top + 8 }]}>
             {/* One scroll per view, so each starts at its top */}
-            <ScrollView key={`${shown.at}${'i' in shown ? shown.i : ''}`} style={styles.column} contentContainerStyle={styles.body} scrollEnabled={!drawing}>
+            <ScrollView key={`${shown.at}${'i' in shown ? shown.i : ''}`} style={styles.column} contentContainerStyle={styles.body}>
               {body}
             </ScrollView>
             {footer ? <View style={[styles.column, styles.footer, { paddingBottom: Math.max(insets.bottom, 12) }]}>{footer}</View> : <View style={{ height: insets.bottom }} />}

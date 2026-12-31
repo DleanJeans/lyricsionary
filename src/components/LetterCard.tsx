@@ -6,14 +6,13 @@ import { hasRussianVoice, useWordSources } from '../hooks/useLetters';
 import { RUSSIAN_LETTERS, russianSyllable, upperAndLower } from '../languages/russianAlphabet';
 import { lineTokens } from '../utils/letters';
 import LetterSpeaker from './LetterSpeaker';
-import { HandLetter, LetterPad } from './LetterStrokes';
 import { Text } from './Text';
 
 // A serif italic has the Cyrillic italic's own shapes (т as m), which a slanted sans doesn't
 const ITALIC_FONT = Platform.select({ ios: 'Times New Roman', web: 'Georgia, "Times New Roman", serif', default: 'serif' });
 
-/** A letter met: its three shapes, its sound, what fools, a word with it, and the pad to trace it */
-export default function LetterCard({ letter, onDrawing }: { letter: string; onDrawing?: (drawing: boolean) => void }) {
+/** A letter met: its printed and italic shapes, its sound, what fools, and a word with it */
+export default function LetterCard({ letter }: { letter: string }) {
   const data = RUSSIAN_LETTERS[letter];
   const sources = useWordSources();
   const line = useMemo(() => sources().lines.find((l) => lineTokens(l).includes(data.word))?.trim(), [data.word, sources]);
@@ -29,10 +28,6 @@ export default function LetterCard({ letter, onDrawing }: { letter: string; onDr
         <View style={styles.form}>
           <Text style={[styles.italic, { fontFamily: ITALIC_FONT }]}>{letter}</Text>
           <Text style={styles.caption}>Italic</Text>
-        </View>
-        <View style={styles.form}>
-          <HandLetter letter={letter} size={56} />
-          <Text style={styles.caption}>By hand</Text>
         </View>
       </View>
       <View style={styles.row}>
@@ -61,7 +56,6 @@ export default function LetterCard({ letter, onDrawing }: { letter: string; onDr
         </View>
         {ear && <LetterSpeaker text={data.word} size={36} label={`Hear ${data.word}`} />}
       </View>
-      <LetterPad key={letter} letter={letter} onDrawing={onDrawing} />
     </View>
   );
 }

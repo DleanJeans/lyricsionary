@@ -12,6 +12,7 @@ import LetterCard from './LetterCard';
 import LetterQuestion from './LetterQuestion';
 import LetterSegments from './LetterSegments';
 import LetterSpeaker from './LetterSpeaker';
+import ReadableWords from './ReadableWords';
 import SwipeBack from './SwipeBack';
 import { Text } from './Text';
 
@@ -20,19 +21,25 @@ type View_ =
   | { at: 'one'; letter: string }
   | { at: 'lesson'; lesson: number; i: number }
   | { at: 'check'; lesson: number; i: number; results: boolean[]; answered: boolean }
-  | { at: 'end'; lesson: number; results: boolean[] };
+  | { at: 'end'; lesson: number; results: boolean[] }
+  /** The words behind the count, and the view it was pressed in */
+  | { at: 'words'; from: View_ };
 
-function Readable({ count, from }: { count: number; from?: number }) {
+/** How many common words can be read; pressed, it opens them */
+function Readable({ count, from, onPress }: { count: number; from?: number; onPress: () => void }) {
   return (
-    <View style={{ gap: 7, alignSelf: 'stretch' }}>
-      <Text style={styles.readable}>
-        <Text style={styles.readableCount}>{count}</Text>
-        {from === undefined ? ' of the 1,000 most common words are readable for you now' : ` of the 1,000 most common words, up from ${from}`}
-      </Text>
+    <TouchableOpacity style={[ui.card, styles.readableCard]} onPress={onPress} accessibilityRole="button" accessibilityLabel={`${count} of the 1,000 most common words, see the words`}>
+      <View style={styles.readableRow}>
+        <Text style={styles.readable}>
+          <Text style={styles.readableCount}>{count}</Text>
+          {from === undefined ? ' of the 1,000 most common words are readable for you now' : ` of the 1,000 most common words, up from ${from}`}
+        </Text>
+        <Ionicons name="chevron-forward" size={18} color={Colors.primaryLight} />
+      </View>
       <View style={styles.bar}>
         <View style={[styles.barFill, { width: `${count / 10}%` }]} />
       </View>
-    </View>
+    </TouchableOpacity>
   );
 }
 
@@ -54,7 +61,7 @@ function Course({ onClose, startLesson }: { onClose: () => void; startLesson?: b
   const shown: View_ = view ?? (startLesson && upcoming >= 0 ? { at: 'lesson', lesson: upcoming, i: 0 } : { at: 'grid' });
   const met = metLetters(progress);
   const readable = useMemo(() => readableCount(commonRussianWords, met), [progress]); // eslint-disable-line react-hooks/exhaustive-deps
-  const back = () => (shown.at === 'grid' ? onClose() : setView({ at: 'grid' }));
+  const back = () => (shown.at === 'grid' ? onClose() : setView(shown.at === 'words' ? shown.from : { at: 'grid' }));
 
   const header = (title: string, detail: string) => (
     <View style={styles.header}>
@@ -80,7 +87,7 @@ function Course({ onClose, startLesson }: { onClose: () => void; startLesson?: b
     body = (
       <>
         {header('Russian letters', `${knownLetters(progress, ear)} of ${ALPHABET.length} known`)}
-        <Readable count={readable} />
+        <Readable count={readable} onPress={() => setView({ at: 'words', from: shown })} />
         {picking && <Text style={styles.pickHint}>Tap the letters you can already read.</Text>}
         {RUSSIAN_LESSONS.map((lesson, n) => (
           <View key={lesson.title} style={{ gap: 6 }}>
@@ -129,6 +136,8 @@ function Course({ onClose, startLesson }: { onClose: () => void; startLesson?: b
         {button(`Lesson ${upcoming + 1}`, () => setView({ at: 'lesson', lesson: upcoming, i: 0 }), { detail: [...RUSSIAN_LESSONS[upcoming].letters].join(' ') })}
       </>
     );
+  } else if (shown.at === 'words') {
+    body = <ReadableWords progress={progress} />;
   } else if (shown.at === 'one') {
     body = (
       <>
@@ -188,7 +197,7 @@ function Course({ onClose, startLesson }: { onClose: () => void; startLesson?: b
         <Ionicons name="trophy-outline" size={40} color={Colors.primaryLight} />
         <Text style={styles.title}>{`Lesson ${shown.lesson + 1} done`}</Text>
         <Text style={[styles.detail, { textAlign: 'center', flex: 0 }]}>{`${shown.results.filter(Boolean).length} of ${shown.results.length} right. Review asks these letters again in 4 hours.`}</Text>
-        <Readable count={readable} from={before} />
+        <Readable count={readable} from={before} onPress={() => setView({ at: 'words', from: shown })} />
         <View style={[ui.card, styles.words]}>
           <Text style={ui.sectionLabel}>Now you can read</Text>
           {[...RUSSIAN_LESSONS[shown.lesson].letters].map((c) => {
@@ -213,9 +222,17 @@ function Course({ onClose, startLesson }: { onClose: () => void; startLesson?: b
         <InModal.Provider value>
           <View style={[styles.screen, { paddingTop: insets.top + 8 }]}>
             {/* One scroll per view, so each starts at its top */}
-            <ScrollView key={`${shown.at}${'i' in shown ? shown.i : ''}`} style={styles.column} contentContainerStyle={styles.body}>
-              {body}
-            </ScrollView>
+            {shown.at === 'words' ? (
+              // Its own list scrolls
+              <View style={[styles.column, { flex: 1 }]}>
+                <View style={styles.wordsHeader}>{header('Russian words', '1,000 most common')}</View>
+                {body}
+              </View>
+            ) : (
+              <ScrollView key={`${shown.at}${'i' in shown ? shown.i : ''}`} style={styles.column} contentContainerStyle={styles.body}>
+                {body}
+              </ScrollView>
+            )}
             {footer ? <View style={[styles.column, styles.footer, { paddingBottom: Math.max(insets.bottom, 12) }]}>{footer}</View> : <View style={{ height: insets.bottom }} />}
           </View>
         </InModal.Provider>
@@ -235,7 +252,10 @@ const styles = StyleSheet.create({
   footer: { flexDirection: 'row', gap: 10, paddingHorizontal: 16, paddingTop: 8 },
   action: { flex: 1, minHeight: 48, paddingVertical: 6 },
   buttonDetail: { fontSize: 12, color: Colors.white },
-  readable: { fontSize: 14, color: Colors.text },
+  readableCard: { alignSelf: 'stretch', gap: 7, paddingHorizontal: 12, paddingTop: 8, paddingBottom: 12 },
+  readableRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  wordsHeader: { paddingHorizontal: 16, paddingBottom: 4 },
+  readable: { flex: 1, fontSize: 14, color: Colors.text },
   readableCount: { fontSize: 22, fontWeight: '700', color: Colors.text },
   bar: { height: 6, borderRadius: 3, backgroundColor: Colors.surfaceLight, overflow: 'hidden' },
   barFill: { height: '100%', borderRadius: 3, backgroundColor: Colors.success },

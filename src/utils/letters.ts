@@ -57,6 +57,26 @@ export const metLetters = (progress: LetterProgress) => new Set(ALPHABET.filter(
 export const readableCount = (words: readonly string[], letters: Set<string>) =>
   words.filter((w) => w.length > 1 && [...w].every((c) => letters.has(c))).length;
 
+/** A letter's color in the word list: known, met but not known yet, or not met */
+export type LetterStage = 'known' | 'learning' | 'new';
+export const letterStage = (state: LetterState | undefined, ear: boolean): LetterStage => (!state ? 'new' : isKnownLetter(state, ear) ? 'known' : 'learning');
+
+export interface WordsByLetters {
+  readable: string[];
+  /** The rest by how many different letters they still need, closest first; 3 is three or more */
+  partly: { missing: 1 | 2 | 3; words: string[] }[];
+}
+
+/** The common words split by what these letters read, each part in the list's order (LYR-611) */
+export function splitByLetters(words: readonly string[], letters: Set<string>): WordsByLetters {
+  const parts: string[][] = [[], [], [], []];
+  for (const w of words) {
+    if (w.length < 2) continue;
+    parts[Math.min(3, new Set([...w].filter((c) => !letters.has(c))).size)].push(w);
+  }
+  return { readable: parts[0], partly: ([1, 2, 3] as const).filter((n) => parts[n].length).map((n) => ({ missing: n, words: parts[n] })) };
+}
+
 export function introduceLetters(progress: LetterProgress, letters: string[], now: number): LetterProgress {
   const next = { ...progress };
   for (const c of letters) next[c] ??= { got: [], due: now + LETTER_WAIT_MS, at: now };

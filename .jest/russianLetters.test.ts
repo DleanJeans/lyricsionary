@@ -1,5 +1,5 @@
 import { readFileSync } from 'fs';
-import { RUSSIAN_LESSONS, RUSSIAN_LETTERS } from '../src/languages/russianAlphabet';
+import { dictionarySpelling, RUSSIAN_LESSONS, RUSSIAN_LETTERS } from '../src/languages/russianAlphabet';
 import { goalStreak, dailyWordCounts } from '../src/utils/languageStreaks';
 import {
   ALPHABET,
@@ -9,6 +9,7 @@ import {
   isKnownLetter,
   LETTER_CHECK_MS,
   LETTER_WAIT_MS,
+  letterStage,
   letterStreakWords,
   markKnownLetters,
   mergeLetters,
@@ -16,6 +17,7 @@ import {
   practiceWord,
   readableCount,
   readOptions,
+  splitByLetters,
   typedInWords,
   type LetterProgress,
 } from '../src/utils/letters';
@@ -48,6 +50,34 @@ describe('Russian alphabet course', () => {
     const source = readFileSync('src/hooks/useLetters.ts', 'utf8');
     expect(source).toContain('commonRussianWords = COMMON.slice(0, 1000)');
     expect(readableCount(common.slice(0, 1000), new Set('акмот'))).toBe(13);
+  });
+
+  it('splits the common words by the letters they still need, each part most common first', () => {
+    const thousand = common.slice(0, 1000);
+    const met = new Set('акмотеврсн');
+    const { readable, partly } = splitByLetters(thousand, met);
+    expect(readable).toHaveLength(readableCount(thousand, met));
+    expect(readable.slice(0, 3)).toEqual(['не', 'на', 'он']);
+    expect(partly.map((p) => [p.missing, p.words.length])).toEqual([[1, 264], [2, 320], [3, 336]]);
+    // A letter missing twice is one letter to learn
+    expect(splitByLetters(['или'], new Set('л')).partly).toEqual([{ missing: 1, words: ['или'] }]);
+    expect(splitByLetters(thousand, new Set(ALPHABET)).partly).toEqual([]);
+  });
+
+  it('colors a letter by known, still learning and not met', () => {
+    const p = introduceLetters({}, ['а'], NOW);
+    expect(letterStage(p.б, true)).toBe('new');
+    expect(letterStage(p.а, true)).toBe('learning');
+    expect(letterStage({ got: ['sound', 'word', 'typed'], due: NOW, at: NOW }, true)).toBe('learning');
+    // Without a Russian voice By ear is never asked
+    expect(letterStage({ got: ['sound', 'word', 'typed'], due: NOW, at: NOW }, false)).toBe('known');
+  });
+
+  it('looks words up under their ё spelling, but not where both spellings are words', () => {
+    expect(dictionarySpelling('еще')).toBe('ещё');
+    expect(dictionarySpelling('все')).toBe('все');
+    const thousand = new Set(common.slice(0, 1000));
+    expect(['еще', 'ее', 'мое', 'нем', 'счет', 'ребенок'].every((w) => thousand.has(w) && dictionarySpelling(w) !== w)).toBe(true);
   });
 
   it('asks a letter its four quizzes, 4 hours apart, then checks it after 30 days', () => {

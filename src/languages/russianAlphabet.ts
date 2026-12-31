@@ -65,6 +65,14 @@ export const RUSSIAN_LESSONS: { title: string; letters: string }[] = [
   { title: 'The odd ones', letters: 'ыьъ' },
 ];
 
+// Words of the common list that dictionaries write with ё: the list has е, as most print does. Left out are the ones
+// where the е spelling is a word too (все and всё)
+const YO_WORDS = 'ещё её чёрт неё насчёт моё серьёзно придётся пойдём твоё пришёл нашёл своё нём вперёд идёт ребёнка ребёнок идём пошёл моём счёт'.split(' ');
+const YO_SPELLING = new Map(YO_WORDS.map((word) => [word.replace(/ё/g, 'е'), word]));
+
+/** The spelling a dictionary has the word under: ещё for еще */
+export const dictionarySpelling = (word: string): string => YO_SPELLING.get(word) ?? word;
+
 /** The on-screen keyboard's rows */
 export const RUSSIAN_KEYS = ['йцукенгшщзхъ', 'фывапролджэ', 'ячсмитьбюё'];
 

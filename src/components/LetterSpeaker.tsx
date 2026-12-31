@@ -4,13 +4,16 @@ import { StyleSheet, TouchableOpacity } from 'react-native';
 import { Colors } from '../constants/theme';
 import { speak } from '../services/textToSpeech';
 
-/** Says Russian text in the device's voice; stops it when left */
+/** Says Russian text in the device's voice, one after another; stops when left or when another starts */
 export function useSayRussian() {
   const stop = useRef<(() => void) | null>(null);
   useEffect(() => () => stop.current?.(), []);
-  return (text: string) => {
+  return (...texts: string[]) => {
     stop.current?.();
-    stop.current = speak(text, 'ru', () => {}, { rate: 0.8 });
+    const from = (i: number) => {
+      stop.current = speak(texts[i], 'ru', (why) => why === 'done' && i + 1 < texts.length && from(i + 1), { rate: 0.8 });
+    };
+    from(0);
   };
 }
 

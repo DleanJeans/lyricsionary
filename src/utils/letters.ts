@@ -1,7 +1,7 @@
 // The alphabet course's progress and quizzes (LYR-611). Letters are never words: they're saved apart, in each
 // profile, and never touch Words, the CEFR level, word counts, word scores or Anki. They only count, like a word,
 // for the day's goal and the streak.
-import { RUSSIAN_LESSONS, RUSSIAN_LETTERS } from '../languages/russianAlphabet';
+import { RUSSIAN_LESSONS, RUSSIAN_LETTERS, russianSyllable } from '../languages/russianAlphabet';
 import { languageKey } from '../constants/languages';
 import type { WordEntry } from '../types';
 import { shuffle } from './shuffle';
@@ -241,3 +241,6 @@ export function readOptions(word: string, random = Math.random): string[] {
 export const letterOptions = (letter: string, random = Math.random) => shuffle([letter, ...RUSSIAN_LETTERS[letter].near], random);
 
 export const latinReading = latinOf;
+
+/** What the voice says once a letter is picked for another: a wrong pick's sound first, then the right one */
+export const pickedSounds = (letter: string, picked: string): string[] => (picked === letter ? [letter] : [picked, letter]).map(russianSyllable);

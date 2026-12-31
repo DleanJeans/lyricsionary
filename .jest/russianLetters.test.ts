@@ -14,6 +14,7 @@ import {
   markKnownLetters,
   mergeLetters,
   nextLesson,
+  pickedSounds,
   practiceWord,
   readableCount,
   readOptions,
@@ -169,5 +170,16 @@ describe('IPA on a letter card and in the word list', () => {
     expect(russianLookup(saved, 'сон', undefined, false).ipa).toBe('son');
     expect(russianLookup(saved, 'дом', { ipa: 'dom' }, true).ipa).toBe('/dom/');
     expect(russianLookup(saved, 'дом', { ipa: '' }, true).ipa).toBeUndefined();
+  });
+});
+
+describe('the sound after a pick', () => {
+  it('says the letter when the pick is right', () => {
+    expect(pickedSounds('е', 'е')).toEqual(['е']);
+    expect(pickedSounds('м', 'м')).toEqual(['ма']);
+  });
+  it('says the wrong pick first, then the letter', () => {
+    expect(pickedSounds('е', 'э')).toEqual(['э', 'е']);
+    expect(pickedSounds('м', 'н')).toEqual(['на', 'ма']);
   });
 });

@@ -4,7 +4,7 @@ import { Platform, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Colors, Radius, ui } from '../constants/theme';
 import { hasRussianVoice } from '../hooks/useLetters';
 import { RUSSIAN_KEYS, RUSSIAN_LETTERS, russianSyllable, upperAndLower } from '../languages/russianAlphabet';
-import { latinReading, letterOptions, readOptions, soundOf, type LetterQuiz, type PracticeWord } from '../utils/letters';
+import { latinReading, letterOptions, pickedSounds, readOptions, soundOf, type LetterQuiz, type PracticeWord } from '../utils/letters';
 import LetterSpeaker, { useSayRussian } from './LetterSpeaker';
 import { Text } from './Text';
 
@@ -31,6 +31,8 @@ export default function LetterQuestion({ letter, quiz, word, met, onAnswer }: Pr
   const pick = (value: string) => {
     if (done) return;
     setPicked(value);
+    // The two letter quizzes pick among letters, so each pick has a sound
+    if ((quiz === 'sound' || quiz === 'ear') && hasRussianVoice()) say(...pickedSounds(letter, value));
     onAnswer(value === answer);
   };
   const type = (key: string) => {

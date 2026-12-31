@@ -64,4 +64,5 @@ export function useWordSources(): () => WordSources {
   }, []);
 }
 
-export const commonRussianWords = COMMON;
+/** The 1,000 the course counts as readable, not the whole list */
+export const commonRussianWords = COMMON.slice(0, 1000);

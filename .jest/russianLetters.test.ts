@@ -1,3 +1,4 @@
+import { readFileSync } from 'fs';
 import { RUSSIAN_LESSONS, RUSSIAN_LETTERS } from '../src/languages/russianAlphabet';
 import { goalStreak, dailyWordCounts } from '../src/utils/languageStreaks';
 import {
@@ -40,6 +41,13 @@ describe('Russian alphabet course', () => {
     });
     expect(readableCount(common, new Set(ALPHABET))).toBeGreaterThan(900);
     expect([...counts].sort((a, b) => a - b)).toEqual(counts);
+  });
+
+  it('counts readable words among the 1,000 most common only, as the course says', () => {
+    // The hook reads storage and stores, so its list is checked in the text
+    const source = readFileSync('src/hooks/useLetters.ts', 'utf8');
+    expect(source).toContain('commonRussianWords = COMMON.slice(0, 1000)');
+    expect(readableCount(common.slice(0, 1000), new Set('акмот'))).toBe(13);
   });
 
   it('asks a letter its four quizzes, 4 hours apart, then checks it after 30 days', () => {

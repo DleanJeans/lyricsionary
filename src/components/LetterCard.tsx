@@ -3,13 +3,16 @@ import React, { useMemo } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
 import { Colors, Radius, ui } from '../constants/theme';
 import { hasRussianVoice, useWordSources } from '../hooks/useLetters';
+import { useRussianLookups } from '../hooks/useRussianLookups';
 import { RUSSIAN_LETTERS, russianSyllable, upperAndLower } from '../languages/russianAlphabet';
 import { lineTokens } from '../utils/letters';
+import Bone from './Bone';
 import LetterSpeaker from './LetterSpeaker';
 import { Text } from './Text';
 
 // A serif italic has the Cyrillic italic's own shapes (т as m), which a slanted sans doesn't
 const ITALIC_FONT = Platform.select({ ios: 'Times New Roman', web: 'Georgia, "Times New Roman", serif', default: 'serif' });
+const ON_SCREEN = { from: 0, to: 0 };
 
 /** A letter met: its printed and italic shapes, its sound, what fools, and a word with it */
 export default function LetterCard({ letter }: { letter: string }) {
@@ -18,6 +21,8 @@ export default function LetterCard({ letter }: { letter: string }) {
   const line = useMemo(() => sources().lines.find((l) => lineTokens(l).includes(data.word))?.trim(), [data.word, sources]);
   const fools = /^Looks/.test(data.note ?? '');
   const ear = hasRussianVoice();
+  const paragraphs = useMemo(() => [[data.word]], [data.word]);
+  const { ipa, loading } = useRussianLookups(paragraphs, ON_SCREEN).lookUp(data.word);
   return (
     <View style={{ gap: 8 }}>
       <View style={[ui.card, styles.forms]}>
@@ -45,12 +50,15 @@ export default function LetterCard({ letter }: { letter: string }) {
       ) : null}
       <View style={[ui.card, styles.example]}>
         <View style={{ flex: 1 }}>
-          <Text style={styles.word}>
-            {[...data.word].map((c, i) => (
-              <Text key={i} style={[styles.word, c === letter && { color: Colors.success }]}>{c}</Text>
-            ))}
-            <Text style={styles.meaning}>{`  ${data.meaning}`}</Text>
-          </Text>
+          <View style={styles.wordRow}>
+            <Text style={styles.word} accessibilityLabel={data.word}>
+              {[...data.word].map((c, i) => (
+                <Text key={i} style={[styles.word, c === letter && { color: Colors.success }]}>{c}</Text>
+              ))}
+            </Text>
+            {ipa ? <Text style={styles.meaning}>{ipa}</Text> : loading ? <Bone style={styles.ipaBone} /> : null}
+            <Text style={styles.meaning}>{data.meaning}</Text>
+          </View>
           {line ? <Text style={styles.line}>{line}</Text> : null}
           <Text style={styles.caption}>{line ? 'From your songs' : 'A common word'}</Text>
         </View>
@@ -75,5 +83,7 @@ const styles = StyleSheet.create({
   example: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, paddingVertical: 8 },
   word: { fontSize: 18, fontWeight: '600', color: Colors.text },
   meaning: { fontSize: 14, fontWeight: '400', color: Colors.textSecondary },
+  wordRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: 8 },
+  ipaBone: { alignSelf: 'center', width: 48, height: 12, borderRadius: 6 },
   line: { fontSize: 14, color: Colors.text },
 });

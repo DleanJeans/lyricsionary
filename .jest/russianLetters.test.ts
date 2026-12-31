@@ -21,6 +21,8 @@ import {
   typedInWords,
   type LetterProgress,
 } from '../src/utils/letters';
+import { wordsToPreload } from '../src/hooks/useBookPreload';
+import { russianLookup, savedRussianWords } from '../src/utils/russianLookup';
 import { SYNCED_KEYS } from '../src/services/sync/records';
 import type { WordEntry } from '../src/types';
 
@@ -150,5 +152,22 @@ describe('Russian alphabet course', () => {
     const merged = mergeLetters(a, b);
     expect(merged.а.got).toEqual(['sound', 'ear']);
     expect(merged.а.log).toHaveLength(2);
+  });
+});
+
+describe('IPA on a letter card and in the word list', () => {
+  it('can look up every letter\'s example word as it is written', () => {
+    for (const c of ALPHABET) {
+      const word = dictionarySpelling(RUSSIAN_LETTERS[c].word);
+      expect(wordsToPreload([[word]], () => false, () => false)).toEqual([word]);
+    }
+  });
+
+  it('shows the saved word\'s IPA, else the one from Wiktionary, with or without brackets', () => {
+    const saved = savedRussianWords([{ word: 'Сон', language: 'Russian', pronunciation: '[son]' } as WordEntry]);
+    expect(russianLookup(saved, 'сон', { ipa: '[other]', definition: 'sleep' }, true)).toEqual({ ipa: '[son]', meaning: 'sleep' });
+    expect(russianLookup(saved, 'сон', undefined, false).ipa).toBe('son');
+    expect(russianLookup(saved, 'дом', { ipa: 'dom' }, true).ipa).toBe('/dom/');
+    expect(russianLookup(saved, 'дом', { ipa: '' }, true).ipa).toBeUndefined();
   });
 });

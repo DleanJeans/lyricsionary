@@ -1,25 +1,19 @@
-import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { memo, useMemo, useRef, useState } from 'react';
 import { StyleSheet, View, type ViewToken } from 'react-native';
-import { languageKey } from '../constants/languages';
 import { Colors } from '../constants/theme';
-import { useBookPreload } from '../hooks/useBookPreload';
 import { commonRussianWords, hasRussianVoice } from '../hooks/useLetters';
+import { useRussianLookups } from '../hooks/useRussianLookups';
 import { dictionarySpelling } from '../languages/russianAlphabet';
-import { useStore } from '../store/useStore';
-import { formatIpa } from '../utils/ipaDisplay';
 import { ALPHABET, letterStage, metLetters, splitByLetters, type LetterProgress, type LetterStage } from '../utils/letters';
-import { getPreloadedWord, hasPreloadedIpa, isPreloadedIpaLoaded, loadPreloadedIpa, preloadedIpaKey } from '../utils/preloadedIpa';
 import Bone from './Bone';
 import LetterSpeaker from './LetterSpeaker';
 import PageList from './PageList';
 import { TabSwitch } from './TabSwitch';
 import { Text } from './Text';
 
-const RUSSIAN = ['Russian'];
 const STAGE_COLOR: Record<LetterStage, string> = { known: Colors.success, learning: Colors.orange, new: Colors.danger };
 const STAGE_NAME: Record<LetterStage, string> = { known: 'known', learning: 'still learning', new: 'not learned yet' };
 const STAGES: LetterStage[] = ['known', 'learning', 'new'];
-const NOBODY = () => false;
 
 type Item = { word: string } | { title: string; count: number };
 type Tab = 'readable' | 'partly';
@@ -73,31 +67,13 @@ export default function ReadableWords({ progress }: { progress: LetterProgress }
   const heads = useMemo(() => items.flatMap((item, i) => ('title' in item ? [i] : [])), [items]);
   const partlyCount = parts.partly.reduce((n, p) => n + p.words.length, 0);
 
-  const showIpaBrackets = useStore((s) => s.showIpaBrackets);
-  const words = useStore((s) => s.words);
-  const saved = useMemo(() => {
-    const byWord = new Map<string, { ipa: string; meaning?: string }>();
-    for (const w of words) {
-      if (languageKey(w.language) !== 'russian') continue;
-      byWord.set(dictionarySpelling(w.word.toLowerCase()), { ipa: w.pronunciation, meaning: w.definitions?.[0]?.text ?? w.contexts?.find((c) => c.definition?.trim())?.definition });
-    }
-    return byWord;
-  }, [words]);
-
-  const [cacheLoaded, setCacheLoaded] = useState(isPreloadedIpaLoaded);
-  useEffect(() => {
-    let open = true;
-    if (!cacheLoaded) void loadPreloadedIpa().then(() => open && setCacheLoaded(true));
-    return () => { open = false; };
-  }, [cacheLoaded]);
   const [visible, setVisible] = useState<{ from: number; to: number } | null>(null);
   const onViewableItemsChanged = useRef(({ viewableItems }: { viewableItems: ViewToken[] }) => {
     const at = viewableItems.flatMap((v) => (v.index === null || v.index === undefined ? [] : [v.index]));
     if (at.length) setVisible({ from: Math.min(...at), to: Math.max(...at) });
   }).current;
   const paragraphs = useMemo(() => items.map((item) => ('word' in item ? [dictionarySpelling(item.word)] : [])), [items]);
-  const isSaved = useCallback((word: string) => { const s = saved.get(word); return !!s?.ipa && !!s.meaning; }, [saved]);
-  const { version } = useBookPreload({ paragraphs, visible, languages: RUSSIAN, enabled: cacheLoaded, isSaved, isQuiet: NOBODY, isKnown: NOBODY });
+  const { lookUp, stamp } = useRussianLookups(paragraphs, visible);
 
   const renderItem = ({ item }: { item: Item }) => {
     if ('title' in item) {
@@ -108,16 +84,13 @@ export default function ReadableWords({ progress }: { progress: LetterProgress }
         </View>
       );
     }
-    const spelled = dictionarySpelling(item.word);
-    const mine = saved.get(spelled);
-    const found = getPreloadedWord('Russian', spelled);
-    const ipa = mine?.ipa || found?.ipa;
+    const { ipa, meaning, loading } = lookUp(item.word);
     return (
       <WordRow
         word={item.word}
-        ipa={ipa ? formatIpa(ipa, showIpaBrackets) : undefined}
-        meaning={mine?.meaning ?? found?.definition}
-        loading={!hasPreloadedIpa(preloadedIpaKey('Russian', spelled))}
+        ipa={ipa}
+        meaning={meaning}
+        loading={loading}
         stages={stages}
         speaker={ear}
       />
@@ -151,7 +124,7 @@ export default function ReadableWords({ progress }: { progress: LetterProgress }
         data={items}
         keyExtractor={keyOf}
         renderItem={renderItem}
-        extraData={`${version}|${cacheLoaded}|${showIpaBrackets}`}
+        extraData={stamp}
         stickyHeaderIndices={heads}
         initialNumToRender={16}
         onViewableItemsChanged={onViewableItemsChanged}

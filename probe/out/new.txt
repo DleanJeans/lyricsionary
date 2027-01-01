@@ -1,0 +1,6 @@
+register: true 
+cgFont: true postScriptName: LyricsionaryFlags glyphs: 1279
+family names: ["LyricsionaryFlags"]
+uiFont: LyricsionaryFlags
+private run font: LyricsionaryFlags glyphs: [296, 1193, 396, 391, 535] color: true
+emoji run font: LyricsionaryFlags glyphs: [296, 1193, 396, 391, 535] color: true

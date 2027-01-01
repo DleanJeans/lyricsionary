@@ -1,0 +1,6 @@
+register: true 
+cgFont: true postScriptName: font0000000030e801c1 glyphs: 1279
+family names: ["font0000000030e801c1"]
+uiFont: font0000000030e801c1
+private run font: font0000000030e801c1 glyphs: [296, 1193, 396, 391, 535] color: true
+emoji run font: font0000000030e801c1 glyphs: [296, 1193, 396, 391, 535] color: true

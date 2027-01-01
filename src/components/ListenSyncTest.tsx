@@ -90,6 +90,7 @@ export default function ListenSyncTest({ song, lines, language, sync, onClose }:
     const collector = createWordCollector();
     let startedAt = Date.now();
     let loudest = 0;
+    let replayed = false;
     let playback: MusicPlayback | null = null;
     let matched = false;
     let durationMs: number | undefined;
@@ -105,6 +106,11 @@ export default function ListenSyncTest({ song, lines, language, sync, onClose }:
         .then((next) => {
           if (!live) return;
           if (next && isThisSong(next)) {
+            // The in-app video pauses while Android asks for the capture permission, and can miss the first Play
+            if (!matched && !replayed && sync.source.id === 'youtube' && !next.isPlaying && Date.now() - startedAt > 2000) {
+              replayed = true;
+              void sync.playSong();
+            }
             // Played again from the top, or on repeat: the run is over
             if (matched && playback && next.progressMs < playbackProgressAt(playback, Date.now()) - 30000) return finishRef.current();
             // The first answers after pressing play can still be from before it restarted
@@ -214,7 +220,7 @@ export default function ListenSyncTest({ song, lines, language, sync, onClose }:
         <>
           <Text style={styles.big}>Listening at {formatSongTime(position)}</Text>
           {!fromPlayer && <Text style={styles.note}>The player hasn't said where the song is, so time counts from Start. Play the song from the beginning.</Text>}
-          {silent >= SILENT_SECONDS && <Text style={styles.error}>No sound is coming through. The music app may not let other apps capture it.</Text>}
+          {silent >= SILENT_SECONDS && <Text style={styles.error}>No sound is coming through. What's playing may not let its sound be captured.</Text>}
           <Text style={styles.note}>Words caught: {wordCount}</Text>
           <Text style={styles.heard}>{heardText || 'Nothing yet'}</Text>
         </>

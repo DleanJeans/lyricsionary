@@ -2790,6 +2790,9 @@ export default function LearnScreen() {
   const videoShown = musicSource === 'youtube' && !!song.youtube && !namesHidden && !writing && (!inQuiz || songModeSet);
   const videoNote = spotify.timings === 'none' ? 'No synced lyrics found for this song, so the lines can\'t follow the video.' : undefined;
 
+  // The listening test (LYR-663), offered where there's something to listen to: the phone app, with lyrics
+  const openListenTest = Platform.OS !== 'web' && originalLines.length > 0 ? () => setListenTestFor(song.id) : undefined;
+
   // iPhone: the lyrics run behind the glass tab bar, unless something sits at the screen's bottom (LYR-527)
   const underBar = barSpace > 0 && !inQuiz && !writing && !wordPanel && !settingsOpen && warmUp.due === null;
 
@@ -2812,7 +2815,7 @@ export default function LearnScreen() {
       )}
       {videoShown && !isWide && !offer && (
         <View style={styles.videoWrap}>
-          <YouTubeVideo song={song} note={videoNote} />
+          <YouTubeVideo song={song} note={videoNote} onListenTest={openListenTest} />
         </View>
       )}
       {musicOn && !offer && !namesHidden && !inQuiz && showsSpotifyBar(spotify) && (
@@ -2985,7 +2988,7 @@ export default function LearnScreen() {
   const musicMenu =
     !musicOn || namesHidden || inQuiz ? null
     : musicSource === 'youtube' ? (videoShown && isWide ? null : <PickVideoButton song={song} />)
-    : showsSpotifyMenu(spotify, spotifyBarHidden) ? <SpotifyMenu sync={spotify} follow={followSpotify} onToggleFollow={() => setFollowSpotify(!followSpotify)} onShowControls={showsSpotifyBar(spotify) ? () => setSpotifyBarHidden(false) : undefined} onListenTest={Platform.OS !== 'web' && originalLines.length > 0 ? () => setListenTestFor(song.id) : undefined} /> : null;
+    : showsSpotifyMenu(spotify, spotifyBarHidden) ? <SpotifyMenu sync={spotify} follow={followSpotify} onToggleFollow={() => setFollowSpotify(!followSpotify)} onShowControls={showsSpotifyBar(spotify) ? () => setSpotifyBarHidden(false) : undefined} onListenTest={openListenTest} /> : null;
   // With the compact header the names flow around the buttons, so the icon joins them
   const menuInButtons = headerCompact && !showSwitch;
   const toggleSettings = () => {
@@ -3330,7 +3333,7 @@ export default function LearnScreen() {
         )}
         {isWide && (
           <View style={[learnSplitStyles.right, rightWidth > 0 && fixedSplitWidth(rightWidth), learnSplitStyles.rightLookup]}>
-            {videoShown && <YouTubePanel song={song} timed={spotify.timings === 'ready'} note={videoNote} />}
+            {videoShown && <YouTubePanel song={song} timed={spotify.timings === 'ready'} note={videoNote} onListenTest={openListenTest} />}
             <View style={[styles.wideRightStack, !lookupParams && styles.wideRightPad]}>
             {/* While writing, Write mode (over this) shows Word Details in its own panel */}
             {lookupParams && !writing ? null : wordPanel ?? <LearnWordPlaceholder />}

@@ -162,3 +162,11 @@ describe('the listening test on an iPhone', () => {
     expect(source).toMatch(/Platform\.OS === 'android' && \(\s*<View style=\{styles\.choices\}>/);
   });
 });
+
+describe('the listening test on the in-app video', () => {
+  it('is offered under the YouTube video', async () => {
+    const { readFileSync } = await import('node:fs');
+    expect(readFileSync('src/screens/LearnScreen.tsx', 'utf8')).toContain('<YouTubeVideo song={song} note={videoNote} onListenTest={openListenTest} />');
+    expect(readFileSync('src/components/YouTubeVideo.tsx', 'utf8')).toContain('Sync by listening (test)');
+  });
+});

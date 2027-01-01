@@ -18,7 +18,17 @@ const MIN_HEIGHT = 200;
  * The song's YouTube video, above the lyrics on phones and on top of the right panel on wide screens. It
  * pauses when Learn or the app leaves the screen, as YouTube doesn't allow playing out of sight.
  */
-export default function YouTubeVideo({ song, note }: { song: Song; /** Said under it, e.g. that there are no synced lyrics */ note?: string }) {
+export default function YouTubeVideo({
+  song,
+  note,
+  onListenTest,
+}: {
+  song: Song;
+  /** Said under it, e.g. that there are no synced lyrics */
+  note?: string;
+  /** Opens the trial of syncing the song by listening to its video (LYR-663) */
+  onListenTest?: () => void;
+}) {
   const navigation = useContext(NavigationContext);
   const [controls, setControls] = useState<YouTubeControls | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -59,6 +69,12 @@ export default function YouTubeVideo({ song, note }: { song: Song; /** Said unde
         />
       </View>
       {error ? <Text style={styles.error}>{error}</Text> : note ? <Text style={styles.note}>{note}</Text> : null}
+      {onListenTest && (
+        <TouchableOpacity style={styles.listen} onPress={onListenTest} accessibilityRole="button" accessibilityLabel="Sync by listening (test)">
+          <Ionicons name="mic-outline" size={16} color={Colors.primaryLight} />
+          <Text style={styles.pickText}>Sync by listening (test)</Text>
+        </TouchableOpacity>
+      )}
     </View>
   );
 }
@@ -99,10 +115,10 @@ export function LyricsTiming({ song }: { song: Song }) {
 }
 
 /** Wide screens: the video with its name and timing, on top of the right panel */
-export function YouTubePanel({ song, timed, note }: { song: Song; /** The song has synced lyrics to shift */ timed: boolean; note?: string }) {
+export function YouTubePanel({ song, timed, note, onListenTest }: { song: Song; /** The song has synced lyrics to shift */ timed: boolean; note?: string; onListenTest?: () => void }) {
   return (
     <View style={styles.panel}>
-      <YouTubeVideo song={song} note={note} />
+      <YouTubeVideo song={song} note={note} onListenTest={onListenTest} />
       <View style={styles.panelRow}>
         <Text style={styles.title}>{song.youtube?.title ?? song.songName}</Text>
         <PickVideoButton song={song} />
@@ -121,6 +137,7 @@ const styles = StyleSheet.create({
   error: { fontSize: 13, lineHeight: 18, color: Colors.danger, paddingHorizontal: 16, paddingTop: 8 },
   note: { fontSize: 13, lineHeight: 18, color: Colors.textSecondary, paddingHorizontal: 16, paddingTop: 8 },
   pick: { paddingHorizontal: 14, paddingVertical: 7, borderRadius: Radius.button, borderWidth: 1, borderColor: Colors.primaryLight },
+  listen: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 8, marginHorizontal: 16, paddingHorizontal: 14, paddingVertical: 7, borderRadius: Radius.button, borderWidth: 1, borderColor: Colors.primaryLight },
   pickText: { fontSize: 13, fontWeight: '700', color: Colors.primaryLight },
   timing: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
   timingLabel: { flex: 1, minWidth: 90, fontSize: 13, color: Colors.text },

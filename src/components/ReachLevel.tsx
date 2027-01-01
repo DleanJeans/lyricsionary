@@ -6,7 +6,7 @@ import { Colors, Radius, Tint } from '../constants/theme';
 import { startLevelReview } from '../navigation/levelReview';
 import type { TextSource } from '../types';
 import type { CefrProgress } from '../utils/cefr';
-import { CLOSE_ANSWERS, closerLabel, levelSkillName, nextLevelKind, readyLabel, reachEndText, shownStep, wordsLeftLabel, type LevelTarget, type NextLevel, type ShownStep } from '../utils/levelReview';
+import { CLOSE_ANSWERS, closerLabel, levelSkillName, nextLevelKind, quizzesLabel, readyLabel, reachEndText, shownStep, wordsLeftLabel, type LevelTarget, type NextLevel, type ShownStep } from '../utils/levelReview';
 import { nameOfLanguage } from '../utils/reviewGoal';
 import BusyTouchable from './BusyTouchable';
 import { CefrMiniBar } from './CefrLevel';
@@ -89,7 +89,7 @@ function Strip({ next, source }: { next: NextLevel; source?: TextSource }) {
         <Text style={styles.small}>
           {nextLevelKind(next) === 'closer' && next.closer > 0
             ? `${capital(skill)}: ${next.wordIds.length.toLocaleString('en-US')} due, ${closerLabel(next.closer)} closer`
-            : `${nameOfLanguage(next.language)} ${skill}, \u2248${next.answers.toLocaleString('en-US')} ${next.answers === 1 ? 'answer' : 'answers'}`}
+            : `${nameOfLanguage(next.language)} ${skill}, \u2248${quizzesLabel(next.answers)}`}
         </Text>
       </View>
       <ReachButton next={next} named source={source} />

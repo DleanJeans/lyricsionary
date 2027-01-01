@@ -1,4 +1,5 @@
 import { levelDetails, setupOptionsLabel, startCountLabel } from '../src/utils/reviewSetup';
+import { quizzesLabel } from '../src/utils/levelReview';
 import type { CefrProgress } from '../src/utils/cefr';
 
 declare const require: (path: string) => any;
@@ -11,6 +12,13 @@ const level = (mastered: number, goal: number, goalLabel: string | null, fractio
   ({ language: 'French', mastered, fraction, next, skills: ['meaning'], parts: { whole: mastered, partial: 0 }, step: { label: 'C1.7', goal, goalLabel } }) as unknown as CefrProgress;
 
 describe('Review setup (LYR-652)', () => {
+  it('counts quizzes on the Reach card, as the rows do', () => {
+    expect(quizzesLabel(1)).toBe('1 quiz');
+    expect(quizzesLabel(2478)).toBe('2,478 quizzes');
+    const card: string = readFileSync(join(__dirname, '../src/components/ReachLevel.tsx'), 'utf8');
+    expect(card).toContain('${quizzesLabel(next.answers)}');
+  });
+
   it('says the folded options on one line', () => {
     expect(setupOptionsLabel(['meaning'], 'seen', 'oldest')).toBe('Meaning · Most seen · Oldest first');
     expect(setupOptionsLabel(['writing', 'meaning'], 'missed', 'newest')).toBe('Meaning, Writing · Most missed · Newest first');

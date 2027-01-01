@@ -1,5 +1,5 @@
 import type { CefrProgress } from './cefr';
-import { answersToStep } from './levelReview';
+import { answersToStep, quizzesLabel } from './levelReview';
 import type { ReviewFirst } from './reviewQuiz';
 import { SKILL_NAMES, SKILLS, type Skill } from './skills';
 
@@ -26,7 +26,7 @@ export function levelDetails(p: CefrProgress): { step: string | null; words: str
   return {
     step,
     words: step ? `${n(p.mastered)}/${words(p.step.goal)} known` : `${words(p.mastered)} known · Top level`,
-    left: quizzes ? `${words(p.step.goal - p.mastered)} ≈ ${n(quizzes)} ${quizzes === 1 ? 'quiz' : 'quizzes'}` : null,
+    left: quizzes ? `${words(p.step.goal - p.mastered)} ≈ ${quizzesLabel(quizzes)}` : null,
     // Rounded down, so it's never 100% before the level is reached
     percent: `${Math.floor(p.fraction * 100)}%`,
     level: p.next,

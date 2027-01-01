@@ -58,6 +58,9 @@ const wordsNeeded = (p: CefrProgress, goal = p.step.goal) => (goal - 0.5 - (p.pa
 /** The right answers the next step takes, at a quarter of a word each, or null at the top level */
 export const answersToStep = (p: CefrProgress): number | null => (p.step.goalLabel ? Math.max(1, Math.ceil(wordsNeeded(p) / ANSWER_WORDS - EPSILON)) : null);
 
+/** "180 quizzes": the right answers a step takes, said the same on the Reach card and Review setup's rows (LYR-652) */
+export const quizzesLabel = (n: number) => `${n.toLocaleString('en-US')} ${n === 1 ? 'quiz' : 'quizzes'}`;
+
 /** Whether the due words reach the step, each answered right once; quick answers may get there with fewer */
 export const nextLevelKind = (n: Pick<NextLevel, 'wordIds' | 'reaches'>): NextLevelKind => (!n.wordIds.length ? 'rest' : n.reaches ? 'reach' : 'closer');
 

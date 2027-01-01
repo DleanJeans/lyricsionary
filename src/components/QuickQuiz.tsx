@@ -14,7 +14,7 @@ import { afterPaint } from '../utils/afterPaint';
 import { pointsEarned } from '../utils/earnedPoints';
 import { saveAfterPaint } from '../utils/pendingQuizSaves';
 import { useLoadTimer } from '../utils/loadTimer';
-import { gapLine, type GivenAnswers, LISTEN_SHARE, NO_LISTEN_MS, nextQuizLanguage, quickListenItem, quickQuizHighlight, quickQuizSource, quickQuizSourceIcon, quickQuizTranslation, quickQuizWords, quickReadItem, withAnswers, withGiven } from '../utils/quickQuiz';
+import { gapLine, type GivenAnswers, LISTEN_SHARE, NO_LISTEN_MS, nextQuizLanguage, quickListenItem, quickQuizHighlight, quickQuizSource, quickQuizSourceIcon, quickQuizTranslation, quickQuizWords, quickReadItem, quickSaysItself, withAnswers, withGiven } from '../utils/quickQuiz';
 import { audioState, preloadAudio } from '../utils/audioPreload';
 import { useReviewingWords } from '../utils/reviewingWords';
 import { dueWords, lineBoostIds, rebuildReviewQuiz, type ReviewItem } from '../utils/reviewQuiz';
@@ -39,6 +39,8 @@ interface Answer {
   picked: number | null;
   /** The skills' scores before it, for the bars to move from */
   before: ReturnType<typeof skillScores>;
+  /** Answered after "Can't listen now", so the word isn't said */
+  silent: boolean;
 }
 
 const NO_ANSWERS: GivenAnswers = new Map();
@@ -133,6 +135,8 @@ export default function QuickQuiz({ onLeave }: { onLeave?: () => void }) {
   const [quietUntil, setQuietUntil] = usePersistedState<number>(NO_LISTEN_KEY, 0, isNumber);
   const [asked, setAsked] = useState<{ item: ReviewItem; answer?: Answer } | null>(null);
   const [given, setGiven] = useState(NO_ANSWERS);
+  // The question whose sound has played by itself, so unfolding the card doesn't say it again
+  const [heard, setHeard] = useState<ReviewItem | null>(null);
   // The words no question could be made from
   const [nothingIn, setNothingIn] = useState<WordEntry[] | null>(null);
   // False until the skeleton and the cards around it are on screen
@@ -237,9 +241,10 @@ export default function QuickQuiz({ onLeave }: { onLeave?: () => void }) {
     };
     // Once for each question, not for each change to the words
   }, [hidden, folded, shownId]);
-  // Shown before its sound was here (only audio questions were left): it's loaded now
+  // The shown word's sound: a question read is said once answered (LYR-656), and one asked by ear is
+  // still loading when only audio questions were left
   useEffect(() => {
-    if (!hidden && !folded && current?.item.listen && entry) void preloadAudio(entry);
+    if (!hidden && !folded && entry) void preloadAudio(entry);
   }, [hidden, folded, shownId]);
 
   if (!words.length) return null;
@@ -255,7 +260,7 @@ export default function QuickQuiz({ onLeave }: { onLeave?: () => void }) {
     const { item } = current;
     const correct = picked === item.quiz.answerIndex;
     const meaning = item.target?.answer;
-    setAsked({ item, answer: { picked, before: skillScores(entry) } });
+    setAsked({ item, answer: { picked, before: skillScores(entry), silent: quiet() } });
     const after = { ...entry, ...answerChanges(entry, item.kind, correct, Date.now(), 1, false, item.typeId, meaning) };
     setGiven(withGiven(given, saved, after));
     // A new level shows with the answer, even with a review open beside the sidebar (LYR-580)
@@ -287,6 +292,7 @@ export default function QuickQuiz({ onLeave }: { onLeave?: () => void }) {
     if (!current || !entry) return nothingIn === nextList ? <NothingAsked words={words} now={now} isExcluded={isExcluded} quiet={quiet()} /> : null;
     const { item, answer: picked } = current;
     const listen = !!item.listen;
+    const saysItself = quickSaysItself({ listen, answered: !!picked, silent: picked?.silent, heard: heard === item, hidden });
     // Pick the word: its meaning alone, the line coming with the answer
     const wordPick = item.way === 'word';
     const gap = item.kind === 'lyric' && !listen && !wordPick;
@@ -302,7 +308,7 @@ export default function QuickQuiz({ onLeave }: { onLeave?: () => void }) {
         {listen ? (
           <View style={styles.listen}>
             {picked ? <Text style={styles.word}>{entry.word}</Text> : null}
-            <ListenAudio key={entry.id} entry={entry} big iconOnly replayKeys="side" enterReplays={!picked} />
+            <ListenAudio key={entry.id} entry={entry} big iconOnly replayKeys="side" enterReplays={!picked} autoPlay={saysItself} onAutoPlayDone={() => setHeard(item)} />
             <Text style={styles.hint}>{item.kind === 'lyric' ? 'Which word did you hear?' : 'What does it mean?'}</Text>
           </View>
         ) : wordPick ? (
@@ -368,6 +374,7 @@ export default function QuickQuiz({ onLeave }: { onLeave?: () => void }) {
           <>
             <View style={styles.verdict}>
               <Text style={[styles.verdictText, { color: correct ? Colors.success : Colors.danger }]}>{correct ? 'Right!' : 'Not quite'}</Text>
+              {listen ? null : <ListenAudio key={entry.id} entry={entry} iconOnly autoPlay={saysItself} onAutoPlayDone={() => setHeard(item)} />}
               <DueLabel entry={entry} inline />
             </View>
             {/* Its own rows rather than the Review's LevelTrack, whose names don't fit this narrow column */}

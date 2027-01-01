@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { WordEntry } from '../src/types';
 import { audioState, loadedAudio, moveReadyFirst, preloadAudio, resetAudioPreload } from '../src/utils/audioPreload';
-import { QUICK_LISTEN_TYPES, QUICK_READ_TYPES, quickListenItem, quickQuizWords, quickReadItem } from '../src/utils/quickQuiz';
+import { QUICK_LISTEN_TYPES, QUICK_READ_TYPES, quickListenItem, quickQuizWords, quickReadItem, quickSaysItself } from '../src/utils/quickQuiz';
 import { setDeviceVoices } from '../src/utils/voiceAvailable';
 
 // LYR-555: the Quick quiz also asks by ear, and listening quizzes' sounds are loaded ahead
@@ -42,6 +42,26 @@ describe('quick quiz by ear', () => {
   it('asks nothing by ear about a word that cannot be heard', () => {
     const silent = french.map((w) => ({ ...w, audio: [] }));
     expect(quickListenItem(silent, silent, [])).toBeNull();
+  });
+});
+
+describe('the Quick quiz says the word by itself (LYR-656)', () => {
+  const asked = { listen: false, answered: false, heard: false, hidden: false };
+
+  it('says one asked by ear as it starts, and not again once answered', () => {
+    expect(quickSaysItself({ ...asked, listen: true })).toBe(true);
+    expect(quickSaysItself({ ...asked, listen: true, answered: true })).toBe(false);
+  });
+
+  it('says a picked one only once answered', () => {
+    expect(quickSaysItself(asked)).toBe(false);
+    expect(quickSaysItself({ ...asked, answered: true })).toBe(true);
+    expect(quickSaysItself({ ...asked, answered: true, silent: true })).toBe(false);
+  });
+
+  it('says it once, and nothing behind a closed sidebar', () => {
+    expect(quickSaysItself({ ...asked, listen: true, heard: true })).toBe(false);
+    expect(quickSaysItself({ ...asked, answered: true, hidden: true })).toBe(false);
   });
 });
 

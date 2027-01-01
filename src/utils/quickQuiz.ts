@@ -21,6 +21,13 @@ export const BLANK_SHARE = 2 / 7;
 /** How long "Can't listen now" keeps audio questions away */
 export const NO_LISTEN_MS = 15 * 60_000;
 
+/**
+ * Whether the question's sound plays by itself (LYR-656): one asked by ear as it starts, one read once it's
+ * answered, unless answered after "Can't listen now". Once each, and not behind a closed sidebar.
+ */
+export const quickSaysItself = ({ listen, answered, silent = false, heard, hidden }: { listen: boolean; answered: boolean; silent?: boolean; heard: boolean; hidden: boolean }): boolean =>
+  !hidden && !heard && (listen ? !answered : answered && !silent);
+
 const pickable = (w: WordEntry, now: number) => dueTypes(w, now).some((t) => QUICK_QUIZ_TYPES.includes(t.id)) && canReview(w);
 
 /**

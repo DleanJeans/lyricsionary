@@ -247,7 +247,7 @@ function AppContent() {
     'GoogleSans-Bold': require('./assets/fonts/GoogleSans-Bold.ttf'),
     'GoogleSans-Italic': require('./assets/fonts/GoogleSans-Italic.ttf'),
     'IPA Fallback': require('./assets/fonts/IpaFallback.ttf'),
-    'Lyricsionary Flags': require('./assets/fonts/Flags.ttf'),
+    'Lyricsionary Flags 2': require('./assets/fonts/Flags.ttf'),
   });
 
   // A start that never finishes shows the crash screen with the steps still running, instead of the launch

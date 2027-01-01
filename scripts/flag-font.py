@@ -22,6 +22,9 @@ from picosvg.svg import SVG
 
 OUT = Path(__file__).resolve().parent.parent / 'assets' / 'fonts' / 'Flags.ttf'
 
+# A new number whenever the font changes (src/utils/flagFont.ts says why)
+FAMILY = 'Lyricsionary Flags 2'
+
 # The app font's line (GoogleSans), so a line with a flag is no taller than one without
 UPEM, ASCENT, DESCENT = 1000, 966, -286
 # The circle's size, where its foot sits under the baseline, and the space each side
@@ -172,8 +175,8 @@ def main(art: Path, portugal: Path) -> None:
     fb.setupHorizontalMetrics({name: (advances[name], getattr(glyf[name], 'xMin', 0)) for name in order})
     fb.setupHorizontalHeader(ascent=ASCENT, descent=DESCENT)
     # The PostScript name too: iPhones refuse a font without one, and every flag there was a ? in a box (LYR-665)
-    fb.setupNameTable({'familyName': 'Lyricsionary Flags', 'styleName': 'Regular',
-                       'fullName': 'Lyricsionary Flags', 'psName': 'LyricsionaryFlags'})
+    fb.setupNameTable({'familyName': FAMILY, 'styleName': 'Regular',
+                       'fullName': FAMILY, 'psName': FAMILY.replace(' ', '')})
     fb.setupOS2(sTypoAscender=ASCENT, sTypoDescender=DESCENT, usWinAscent=ASCENT, usWinDescent=-DESCENT)
     fb.setupPost(keepGlyphNames=False)
     fb.setupCOLR(color_glyphs, version=0)

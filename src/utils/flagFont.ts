@@ -3,7 +3,10 @@
 // of its own. On web it's after the app font in the stack. Android draws a flag emoji with the
 // system's emoji font even in a span of the flag font, so on phones Text swaps each flag for the
 // font's private code point of it.
-export const FLAG_FONT = 'Lyricsionary Flags';
+// Give it a new number whenever the font file changes (here, App.tsx, scripts/flag-font.py): an iPhone
+// keeps a font by its name through an in-app restart, so after an update it went on drawing with the old
+// file, which showed as a ? in a box (LYR-665)
+export const FLAG_FONT = 'Lyricsionary Flags 2';
 
 // A flag's UTF-16 halves. Matched by hand: on Android, a regex for regional letters found none
 const isLetter = (text: string, i: number) => text.charCodeAt(i) === 0xd83c && text.charCodeAt(i + 1) >= 0xdde6 && text.charCodeAt(i + 1) <= 0xddff;

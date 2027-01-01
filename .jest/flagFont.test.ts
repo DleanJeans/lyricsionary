@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { createHash } from 'crypto';
 import { readFileSync } from 'fs';
 import { FLAG_FONT, IPA_FONT, noFocusOutlineCss, phoneFlag, splitFlags, withFlagFont } from '../src/utils/flagFont';
 import { LANGUAGES } from '../src/constants/languages';
@@ -66,6 +67,12 @@ describe('flag font (one set of flags on every platform)', () => {
     const files = [...readFileSync('App.tsx', 'utf8').matchAll(/require\('\.\/(assets\/fonts\/[^']+)'\)/g)].map((m) => m[1]);
     expect(files).toContain('assets/fonts/Flags.ttf');
     for (const file of files) expect(readFlagFont(file).nameIds, file).toContain(6);
+  });
+  it('gets a new name with each new font file, or an iPhone keeps drawing the old one after an in-app restart (LYR-665)', () => {
+    // Changed the font? Raise the number in FLAG_FONT, App.tsx and scripts/flag-font.py, then update both lines
+    expect(FLAG_FONT).toBe('Lyricsionary Flags 2');
+    expect(createHash('sha256').update(readFileSync('assets/fonts/Flags.ttf')).digest('hex')).toBe('535a21c8c1f95db8d2d4181cc02db137caa19d40dd8c7960ad3dc6b81f19c407');
+    expect(readFileSync('scripts/flag-font.py', 'utf8')).toContain(`FAMILY = '${FLAG_FONT}'`);
   });
   it('IPA fallback font keeps Basic Latin too (a lone subset of marks leaves a box after t)', () => {
     // 115 KB with Basic Latin + IPA; the marks-only subset was 76 KB

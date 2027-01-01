@@ -1,9 +1,9 @@
 import { readFileSync } from 'fs';
 import { join } from 'path';
-import { lineSpelling, opensLine } from '../src/utils/lineSpelling';
+import { fullFormIsLowercase, lineSpelling, opensLine } from '../src/utils/lineSpelling';
 import { getWiktionaryDefinitions, type WiktionaryDefinition } from '../src/utils/wiktionary';
 
-vi.mock('../src/utils/wiktionary', () => ({ getWiktionaryDefinitions: vi.fn() }));
+vi.mock('../src/utils/wiktionary', () => ({ getWiktionaryDefinitions: vi.fn(), isLowercaseOnlyOnWiktionary: vi.fn(async () => false) }));
 vi.mock('../src/utils/meaningSynonyms', () => ({ peekSynonyms: () => [] }));
 
 const read = vi.mocked(getWiktionaryDefinitions);
@@ -14,6 +14,7 @@ const PAGES: Record<string, WiktionaryDefinition[]> = {
   liebe: defs('Verb', 'to love'),
   morgen: defs('Adverb', 'tomorrow'),
   dann: defs('Adverb', 'then'),
+  pumpe: defs('Verb', 'to pump'),
 };
 const Lange = defs('Proper noun', 'a common surname transferred from the nickname');
 const Liebe = defs('Noun', 'love', 'sex');
@@ -70,5 +71,31 @@ describe('the spelling of a capitalized word that its line means', () => {
     for (const file of ['screens/LearnScreen.tsx', 'hooks/useTapAutoSave.ts', 'screens/WordLookupScreen.tsx']) {
       expect(readFileSync(join(__dirname, '../src', file), 'utf8')).toContain('await lineSpelling(');
     }
+  });
+});
+
+describe('a clipped capitalized word, by its full form', () => {
+  const Pumpe = defs('Noun', 'pump');
+
+  beforeEach(() => {
+    read.mockReset();
+    read.mockImplementation(async (word) => PAGES[word] ?? []);
+  });
+
+  it('is lowercase opening a line whose translation fits the verb too', async () => {
+    expect(await fullFormIsLowercase('Pumpe', 'German', Pumpe, 'Pump pesticides into my stomach', true)).toBe(true);
+    expect(await fullFormIsLowercase('Pumpe', 'German', Pumpe, undefined, true)).toBe(true);
+  });
+
+  it('stays capitalized in the middle of a line, or when only the noun fits', async () => {
+    expect(await fullFormIsLowercase('Pumpe', 'German', Pumpe, 'the pump is broken', false)).toBe(false);
+    expect(await fullFormIsLowercase('Liebe', 'German', Liebe, 'Love is all', true)).toBe(true);
+    expect(await fullFormIsLowercase('Morgen', 'German', Morgen, 'The morning comes', true)).toBe(false);
+  });
+
+  it('is used by a tap, also when Learn preloaded the full form\'s meanings', () => {
+    const hook = readFileSync(join(__dirname, '../src/hooks/useTapAutoSave.ts'), 'utf8');
+    expect(hook).toContain('hasWiktionaryEntry(selectedWord)) === false');
+    expect(hook).toContain('await fullFormIsLowercase(candidate');
   });
 });

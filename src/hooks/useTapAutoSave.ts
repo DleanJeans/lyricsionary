@@ -9,12 +9,12 @@ import { isWordIgnored, useStore } from '../store/useStore';
 import type { WordContext } from '../types';
 import { awaitsTapContext, markAutoSaved, savedTapAfter, tapChanges, tapRun } from '../utils/autoSavedWord';
 import { matchSavedMeaning, pickDefinition } from '../utils/definitionHighlight';
-import { lineSpelling, opensLine } from '../utils/lineSpelling';
+import { fullFormIsLowercase, lineSpelling, opensLine } from '../utils/lineSpelling';
 import { makeKnownListChecker } from '../utils/knownList';
 import { normalizePartOfSpeech } from '../utils/partOfSpeech';
 import { getFreshPreloadedWord } from '../utils/preloadedIpa';
 import { isSplitPhrase, phraseLookupWords } from '../utils/splitPhrases';
-import { getWiktionaryDefinitions, getWiktionaryPronunciation, isLowercaseOnlyOnWiktionary } from '../utils/wiktionary';
+import { getWiktionaryDefinitions, getWiktionaryPronunciation, hasWiktionaryEntry, isLowercaseOnlyOnWiktionary } from '../utils/wiktionary';
 import { fullFormsFor } from '../utils/phraseEntry';
 import { peekSynonyms } from '../utils/meaningSynonyms';
 
@@ -193,16 +193,28 @@ export function useTapAutoSave({
         if (stemFound.definitions?.length) found = stemFound;
       }
       // A German word with its ending dropped, e.g. kauf' for kaufe or kaufen, or find for finde, is saved
-      // as written with the meaning of its full form and that form's IPA without the ending
-      if (!found.definitions?.length) {
+      // as written with the meaning of its full form and that form's IPA without the ending. A capitalized one
+      // whose line means the lowercase full form is saved lowercase, e.g. Pump' as pump'
+      const capitalized = lowered !== selectedWord;
+      // Learn may have preloaded a clipped word with its full form's meanings, so it's its page that tells
+      const clipped = capitalized && /['’‘]/.test(selectedWord) && (await hasWiktionaryEntry(selectedWord)) === false;
+      if (!found.definitions?.length || clipped) {
         for (const candidate of await fullFormsFor(selectedWord, wordLanguage)) {
           if (job.cancelled) break;
-          const full = await lookUp(candidate);
+          let full = await lookUp(candidate);
           if (!full.definitions?.length) continue;
+          let word = selectedWord;
+          if (capitalized && await fullFormIsLowercase(candidate, wordLanguage, full.definitions, selectedTranslationLine, atStart)) {
+            const asLower = await lookUp(candidate.toLowerCase());
+            if (asLower.definitions?.length) {
+              full = asLower;
+              word = lowered;
+            }
+          }
           const ipa = [full.pronunciation?.ipa[0], ...(full.pronunciation?.ipa.slice(1) ?? [])]
             .map((i) => (i ? (isGermanLanguage([wordLanguage]) ? clippedFormIpa(selectedWord, i) : i) : undefined)).find(Boolean);
           found = {
-            word: selectedWord,
+            word,
             definitions: full.definitions,
             pronunciation: { ...(full.pronunciation ?? { audio: [] }), ipa: ipa ? [ipa] : [], audio: [] },
           };

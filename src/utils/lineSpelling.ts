@@ -1,7 +1,7 @@
 import { definitionFound } from './definitionHighlight';
 import { peekSynonyms } from './meaningSynonyms';
 import { isCapitalized } from './wordTransform';
-import { getWiktionaryDefinitions, type WiktionaryDefinition } from './wiktionary';
+import { getWiktionaryDefinitions, isLowercaseOnlyOnWiktionary, type WiktionaryDefinition } from './wiktionary';
 
 // A capital is all that sets a word opening a line apart from the lowercase one
 export const opensLine = (line: string | null | undefined, word: string) =>
@@ -44,4 +44,20 @@ export async function lineSpelling(
   if (lowerFits && !writtenFits) return { spelling: 'lower', lower };
   if (writtenFits && !lowerFits) return { spelling: 'written', lower };
   return atStart && (lowerFits || onlyNames(written)) ? { spelling: 'lower', lower } : { spelling: null, lower };
+}
+
+/**
+ * Whether a capitalized word with no page of its own is saved lowercase, by the full form its meanings
+ * come from (LYR-675): Pump' opening "Pump' in mein'n Magen Pestizide" is the verb pumpe, not the noun
+ * Pumpe, though the translation's "pump" fits both. `definitions` are the full form's.
+ */
+export async function fullFormIsLowercase(
+  form: string,
+  language: string,
+  definitions: WiktionaryDefinition[],
+  translation: string | undefined,
+  atStart: boolean
+): Promise<boolean> {
+  const { spelling } = await lineSpelling(form, language, definitions, translation, atStart);
+  return spelling === 'lower' || (spelling !== 'written' && (atStart || (await isLowercaseOnlyOnWiktionary(form))));
 }

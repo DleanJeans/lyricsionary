@@ -23,6 +23,7 @@ import { wordsOfTheDay } from '../utils/wordOfTheDay';
 import { answerChanges, dueLabel, localDay, nextDueAt } from '../utils/wordQuiz';
 import Bone from './Bone';
 import DueLabel from './DueLabel';
+import { useHoldScroll } from './KeptScrollView';
 import { LevelStepRow, useCountAhead } from './LevelStep';
 import MeaningFlag from './MeaningFlag';
 import { Text } from './Text';
@@ -124,8 +125,12 @@ function NothingAsked({ words, now, isExcluded, quiet }: { words: WordEntry[]; n
  *
  * The first question goes through every saved word, so the card starts as a skeleton and the rest of the sidebar
  * isn't kept waiting for it (LYR-534).
+ *
+ * A tap that moves on puts the next question up in the same draw, never an empty card first, and holds the sidebar's
+ * scroll, as the new card is often shorter (LYR-658).
  */
 export default function QuickQuiz({ onLeave }: { onLeave?: () => void }) {
+  const holdScroll = useHoldScroll();
   const words = useWordsLater();
   const songs = useStoreWhileShown((s) => s.songs);
   const excluded = useStore((s) => s.excludedLanguages);
@@ -180,34 +185,38 @@ export default function QuickQuiz({ onLeave }: { onLeave?: () => void }) {
   const queued = useRef<ReviewItem | null>(null);
   const quiet = () => Date.now() < quietUntil;
   // The queued word's question isn't asked to be read meanwhile, unless it's the only one left
-  const readList = () => {
-    const rest = nextList.filter((w) => w.id !== queued.current?.entry.id);
-    return rest.length ? rest : nextList;
+  const readList = (list: WordEntry[]) => {
+    const rest = list.filter((w) => w.id !== queued.current?.entry.id);
+    return rest.length ? rest : list;
   };
-  const readItem = () => quickReadItem(readList(), words, songs) ?? quickReadItem(nextList, words, songs);
+  const readItem = (list: WordEntry[]) => quickReadItem(readList(list), words, songs) ?? quickReadItem(list, words, songs);
   // The next question: the audio one once its sound is here, else one to read. Never waited for, unless
   // the words left can only be asked by ear
-  const nextItem = (): ReviewItem | null => {
-    const waiting = queued.current && !quiet() && nextList.some((w) => w.id === queued.current!.entry.id) ? queued.current : null;
+  const nextItem = (list: WordEntry[], silent: boolean): ReviewItem | null => {
+    const waiting = queued.current && !silent && list.some((w) => w.id === queued.current!.entry.id) ? queued.current : null;
     const state = waiting ? audioState(words.find((w) => w.id === waiting.entry.id) ?? waiting.entry) : undefined;
     if (waiting && state === 'ready') {
       queued.current = null;
       return { ...waiting, quiz: rebuildReviewQuiz(waiting, words) };
     }
     if (state === 'failed') queued.current = null;
-    const read = prepared.current?.list === nextList && prepared.current.item?.entry.id !== queued.current?.entry.id ? prepared.current.item : readItem();
-    if (read || quiet() || state === 'failed') return read;
-    const listen = waiting ?? quickListenItem(nextList, words, songs);
+    const read = prepared.current?.list === list && prepared.current.item?.entry.id !== queued.current?.entry.id ? prepared.current.item : readItem(list);
+    if (read || silent || state === 'failed') return read;
+    const listen = waiting ?? quickListenItem(list, words, songs);
     queued.current = null;
     return listen;
   };
-  // Before the paint, so "All caught up" doesn't flash between questions
-  useLayoutEffect(() => {
-    if (!ready || folded || (current && entry)) return;
-    const item = nextItem();
+  /** Puts the next question from `list` up, or that there's none */
+  const ask = (list: WordEntry[], silent = quiet()) => {
+    const item = nextItem(list, silent);
     prepared.current = null;
     if (item || asked) setAsked(item ? { item } : null);
-    if (!item) setNothingIn(nextList);
+    if (!item) setNothingIn(list);
+  };
+  // The first question, and one for a word that left meanwhile. Before the paint, so "All caught up" doesn't flash
+  useLayoutEffect(() => {
+    if (!ready || folded || (current && entry)) return;
+    ask(nextList);
   }, [ready, folded, current, entry, nextList]);
 
   // While a result is read, the next question is made, once the due words have its answer
@@ -216,7 +225,7 @@ export default function QuickQuiz({ onLeave }: { onLeave?: () => void }) {
     if (folded || !answered || !settled || !nextList.length) return;
     let live = true;
     void afterPaint(() => {
-      if (live) prepared.current = { list: nextList, item: readItem() };
+      if (live) prepared.current = { list: nextList, item: readItem(nextList) };
     });
     return () => {
       live = false;
@@ -250,10 +259,16 @@ export default function QuickQuiz({ onLeave }: { onLeave?: () => void }) {
 
   if (!words.length) return null;
 
+  // A tap's next question goes up with the tap itself: a draw of the card without one made the sidebar jump (LYR-658)
+  const moveOn = (list: WordEntry[], silent?: boolean) => {
+    holdScroll();
+    ask(list, silent);
+  };
+
   // `another` asks a new question even in the language of the one shown
   const choose = (next: string, another = false) => {
     setChosen(next);
-    if (another || next !== asked?.item.entry.language) setAsked(null);
+    if (another || next !== asked?.item.entry.language) moveOn(byLanguage.get(next) ?? NO_WORDS);
   };
 
   const answer = (picked: number | null) => {
@@ -280,7 +295,7 @@ export default function QuickQuiz({ onLeave }: { onLeave?: () => void }) {
     setQuietUntil(Date.now() + NO_LISTEN_MS);
     queued.current = null;
     prepared.current = null;
-    setAsked(null);
+    moveOn(byLanguage.get(language) ?? NO_WORDS, true);
   };
 
   const openEditor = () => {
@@ -407,7 +422,7 @@ export default function QuickQuiz({ onLeave }: { onLeave?: () => void }) {
                 ) : null}
               </View>
             ) : (
-              <TouchableOpacity style={styles.link} onPress={() => setAsked(null)} hitSlop={8} accessibilityRole="button">
+              <TouchableOpacity style={styles.link} onPress={() => moveOn(NO_WORDS)} hitSlop={8} accessibilityRole="button">
                 <Text style={styles.linkText}>Done</Text>
               </TouchableOpacity>
             )}

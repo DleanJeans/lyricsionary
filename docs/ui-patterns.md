@@ -51,6 +51,7 @@ The patterns the app uses again and again, with the names designers and develope
 
 | Pattern | What it does | In the app | Learn more |
 |---|---|---|---|
+| **Scroll hold** | Content swapped for shorter content leaves the scroll where it is. | The sidebar's Quick quiz: `components/KeptScrollView.tsx`, see [below](#swapping-content-without-a-scroll-jump). | [web.dev layout shift](https://web.dev/articles/cls) |
 | **Skeleton screen** (shimmer) | Grey shapes where content will be, so the layout doesn't jump when it arrives. | `components/Bone.tsx`, e.g. Quick quiz and Meaning guess. | [NN/g skeleton screens](https://www.nngroup.com/articles/skeleton-screens/) |
 | **Spinner** and **progress indicator** | Shows something is working, or how far along it is. | `components/TimedSpinner.tsx`, `BusyTouchable.tsx` (in a button), `LaunchLoading.tsx`, `ProgressRing.tsx`. | [NN/g skeletons, bars and spinners](https://www.nngroup.com/videos/skeleton-screens-vs-progress-bars-vs-spinners/) |
 | **Stale-while-revalidate** (cached first) | Show what was saved last time at once, then swap in the new value. | Sidebar streaks and Word of the day: `components/SidebarStreaks.tsx`, `WordOfTheDay.tsx`. | [web.dev](https://web.dev/articles/stale-while-revalidate) |
@@ -75,6 +76,15 @@ What React draws (a view showing or hiding, its style) and what the phone's anim
 - **End:** hide the view first and leave it where it slid to. Move it back only once it's hidden, or give it a new value the next time it's shown.
 
 `hooks/useTabSlide.ts` is the example for panes in one screen, `navigation/librarySlide.tsx` for whole screens. The emulator test `slides` films both ([emulator-test.md](emulator-test.md)).
+
+### Swapping content without a scroll jump
+
+A scroll view pulls its scroll back as soon as its content is too short for where it's scrolled to, and doesn't put it back when the content grows again. The sidebar jumped this way on the Quick quiz's Next word (LYR-658): the card was drawn without a question for a moment, and the new question, unanswered, is shorter than the answered one. So:
+
+- **No state between:** work the new content out in the tap's own handler and set it there, not in an effect after a draw of `null` or a spinner. If it has to be waited for, keep the old content up meanwhile, or a `Bone` of the same size.
+- **Hold the scroll:** if the new content can be shorter, the scroll view is a `components/KeptScrollView.tsx` and the handler calls `useHoldScroll()`'s function first. The room it keeps under the last item goes as it's scrolled out of sight.
+
+`components/QuickQuiz.tsx` (`moveOn`) is the example; `.jest/keptScroll.test.ts` guards it. Word of the day keeps one height as it rotates for the same reason (LYR-560).
 
 ## Looking for more
 

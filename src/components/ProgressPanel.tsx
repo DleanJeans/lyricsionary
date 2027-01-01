@@ -7,6 +7,7 @@ import { useStore } from '../store/useStore';
 import { MUSIC_SOURCES, musicReady } from '../utils/musicSources';
 import { isSidebarTab, SIDEBAR_TAB_ICONS_WIDTH, SIDEBAR_TAB_KEY, SIDEBAR_TABS, type SidebarTab } from '../utils/panelTabs';
 import ProgressStats from './ProgressStats';
+import KeptScrollView from './KeptScrollView';
 import QuickQuiz from './QuickQuiz';
 import SidebarStreaks from './SidebarStreaks';
 import SongsSettings from './SongsSettings';
@@ -60,11 +61,12 @@ export default function ProgressPanel({ onOpenWord, onLeave, inset }: { onOpenWo
         <SidebarTabs selected={tab} onSelect={setTab} />
       </View>
       <TabPane shown={tab === 'today'}>
-        <ScrollView style={styles.scroll} contentContainerStyle={content} showsVerticalScrollIndicator={false}>
+        {/* The Quick quiz's next question is often shorter than the answered one: the scroll stays put (LYR-658) */}
+        <KeptScrollView style={styles.scroll} contentContainerStyle={content} showsVerticalScrollIndicator={false}>
           <SidebarStreaks />
           <QuickQuiz onLeave={onLeave} />
           <WordOfTheDay onOpen={onOpenWord} />
-        </ScrollView>
+        </KeptScrollView>
       </TabPane>
       <TabPane shown={tab === 'progress'}>
         <ScrollView style={styles.scroll} contentContainerStyle={content} showsVerticalScrollIndicator={false}>

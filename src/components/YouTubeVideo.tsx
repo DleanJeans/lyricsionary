@@ -9,6 +9,7 @@ import { usePersistedState } from '../hooks/usePersistedState';
 import { useStore } from '../store/useStore';
 import type { Song } from '../types';
 import { MAX_TIMING_MS, TIMING_STEP_MS, timingLabel, videoHeight, youTubeErrorText } from '../utils/youtube';
+import MusicSourceIcon, { musicButton, musicButtonLit } from './MusicSourceIcon';
 import { Text } from './Text';
 import YouTubeFrame from './YouTubeFrame';
 
@@ -93,13 +94,13 @@ export default function YouTubeVideo({
   );
 }
 
-/** Opens the Pick a video dialog for the song */
+/** The round YouTube button, lit once the song has a video: opens the Pick a video dialog */
 export function PickVideoButton({ song }: { song: Song }) {
   const open = useYouTubePicker((s) => s.open);
   const label = song.youtube ? 'Change video' : 'Pick a video';
   return (
-    <TouchableOpacity {...shortcut('M')} style={styles.pick} onPress={() => open(song.id)} hitSlop={6} accessibilityRole="button" accessibilityLabel={label}>
-      <Text style={styles.pickText}>{label}</Text>
+    <TouchableOpacity {...shortcut('M')} style={[musicButton, !!song.youtube && musicButtonLit(Colors.danger)]} onPress={() => open(song.id)} hitSlop={6} accessibilityRole="button" accessibilityLabel={label}>
+      <MusicSourceIcon source="youtube" size={20} />
     </TouchableOpacity>
   );
 }
@@ -151,7 +152,6 @@ const styles = StyleSheet.create({
   error: { fontSize: 13, lineHeight: 18, color: Colors.danger, paddingHorizontal: 16, paddingTop: 8 },
   noteRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, paddingHorizontal: 16, paddingTop: 8, marginBottom: 12 },
   note: { flex: 1, fontSize: 13, lineHeight: 18, color: Colors.textSecondary },
-  pick: { paddingHorizontal: 14, paddingVertical: 7, borderRadius: Radius.button, borderWidth: 1, borderColor: Colors.primaryLight },
   listen: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 8, marginHorizontal: 16, paddingHorizontal: 14, paddingVertical: 7, borderRadius: Radius.button, borderWidth: 1, borderColor: Colors.primaryLight },
   pickText: { fontSize: 13, fontWeight: '700', color: Colors.primaryLight },
   timing: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },

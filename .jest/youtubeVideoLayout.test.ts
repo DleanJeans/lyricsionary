@@ -19,4 +19,11 @@ describe("Learn's YouTube video (LYR-670)", () => {
   it('has a note that can be dismissed', () => {
     expect(source('components/YouTubeVideo.tsx')).toMatch(/accessibilityLabel="Dismiss"/);
   });
+
+  it('picks its video with a round YouTube button like Spotify\'s (LYR-674)', () => {
+    const video = source('components/YouTubeVideo.tsx');
+    expect(video).toMatch(/style=\{\[musicButton[\s\S]*?<MusicSourceIcon source="youtube"/);
+    expect(video).not.toMatch(/>Change video</);
+    expect(source('components/SpotifyMenu.tsx')).toMatch(/style=\{\[musicButton/);
+  });
 });

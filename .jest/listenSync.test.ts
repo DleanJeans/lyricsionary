@@ -1,4 +1,4 @@
-import { listenSongOptions, listeningBlocker, listenToPhoneAudio, listenToSong, phoneAudioBlocker } from '../src/services/listenSync';
+import { listenSongOptions, listeningBlocker, listenToPhoneAudio, listenToSong, phoneAudioBlocker, playCapturedAudio } from '../src/services/listenSync';
 import { compareTimings, createWordCollector, HEARING_DELAY_MS, listenWords, timeLines, toLrc, LISTENED_TAG } from '../src/utils/listenSync';
 import { matchSyncedLines, parseLrc } from '../src/utils/syncedLyrics';
 
@@ -160,5 +160,43 @@ describe('the listening test on an iPhone', () => {
     const source = readFileSync('src/components/ListenSyncTest.tsx', 'utf8');
     expect(source).toContain("useState(Platform.OS === 'android')");
     expect(source).toMatch(/Platform\.OS === 'android' && \(\s*<View style=\{styles\.choices\}>/);
+  });
+});
+
+describe('the listening test on the in-app video', () => {
+  it('is offered under the YouTube video', async () => {
+    const { readFileSync } = await import('node:fs');
+    expect(readFileSync('src/screens/LearnScreen.tsx', 'utf8')).toContain('<YouTubeVideo song={song} note={videoNote} onListenTest={openListenTest} />');
+    expect(readFileSync('src/components/YouTubeVideo.tsx', 'utf8')).toContain('Sync by listening (test)');
+  });
+});
+
+describe('playing back what was captured', () => {
+  it('says when it ends, when there is nothing, and when the app can’t', async () => {
+    const handlers: Record<string, () => void> = {};
+    const module = {
+      playRecording: vi.fn(async () => true),
+      stopPlaying: vi.fn(async () => {}),
+      addListener: (name: string, handler: () => void) => {
+        handlers[name] = handler;
+        return { remove: () => delete handlers[name] };
+      },
+    };
+    const done = vi.fn();
+    playCapturedAudio(done, { module, os: 'android', version: 34 });
+    handlers.onPlayed();
+    expect(done).toHaveBeenCalledWith(true);
+    module.playRecording.mockResolvedValueOnce(false);
+    const none = vi.fn();
+    playCapturedAudio(none, { module, os: 'android', version: 34 });
+    await vi.waitFor(() => expect(none).toHaveBeenCalledWith(false));
+    expect(playCapturedAudio(done, { module: {}, os: 'android', version: 34 })).toBeNull();
+  });
+
+  it('never restarts a song that is already on', async () => {
+    const { readFileSync } = await import('node:fs');
+    const source = readFileSync('src/components/ListenSyncTest.tsx', 'utf8');
+    expect(source).toContain('if (!now || !isThisSong(now)) return void sync.playSong();');
+    expect(source.match(/sync\.playSong\(\)/g)).toHaveLength(1);
   });
 });

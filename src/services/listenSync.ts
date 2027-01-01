@@ -156,6 +156,32 @@ export const phoneAudioBlockerHere = (): string | null => {
   return phoneAudioBlocker(module, os, version);
 };
 
+/**
+ * Plays what Phone audio last captured, to hear whether anything came through. Returns how to stop it,
+ * or null in an APK that doesn't keep the recording.
+ */
+export function playCapturedAudio(onDone: (played: boolean) => void, loaded = loadPhoneAudio()): (() => void) | null {
+  const { module } = loaded;
+  if (typeof module?.playRecording !== 'function') return null;
+  let over = false;
+  const sub = module.addListener('onPlayed', () => finish(true));
+  const finish = (played: boolean) => {
+    if (over) return;
+    over = true;
+    sub.remove();
+    onDone(played);
+  };
+  void Promise.resolve(module.playRecording())
+    .then((started) => !started && finish(false))
+    .catch(() => finish(false));
+  return () => {
+    void Promise.resolve(module.stopPlaying()).catch(() => {});
+    finish(true);
+  };
+}
+
+export const canPlayCapturedAudio = () => typeof loadPhoneAudio().module?.playRecording === 'function';
+
 /** listenToSong, hearing the phone's own sound instead of the microphone, so earbuds are fine */
 export function listenToPhoneAudio(language: string, lyrics: string[], listener: SongListener, loaded = loadPhoneAudio()): () => void {
   const { module, os, version } = loaded;

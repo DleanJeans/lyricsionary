@@ -12,7 +12,8 @@ import { playbackProgressAt } from '../utils/syncedLyrics';
 import SongCoverArt, { CoverSourceLink } from './SongCoverArt';
 import { Text } from './Text';
 
-const COVER = 96;
+/** Small enough that the buttons' row under it leaves the card short (LYR-672) */
+const COVER = 80;
 /** Smaller in the sidebar, so the card stays short and the song fits beside it */
 const SIDEBAR_COVER = 56;
 const TICK_MS = 1000;
@@ -30,7 +31,7 @@ function Bar({ delay, playing, color }: { delay: number; playing: boolean; color
 }
 
 /** How far the song is, moved along between polls */
-function SongProgress({ playback, color }: { playback: MusicPlayback; color: string }) {
+function SongProgress({ playback, color, edge = false }: { playback: MusicPlayback; color: string; edge?: boolean }) {
   const at = () => (playback.durationMs ? Math.min(1, playbackProgressAt(playback, Date.now()) / playback.durationMs) : 0);
   const value = useSharedValue(at());
   useEffect(() => {
@@ -45,7 +46,7 @@ function SongProgress({ playback, color }: { playback: MusicPlayback; color: str
   const style = useAnimatedStyle(() => ({ width: `${value.value * 100}%` }));
   if (!playback.durationMs) return null;
   return (
-    <View style={styles.track}>
+    <View style={[styles.track, edge && styles.edgeTrack]}>
       <Animated.View style={[styles.fill, { backgroundColor: color }, style]} />
     </View>
   );
@@ -103,44 +104,79 @@ export default function NowPlayingCard({
       setError(musicErrorMessage(e));
     }
   };
+  const picture = <SongCoverArt art={art} size={cover} />;
+  const link = art && <CoverSourceLink art={art} />;
+  const names = (
+    <View style={[styles.text, inSidebar && styles.sidebarText]}>
+      <View style={styles.heading}>
+        <View style={styles.eq}>
+          {[0, 180, 90].map((delay) => (
+            <Bar key={delay} delay={delay} playing={playback.isPlaying} color={accent} />
+          ))}
+        </View>
+        <Text style={[styles.headingText, { color: accent }]}>{heading}</Text>
+      </View>
+      <Text style={[styles.title, inSidebar && styles.sidebarTitle]}>{playback.trackName}</Text>
+      <Text style={styles.artist}>{playback.artists}</Text>
+    </View>
+  );
+  const failure = error && <Text style={styles.error}>{error}</Text>;
+  const button = [styles.button, inSidebar ? styles.sidebarButton : styles.phoneButton];
+  // The phone's are short, so they reach further than they look
+  const reach = inSidebar ? undefined : { top: 6, bottom: 6 };
+  const actions = (
+    <>
+      <TouchableOpacity style={[button, styles.primary]} onPress={onOpen} hitSlop={reach} accessibilityRole="button" accessibilityLabel={saved ? 'Open' : 'Get lyrics'}>
+        <Text style={styles.buttonText}>{saved ? 'Open' : 'Get lyrics'}</Text>
+      </TouchableOpacity>
+      <TouchableOpacity style={button} onPress={() => void toggle()} hitSlop={reach} accessibilityRole="button" accessibilityLabel={playback.isPlaying ? 'Pause' : 'Play'}>
+        <Ionicons name={playback.isPlaying ? 'pause' : 'play'} size={15} color={Colors.text} />
+        <Text style={styles.buttonText}>{playback.isPlaying ? 'Pause' : 'Play'}</Text>
+      </TouchableOpacity>
+    </>
+  );
   return (
-    <TouchableOpacity style={[styles.card, inSidebar && styles.inSidebar, { borderColor: `${accent}88` }]} onPress={onOpen} activeOpacity={0.85} accessibilityRole="button" accessibilityLabel={saved ? `Open ${playback.trackName} in Learn` : `Get the lyrics for ${playback.trackName}`}>
+    <TouchableOpacity style={[styles.card, inSidebar ? styles.inSidebar : styles.onPhone, { borderColor: `${accent}88` }]} onPress={onOpen} activeOpacity={0.85} accessibilityRole="button" accessibilityLabel={saved ? `Open ${playback.trackName} in Learn` : `Get the lyrics for ${playback.trackName}`}>
       <View style={[styles.tint, { backgroundColor: `${accent}14` }]} pointerEvents="none" />
-      <View style={[styles.row, inSidebar && styles.wraps]}>
-        <View style={[styles.cover, { width: cover }]}>
-          <SongCoverArt art={art} size={cover} />
-          {art && <CoverSourceLink art={art} />}
-        </View>
-        <View style={[styles.text, inSidebar && styles.sidebarText]}>
-          <View style={styles.heading}>
-            <View style={styles.eq}>
-              {[0, 180, 90].map((delay) => (
-                <Bar key={delay} delay={delay} playing={playback.isPlaying} color={accent} />
-              ))}
+      {inSidebar ? (
+        <>
+          <View style={[styles.row, styles.wraps]}>
+            <View style={[styles.cover, { width: cover }]}>
+              {picture}
+              {link}
             </View>
-            <Text style={[styles.headingText, { color: accent }]}>{heading}</Text>
+            {names}
           </View>
-          <Text style={[styles.title, inSidebar && styles.sidebarTitle]}>{playback.trackName}</Text>
-          <Text style={styles.artist}>{playback.artists}</Text>
-        </View>
-      </View>
-      <SongProgress playback={playback} color={accent} />
-      {error && <Text style={styles.error}>{error}</Text>}
-      <View style={[styles.buttons, inSidebar && styles.wraps, inSidebar && styles.sidebarButtons]}>
-        <TouchableOpacity style={[styles.button, inSidebar && styles.sidebarButton, styles.primary]} onPress={onOpen} accessibilityRole="button" accessibilityLabel={saved ? 'Open' : 'Get lyrics'}>
-          <Text style={styles.buttonText}>{saved ? 'Open' : 'Get lyrics'}</Text>
-        </TouchableOpacity>
-        <TouchableOpacity style={[styles.button, inSidebar && styles.sidebarButton]} onPress={() => void toggle()} accessibilityRole="button" accessibilityLabel={playback.isPlaying ? 'Pause' : 'Play'}>
-          <Ionicons name={playback.isPlaying ? 'pause' : 'play'} size={15} color={Colors.text} />
-          <Text style={styles.buttonText}>{playback.isPlaying ? 'Pause' : 'Play'}</Text>
-        </TouchableOpacity>
-      </View>
+          <SongProgress playback={playback} color={accent} />
+          {failure}
+          <View style={[styles.buttons, styles.wraps, styles.sidebarButtons]}>{actions}</View>
+        </>
+      ) : (
+        // LYR-672: the buttons share a row with the cover's link, and the progress is the card's bottom edge
+        <>
+          <View style={styles.row}>
+            <View style={{ width: cover }}>{picture}</View>
+            {names}
+          </View>
+          {failure}
+          <View style={styles.row}>
+            <View style={{ width: cover }}>{link}</View>
+            <View style={styles.phoneButtons}>{actions}</View>
+          </View>
+          <SongProgress playback={playback} color={accent} edge />
+        </>
+      )}
     </TouchableOpacity>
   );
 }
 
 const styles = StyleSheet.create({
   card: { backgroundColor: Colors.surface, borderRadius: 14, borderWidth: 1, padding: 12, marginBottom: 10, gap: 12, overflow: 'hidden' },
+  // Extra below, where the progress lies
+  onPhone: { gap: 6, paddingBottom: 13 },
+  phoneButtons: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  phoneButton: { flexGrow: 1, flexShrink: 0, flexBasis: 'auto', minHeight: 32, paddingHorizontal: 8, paddingVertical: 6 },
+  edgeTrack: { position: 'absolute', left: 0, right: 0, bottom: 0, borderRadius: 0 },
   // The sidebar's footer spaces its own parts
   inSidebar: { marginBottom: 0, padding: 10, gap: 10 },
   wraps: { flexWrap: 'wrap', justifyContent: 'center' },

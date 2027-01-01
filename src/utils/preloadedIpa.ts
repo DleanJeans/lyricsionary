@@ -22,6 +22,8 @@ export interface PreloadedWord {
   partOfSpeech?: string;
   /** All the meanings Wiktionary gave, so tapping the word needn't ask again */
   definitions?: WiktionaryDefinition[];
+  /** The lowercase spelling the IPA and first meanings are of, for a capitalized word its line means that way (LYR-673) */
+  spelling?: string;
   /** The song language the word was found in, e.g. French in a German and French song */
   language?: string;
   /** meaningsKey the meanings were read under, when it isn't just the language: "english<vi" for Vietnamese ones (LYR-539) */
@@ -86,10 +88,10 @@ function loadSaved(): Promise<void> {
         const value = Array.isArray(entry) ? (entry[1] as Partial<PreloadedWord> | undefined) : undefined;
         if (typeof entry?.[0] === 'string' && typeof value?.ipa === 'string' && !cache.has(entry[0])) {
           const current = value.v === WIKTIONARY_SUGGESTIONS_VERSION;
-          if (current && Array.isArray(value.definitions) && value.language) seedWiktionaryDefinitions(entry[0].split('\u0000')[1] ?? '', value.readAs ?? value.language, value.definitions);
+          if (current && !value.spelling && Array.isArray(value.definitions) && value.language) seedWiktionaryDefinitions(entry[0].split('\u0000')[1] ?? '', value.readAs ?? value.language, value.definitions);
           if (!current) stale.add(entry[0]);
           version++;
-          cache.set(entry[0], { ipa: value.ipa, definition: value.definition, partOfSpeech: value.partOfSpeech, language: value.language, readAs: value.readAs, definitions: Array.isArray(value.definitions) ? value.definitions : undefined, v: value.v });
+          cache.set(entry[0], { ipa: value.ipa, definition: value.definition, partOfSpeech: value.partOfSpeech, language: value.language, readAs: value.readAs, spelling: value.spelling, definitions: Array.isArray(value.definitions) ? value.definitions : undefined, v: value.v });
         }
       }
     })
@@ -133,6 +135,7 @@ export function setPreloadedWord(key: string, word: PreloadedWord): void {
   version++;
   if (!word.ipa && !word.definition) return;
   const [language, name] = key.split('\u0000');
-  wordListeners.forEach((listener) => listener({ word: name, language, found: word }));
+  // Another spelling's lookup isn't kept as the word's own
+  if (!word.spelling) wordListeners.forEach((listener) => listener({ word: name, language, found: word }));
   void persist(STORAGE_KEY, () => JSON.stringify([...cache].filter(([, value]) => value.ipa || value.definition).slice(-MAX_ENTRIES)));
 }

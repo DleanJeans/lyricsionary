@@ -3,8 +3,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
 import { Colors, Radius } from '../constants/theme';
 import type { SpotifyLyricsSync } from '../hooks/useSpotifyLyricsSync';
-import { listeningBlockerHere, listenToPhoneAudio, listenToSong, phoneAudioBlockerHere } from '../services/listenSync';
-import { getPlayback } from '../services/music';
+import { canPlayCapturedAudio, listeningBlockerHere, listenToPhoneAudio, listenToSong, phoneAudioBlockerHere, playCapturedAudio } from '../services/listenSync';
+import { getPlayback, pauseMusic, resumeMusic } from '../services/music';
 import { speechLocale } from '../services/speechRecognition';
 import { isFoundTrack } from '../services/spotify';
 import { getSyncedLyrics, saveSyncedLyrics } from '../services/syncedLyrics';
@@ -74,10 +74,21 @@ export default function ListenSyncTest({ song, lines, language, sync, onClose }:
   const [done, setDone] = useState<'saved' | 'copied' | null>(null);
   const finishRef = useRef<() => void>(() => {});
   const stopRef = useRef<() => void>(() => {});
-  useEffect(() => () => stopRef.current(), []);
+  const [playing, setPlaying] = useState(false);
+  const [noRecording, setNoRecording] = useState(false);
+  const stopPlayingRef = useRef<(() => void) | null>(null);
+  useEffect(
+    () => () => {
+      stopRef.current();
+      stopPlayingRef.current?.();
+    },
+    [],
+  );
 
   const start = () => {
     stopRef.current();
+    stopPlayingRef.current?.();
+    setNoRecording(false);
     setError(null);
     setResult(null);
     setDone(null);
@@ -90,6 +101,7 @@ export default function ListenSyncTest({ song, lines, language, sync, onClose }:
     const collector = createWordCollector();
     let startedAt = Date.now();
     let loudest = 0;
+    let replayed = false;
     let playback: MusicPlayback | null = null;
     let matched = false;
     let durationMs: number | undefined;
@@ -105,11 +117,14 @@ export default function ListenSyncTest({ song, lines, language, sync, onClose }:
         .then((next) => {
           if (!live) return;
           if (next && isThisSong(next)) {
+            // The in-app video pauses while Android asks for the capture permission, and can miss the first Play
+            if (!matched && !replayed && sync.source.id === 'youtube' && !next.isPlaying && Date.now() - startedAt > 2000) {
+              replayed = true;
+              void resumeMusic().catch(() => {});
+            }
             // Played again from the top, or on repeat: the run is over
             if (matched && playback && next.progressMs < playbackProgressAt(playback, Date.now()) - 30000) return finishRef.current();
-            // The first answers after pressing play can still be from before it restarted
-            const elapsed = Date.now() - startedAt;
-            if (!matched && (!next.isPlaying || (elapsed < 5000 && next.progressMs > elapsed + 5000))) return;
+            if (!matched && !next.isPlaying) return;
             playback = next;
             matched = true;
             durationMs = next.durationMs || durationMs;
@@ -120,13 +135,24 @@ export default function ListenSyncTest({ song, lines, language, sync, onClose }:
       setPosition(songMs());
     }, POLL_MS);
 
+    // The song goes on from where it is; only one that isn't on is started
+    const playFromHere = async () => {
+      const now = await getPlayback().catch(() => null);
+      if (!now || !isThisSong(now)) return void sync.playSong();
+      playback = now;
+      matched = true;
+      durationMs = now.durationMs || durationMs;
+      setFromPlayer(true);
+      if (!now.isPlaying) await resumeMusic().catch(() => {});
+    };
+
     const release = keepScreenOn();
     const listen = fromPhone ? listenToPhoneAudio : listenToSong;
     const stopListening = listen(speechLocale(language), lines, {
       // The song starts once listening does: phone audio asks for a permission first
       onReady: () => {
         startedAt = Date.now();
-        void sync.playSong();
+        void playFromHere();
       },
       onLevel: (peak) => {
         loudest = Math.max(loudest, peak);
@@ -188,6 +214,27 @@ export default function ListenSyncTest({ song, lines, language, sync, onClose }:
     setDone('saved');
   };
 
+  const playRecording = async () => {
+    if (playing) return stopPlayingRef.current?.();
+    setNoRecording(false);
+    await pauseMusic().catch(() => {});
+    const stop = playCapturedAudio((played) => {
+      setPlaying(false);
+      setNoRecording(!played);
+    });
+    if (!stop) return;
+    stopPlayingRef.current = stop;
+    setPlaying(true);
+  };
+  const recordingButton = fromPhone && canPlayCapturedAudio() && (
+    <>
+      <View style={styles.choices}>
+        <Chip label={playing ? 'Stop the recording' : 'Play the recording'} on={playing} onPress={() => void playRecording()} />
+      </View>
+      {noRecording && <Text style={styles.note}>Nothing was recorded.</Text>}
+    </>
+  );
+
   const sung = result?.timed?.filter((t) => t.timeMs !== null) ?? [];
   const canSave = !!result?.timed && !result.real.some((t) => t !== null);
 
@@ -214,12 +261,14 @@ export default function ListenSyncTest({ song, lines, language, sync, onClose }:
         <>
           <Text style={styles.big}>Listening at {formatSongTime(position)}</Text>
           {!fromPlayer && <Text style={styles.note}>The player hasn't said where the song is, so time counts from Start. Play the song from the beginning.</Text>}
-          {silent >= SILENT_SECONDS && <Text style={styles.error}>No sound is coming through. The music app may not let other apps capture it.</Text>}
+          {silent >= SILENT_SECONDS && <Text style={styles.error}>No sound is coming through. What's playing may not let its sound be captured.</Text>}
           <Text style={styles.note}>Words caught: {wordCount}</Text>
           <Text style={styles.heard}>{heardText || 'Nothing yet'}</Text>
         </>
       ) : result ? (
-        !result.timed ? (
+        <>
+          {recordingButton}
+          {!result.timed ? (
           <Text style={styles.note}>Nothing it caught ({wordCount} words) fits these lyrics, so there are no timings.</Text>
         ) : (
           <>
@@ -237,7 +286,8 @@ export default function ListenSyncTest({ song, lines, language, sync, onClose }:
               ),
             )}
           </>
-        )
+          )}
+        </>
       ) : (
         <>
           {Platform.OS === 'android' && (
@@ -248,8 +298,8 @@ export default function ListenSyncTest({ song, lines, language, sync, onClose }:
           )}
           <Text style={styles.note}>
             {fromPhone
-              ? 'The song plays from the start and the app reads the sound the phone is playing, so earbuds are fine. Android asks to record the screen; only the sound is used.'
-              : 'The song plays from the start and the phone listens. Use the speaker, not headphones, in a quiet room.'}
+              ? 'The app reads the sound the phone is playing, so earbuds are fine. The song goes on from where it is. Android asks to record the screen; only the sound is used.'
+              : 'The song goes on from where it is and the phone listens. Use the speaker, not headphones, in a quiet room.'}
           </Text>
           <Text style={styles.note}>Let it play through, then see how much it caught. Nothing changes unless you keep the timings.</Text>
         </>

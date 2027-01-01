@@ -214,10 +214,22 @@ async function api(path: string, init: RequestInit = {}): Promise<Response> {
     await signOutOfSpotify();
     throw new SpotifyError('signed-out', 'Connect Spotify again in the sidebar.');
   }
-  if (response.status === 403) throw new SpotifyError('premium', 'Seeking needs Spotify Premium.');
-  if (response.status === 404) throw new SpotifyError('no-device', 'Start Spotify on a device first.');
+  if (response.status === 403) throw await refusal(response);
+  if (response.status === 404) {
+    // Only the player's 404 means no device; elsewhere the thing asked for is closed to the app
+    if (path.startsWith('/me/player')) throw new SpotifyError('no-device', 'Start Spotify on a device first.');
+    throw new SpotifyError('not-found', "Spotify doesn't let other apps open this. Playlists made by Spotify are closed to them.");
+  }
   if (response.status === 429) throw new SpotifyError('rate-limit', 'Spotify asked to slow down. Try again in a moment.');
   throw new SpotifyError('failed', `Spotify didn't respond (${response.status}).`);
+}
+
+/** Why Spotify said 403: no Premium, or whatever else it gives as the reason */
+async function refusal(response: Response): Promise<SpotifyError> {
+  const error: any = (await response.json().catch(() => null))?.error;
+  const message: string = typeof error?.message === 'string' ? error.message : '';
+  if (error?.reason === 'PREMIUM_REQUIRED' || /premium/i.test(message)) return new SpotifyError('premium', 'This needs Spotify Premium.');
+  return new SpotifyError('failed', `Spotify refused this (403)${message ? `: ${message}` : '.'}`);
 }
 
 /** What Spotify is playing, or null when nothing is */
@@ -467,7 +479,7 @@ export async function getSpotifyPlaylists(): Promise<SpotifyPlaylist[]> {
   while (path && playlists.length < 200) {
     const body: any = await (await api(path)).json();
     for (const item of body?.items ?? []) {
-      if (item?.id) playlists.push({ id: item.id, name: item.name ?? '', trackCount: item.tracks?.total ?? 0 });
+      if (item?.id) playlists.push({ id: item.id, name: item.name ?? '', trackCount: item.items?.total ?? item.tracks?.total ?? 0 });
     }
     path = body?.next ? body.next.replace(API, '') : null;
   }
@@ -477,12 +489,14 @@ export async function getSpotifyPlaylists(): Promise<SpotifyPlaylist[]> {
 /** A playlist's songs, up to 500 */
 export async function getSpotifyPlaylistTracks(id: string): Promise<SpotifyTrack[]> {
   const tracks: SpotifyTrack[] = [];
-  let path: string | null = `/playlists/${id}/tracks?limit=100&fields=next,items(track(name,artists(name)))`;
+  let path: string | null = `/playlists/${id}/items?limit=100&fields=next,items(item(name,artists(name)))`;
   while (path && tracks.length < 500) {
     const body: any = await (await api(path)).json();
-    for (const item of body?.items ?? []) {
-      if (!item?.track?.name) continue;
-      tracks.push({ name: item.track.name, artists: (item.track.artists ?? []).map((a: { name: string }) => a.name).join(', ') });
+    for (const entry of body?.items ?? []) {
+      // Spotify's February 2026 API calls the song `item`; `track` is the old name
+      const track = entry?.item ?? entry?.track;
+      if (!track?.name) continue;
+      tracks.push({ name: track.name, artists: (track.artists ?? []).map((a: { name: string }) => a.name).join(', ') });
     }
     path = body?.next ? body.next.replace(API, '') : null;
   }

@@ -68,7 +68,7 @@ export default function SpotifyPlaylists({ onClose, onOpen, onFetch, isWide }: S
         renderItem={({ item }) => (
           <TouchableOpacity style={styles.row} onPress={() => setPlaylist(item)} accessibilityRole="button" accessibilityLabel={`Open ${item.name}`}>
             <Ionicons name="list" size={18} color={Colors.spotify} />
-            <Text style={styles.name} numberOfLines={1}>{item.name}</Text>
+            <Text style={styles.name}>{item.name}</Text>
             <Text style={styles.meta}>{item.trackCount}</Text>
             <Ionicons name="chevron-forward" size={16} color={Colors.textMuted} />
           </TouchableOpacity>

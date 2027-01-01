@@ -81,6 +81,8 @@ export interface Translation {
   /** Tells apart several translations in one language, e.g. "Genius" and "DeepL" */
   label?: string;
   lyrics: string;
+  /** The song's title in this language */
+  title?: string;
   sourceUrl?: string;
   sourceUrlTitle?: string;
 }

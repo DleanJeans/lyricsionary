@@ -24,7 +24,7 @@ import { isMostlyLatin, isRomanized } from '../constants/languages';
 import { sidebarWidthOf, useSidebarTransition, useSidebarWidth, WIDE_BREAKPOINT } from '../hooks/useLayout';
 import { useStore } from '../store/useStore';
 import { cleanGeniusLyrics } from '../utils/cleanLyrics';
-import { joinChunks, remapTranslation, replaceEmDashes } from '../utils/deeplTranslation';
+import { joinChunks, remapTranslation, replaceEmDashes, takeTitle } from '../utils/deeplTranslation';
 import { detectLyricsJS } from '../utils/detectLyricsJS';
 import { detectTranslationJS } from '../utils/detectTranslationJS';
 import { findLyricsSitesJS } from '../utils/followLyricsLinkJS';
@@ -291,17 +291,23 @@ export default function WebScreen() {
         }
 
         // Only some lines were sent: they fill just those lines of the tab
-        const fillLines = useStore.getState().deeplFillLines;
+        const { deeplFillLines: fillLines, deeplTitle } = useStore.getState();
+        // The song's title sent along, or on its own, is parted from the lyrics
+        const { title: songTitle, lyrics: translatedLyrics } = takeTitle(translation, deeplTitle);
+        translation = translatedLyrics ?? '';
 
         // Clear DeepL state
         resetDeeplTranslation();
 
         const scraped = {
-          scrapedLyrics: translation,
-          scrapedSourceUrl: currentUrl,
-          scrapedPageTitle: data.title ?? '',
           scrapedTargetTab: scrapeTargetTab,
-          ...(fillLines ? { scrapedFillLines: fillLines } : {}),
+          ...(songTitle ? { scrapedTitle: songTitle, scrapedTitleOnly: deeplTitle === 'only' } : {}),
+          ...(translatedLyrics === undefined ? {} : {
+            scrapedLyrics: translation,
+            scrapedSourceUrl: currentUrl,
+            scrapedPageTitle: data.title ?? '',
+            ...(fillLines ? { scrapedFillLines: fillLines } : {}),
+          }),
         };
         // The song saved in the automatic flow gets its translation right here, so Learn shows it as it arrives
         const auto = useStore.getState().autoFetch;
@@ -310,7 +316,7 @@ export default function WebScreen() {
           const saved = songs.find((s) => s.id === auto.songId);
           if (saved?.translations[scrapeTargetTab - 1]) {
             const filled = saved.translations.map((t, i) => (i === scrapeTargetTab - 1
-              ? { ...t, lyrics: normalizeApostrophes(translation), sourceUrl: currentUrl, sourceUrlTitle: data.title || undefined }
+              ? { ...t, lyrics: normalizeApostrophes(translation), ...(songTitle && !t.title ? { title: songTitle } : {}), sourceUrl: currentUrl, sourceUrlTitle: data.title || undefined }
               : t));
             void updateSong(saved.id, { translations: filled });
             // Words tapped while DeepL ran were saved without their line's translation: add it to them
@@ -321,7 +327,8 @@ export default function WebScreen() {
               if (!entry.contexts?.some((c) => c.songId === saved.id && !c.translation && c.context)) continue;
               const contexts = entry.contexts.map((c) => {
                 if (c.songId !== saved.id || c.translation || !c.context) return c;
-                const line = translated[originalLines.indexOf(c.context)]?.trim();
+                // A word tapped in the song's title takes the title's translation
+                const line = c.context === saved.songName ? songTitle : translated[originalLines.indexOf(c.context)]?.trim();
                 return line ? { ...c, translation: line } : c;
               });
               void updateWordEntry(entry.id, { contexts });

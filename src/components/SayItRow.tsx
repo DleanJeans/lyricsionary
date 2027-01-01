@@ -25,7 +25,7 @@ const HINTS: { hint: SayItHint; icon: string; label: string }[] = [
  * that quiz needn't be asked on its own later. The same mic as the Say the word quizzes (SpeakWord.tsx), small, in
  * one row. The word's IPA and recording stay hidden until it's said; a hint shows one for 5 points.
  */
-export default function SayItRow({ entry, ipa, state, lockedTaps = 0, onSkip, onHint, onSaid }: {
+export default function SayItRow({ entry, ipa, state, lockedTaps = 0, onSkip, onCannotSpeak, onHint, onSaid }: {
   entry: WordEntry;
   ipa?: string;
   state: SayItState;
@@ -33,6 +33,8 @@ export default function SayItRow({ entry, ipa, state, lockedTaps = 0, onSkip, on
   lockedTaps?: number;
   /** Skip the bonus and open what was tapped */
   onSkip?: () => void;
+  /** No Bonus Speaking for the rest of this review (LYR-671) */
+  onCannotSpeak: () => void;
   onHint: (hint: SayItHint) => void;
   onSaid: () => void;
 }) {
@@ -102,6 +104,10 @@ export default function SayItRow({ entry, ipa, state, lockedTaps = 0, onSkip, on
           <HintButton key={hint} icon={icon} label={label} used={state.hints.includes(hint)} costs onPress={() => onHint(hint)} />
         ))}
       </View>
+      <TouchableOpacity style={styles.cannot} onPress={onCannotSpeak} accessibilityRole="button" accessibilityLabel="Can't speak right now">
+        <Ionicons name="mic-off-outline" size={16} color={Colors.textSecondary} />
+        <Text style={styles.cannotText}>Can't speak right now</Text>
+      </TouchableOpacity>
       {/* The recording, once its hint is taken: it plays the moment it shows */}
       {state.hints.includes('audio') ? (
         <View style={styles.audio}>
@@ -135,6 +141,8 @@ const styles = StyleSheet.create({
   struck: { textDecorationLine: 'line-through', color: Colors.textMuted },
   hints: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   audio: { alignItems: 'flex-start' },
+  cannot: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 6, borderTopWidth: 1, borderTopColor: Colors.surfaceLight },
+  cannotText: { fontSize: 13, color: Colors.textSecondary },
   locked: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 },
   lockedText: { fontSize: 12, color: Colors.warning },
   skip: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 10, borderWidth: 1, borderColor: Colors.surfaceLight },

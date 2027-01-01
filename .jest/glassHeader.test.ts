@@ -52,7 +52,7 @@ describe("Read's and Song's Liquid Glass header (LYR-566)", () => {
     const screen = source('screens/LearnScreen.tsx');
     const above = screen.slice(screen.indexOf('const lyricsView = ('), screen.indexOf('<GlassPlace glass={glass} />'));
     const rows = above.slice(above.indexOf('<GlassRows glass={glass}>'), above.indexOf('</GlassRows>'));
-    expect(rows.match(/<SpotifyNowPlaying/g)).toHaveLength(2);
+    expect(rows.match(/<SpotifyNowPlaying/g)).toHaveLength(1);
     for (const part of ['<YouTubeVideo', '<SpotifyBar', '<ReviewCard']) expect(rows).toContain(part);
     expect(above.slice(0, above.indexOf('<GlassRows glass={glass}>'))).not.toContain('<View');
   });

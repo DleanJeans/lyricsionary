@@ -11,7 +11,7 @@ import TimedSpinner from '../components/TimedSpinner';
 import FindBar from '../components/FindBar';
 import Collapse from '../components/Collapse';
 import React, { useCallback, useEffect, useMemo, useReducer, useState, useRef } from 'react';
-import { ActivityIndicator, Keyboard, LayoutChangeEvent, PanResponder, Platform, ScrollView, StyleSheet, TextInput, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Keyboard, LayoutChangeEvent, PanResponder, Platform, Pressable, ScrollView, StyleSheet, TextInput, TouchableOpacity, View } from 'react-native';
 import AppModal from '../components/AppModal';
 import { appBack } from '../utils/appBack';
 import Animated, { FadeInRight, FadeOutRight, LinearTransition, SlideOutUp } from 'react-native-reanimated';
@@ -74,6 +74,7 @@ import { lineLanguagesOf as lineLanguagesFor, lineWordFinder as lineWordFinderFo
 import { noteMeanings, subscribeMeanings } from '../utils/translationLanguage';
 import { cleanLyricWord, isLyricWord, isTappableLyric, removeSpecialChars, splitEdgePunctuation, splitHyphenSentence, splitLyricTokens } from '../utils/cleanLyrics';
 import { pickDefinition, withWordForms } from '../utils/definitionHighlight';
+import { lineSpelling, opensLine } from '../utils/lineSpelling';
 import { formatSongSections } from '../utils/songSections';
 import { buildKnownGermanWords, getCompoundParts } from '../languages/german/compounds';
 import { renderLyricLine } from '../components/LyricLineWords';
@@ -137,7 +138,9 @@ import { hostLookupWhile, onLookupDismissed, openWordDetails, useEmbeddedLookup 
 import { fixedSplitWidth, headerButtonsBesideSwitch, headerButtonsCollapse, HEADER_BUTTON_GAP, HEADER_SWITCH_GAP, lookupEffectAction, opensLookupDirectly, quizHeaderRowWidth } from '../utils/splitWidth';
 import { useSpotifyLyricsSync } from '../hooks/useSpotifyLyricsSync';
 import { useFollowPlayer } from '../hooks/useFollowPlayer';
-import { canFollowPlayer, FOLLOW_PLAYER_KEY } from '../utils/followPlayer';
+import { AUTO_GET_LYRICS_KEY, canFollowPlayer, FOLLOW_PLAYER_KEY, followLabel, shouldAutoGet, trackKeyOf } from '../utils/followPlayer';
+import { FollowOfferHeader, GetLyricsButton } from '../components/FollowOffer';
+import { HAS_WEB_TAB } from '../utils/webTab';
 import { normalizePartOfSpeech, type PartOfSpeech } from '../utils/partOfSpeech';
 import { clippedFormIpa } from '../languages/german/ipa';
 import { getWiktionaryDefinitions, getWiktionaryPronunciation, peekWiktionaryDefinitions } from '../utils/wiktionary';
@@ -186,6 +189,9 @@ const NO_LINES: LearnLine[] = [];
 /** The song title's place among the lines when it's drawn as one: it's none of the lyrics' */
 const TITLE_LINE = -1;
 const TITLE_FONT_SIZE = 18;
+
+// The tracks whose lyrics were asked for since the app opened: auto get asks for each only once
+const autoGotTracks = new Set<string>();
 
 export default function LearnScreen() {
   usePerfRender('Learn screen');
@@ -694,7 +700,7 @@ export default function LearnScreen() {
   const toggleWideWordSpacing = useStore((s) => s.toggleWideWordSpacing);
   const originalLines = useMemo(() => lines.map((line) => line.original), [lines]);
   // Follow Spotify (LYR-612): Learn opens each song as the player moves to it
-  const [followSet] = usePersistedState(FOLLOW_PLAYER_KEY, false, (v): v is boolean => typeof v === 'boolean');
+  const [followSet, setFollowSet] = usePersistedState(FOLLOW_PLAYER_KEY, false, (v): v is boolean => typeof v === 'boolean');
   const following = followSet && musicOn && canFollowPlayer(musicSource);
   const spotify = useSpotifyLyricsSync(song, originalLines, musicOn, following);
   const [followSpotify, setFollowSpotify] = usePersistedState('@lyricsionary_follow_spotify', true, (v): v is boolean => typeof v === 'boolean');
@@ -1098,6 +1104,22 @@ export default function LearnScreen() {
       navigation.setParams({ songId: next.id, focus: undefined, fillIn: false, byReview: undefined } as any);
     },
   });
+  // A followed track with no saved song takes the open song's place in Song mode, with its lyrics to get (LYR-667)
+  const offer = following && !inQuiz && !writing && !lyricQuiz && !(hostedReview && placeholderSong === song?.id) ? unsavedTrack : null;
+  // The search needs one artist; the player lists them all
+  const getOfferedLyrics = () => {
+    if (!offer) return;
+    autoGotTracks.add(trackKeyOf(offer));
+    navigation.navigate('Editor', { autoFetchSong: { songName: offer.trackName, artistName: offer.artists.split(', ')[0] ?? '' } });
+  };
+  const [autoGet] = usePersistedState(AUTO_GET_LYRICS_KEY, false, (v): v is boolean => typeof v === 'boolean');
+  const autoFetchStep = useStore((s) => s.autoFetch?.step);
+  useEffect(() => {
+    if (!learnFocusedRef.current) return;
+    if (shouldAutoGet({ on: autoGet && HAS_WEB_TAB, offer, playing: spotify.track, tried: autoGotTracks, step: autoFetchStep, busy: followBusy })) getOfferedLyrics();
+    // getOfferedLyrics is new each draw
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoGet, offer?.trackName, offer?.artists, spotify.track?.trackName, spotify.track?.artists, autoFetchStep, followBusy, learnFocusCount]);
   // Kept out of the screen's state, so a tap draws only the word it picks (LYR-330)
   const [picks] = useState(() => createWordPicks<{ word: string; line: string; lineIndex: number; occurrence: number }>());
   const [markedToast, setMarkedToast] = useState<string | null>(null);
@@ -1335,10 +1357,16 @@ export default function LearnScreen() {
   // The meaning above a saved word that fits the line's translation, when the saved one isn't in it,
   // e.g. auch saved as "even" in "I think you are, too" shows "too", like Look Up fills it in.
   // Uses the saved meanings and Wiktionary's, once read; null keeps the saved one
-  const lineTranslationOf = (lineIndex: number): string | undefined => lines[lineIndex]?.translations
-    .filter((tl) => !isRomanized(tl.language) && tl.text)
-    .map((tl) => tl.text)
-    .join(' / ');
+  // The title's place among the lines has the translations' titles
+  const titleTranslations = (song?.translations ?? []).flatMap((t, i) => (
+    t.title?.trim() && !isRomanized(t.language) ? [{ index: i, key: translationNames(song!.translations)[i].key, language: t.language, text: t.title.trim() }] : []
+  ));
+  const lineTranslationOf = (lineIndex: number): string | undefined => lineIndex === TITLE_LINE
+    ? titleTranslations.map((t) => t.text).join(' / ') || undefined
+    : lines[lineIndex]?.translations
+      .filter((tl) => !isRomanized(tl.language) && tl.text)
+      .map((tl) => tl.text)
+      .join(' / ');
   const fittingMeaning = (entry: WordEntry, ctx: { definition?: string } | null, lineIndex: number): string | null =>
     fittingMeaningFor(entry, ctx, lineTranslationOf(lineIndex), peekWiktionaryDefinitions(entry.word, entry.language) ?? []);
 
@@ -1467,8 +1495,11 @@ export default function LearnScreen() {
   }, [lines, selectedLineIndex, findWordEntry]);
 
   // Get translation line for the selected line, from the languages shown
+  const shownTitleTranslations = showTranslations ? titleTranslations.filter((t) => localSelectedLanguages.includes(t.key)) : [];
   const translationLineOf = (languages?: string[]) =>
-    selectedLineIndex !== null && lines[selectedLineIndex]
+    selectedLineIndex === TITLE_LINE
+      ? titleTranslations.filter((t) => !languages || languages.includes(t.key)).map((t) => t.text).join(' / ') || undefined
+      : selectedLineIndex !== null && lines[selectedLineIndex]
       ? lines[selectedLineIndex].translations
           .filter((tl) => tl.show && !isRomanized(tl.language) && (!languages || languages.includes(tl.key)))
           .sort((a, b) => Number(!!b.first) - Number(!!a.first))
@@ -1536,7 +1567,9 @@ export default function LearnScreen() {
   const quizCooling = useQuizCooldown(selectedTap, guessEntry, navigation);
   // The selected line's translations, as LearnLyricsView keys them
   const selectedLineTranslationCount =
-    selectedLineIndex !== null && lines[selectedLineIndex]
+    selectedLineIndex === TITLE_LINE
+      ? shownTitleTranslations.length
+      : selectedLineIndex !== null && lines[selectedLineIndex]
       ? lines[selectedLineIndex].translations.filter((tl) => tl.show && !isRomanized(tl.language) && localSelectedLanguages.includes(tl.key)).length
       : 0;
   // The quiz would give itself away when the line's translation is, or was, readable
@@ -1727,7 +1760,7 @@ export default function LearnScreen() {
   // Unsaved words in the lines on screen (and a screen's worth around them) have their IPA preloaded, so it shows
   // above them like a saved word's. Only the lookup is kept for the session: nothing is saved. Words are asked
   // five at a time in reading order, each once; saved, ignored and number words are left out
-  const preloadQueueRef = useRef<{ key: string; word: string; lines: number[]; translation?: string; languages: string[] }[]>([]);
+  const preloadQueueRef = useRef<{ key: string; word: string; lines: number[]; translation?: string; atStart: boolean; languages: string[] }[]>([]);
   const preloadActiveRef = useRef(0);
   const preloadPumpTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const preloadRequestedRef = useRef(new Set<string>());
@@ -1760,7 +1793,7 @@ export default function LearnScreen() {
     // Read for the IPA and the meaning above a word not saved yet, so either one turned on needs it
     if (!songShown || !preloadCacheLoaded || (!showIpa && !showMeaning) || !visibleRange || !preloadSongLanguage || !song) return;
     const language = preloadSongLanguage;
-    const candidates = new Map<string, { key: string; word: string; lines: number[]; translation?: string; languages: string[] }>();
+    const candidates = new Map<string, { key: string; word: string; lines: number[]; translation?: string; atStart: boolean; languages: string[] }>();
     // Top to bottom, and left to right within a line
     const order = lines.map((_, i) => i).filter((i) => i >= visibleRange.from && i <= visibleRange.to);
     if (titleAsLyrics) order.unshift(TITLE_LINE);
@@ -1794,11 +1827,8 @@ export default function LearnScreen() {
           if (!known.lines.includes(lineIndex)) known.lines.push(lineIndex);
         } else {
           // The line's translation, to pick the meaning it's about
-          const translation = (lines[lineIndex]?.translations ?? [])
-            .filter((tl) => !isRomanized(tl.language) && tl.text)
-            .map((tl) => tl.text)
-            .join(' / ');
-          candidates.set(key, { key, word, lines: [lineIndex], translation: translation || undefined, languages: wordLangs?.length ? wordLangs : [lineLanguage] });
+          const translation = lineTranslationOf(lineIndex);
+          candidates.set(key, { key, word, lines: [lineIndex], translation: translation || undefined, atStart: opensLine(text, word), languages: wordLangs?.length ? wordLangs : [lineLanguage] });
         }
       }
     }
@@ -1817,14 +1847,24 @@ export default function LearnScreen() {
     };
     if (preloadDirtyRef.current.size && !preloadFlushRef.current) preloadFlushRef.current = setTimeout(flush, 50);
     // A song in several languages, e.g. German then French, has each word looked up in the first language that has it
-    const lookUpIn = async (word: string, wordLanguage: string, translation: string | undefined, fallbacks: boolean): Promise<PreloadedWord> => {
+    const lookUpIn = async (word: string, wordLanguage: string, translation: string | undefined, atStart: boolean, fallbacks: boolean): Promise<PreloadedWord> => {
       const readAs = meaningsKey(wordLanguage);
       const first = async (candidate: string) => (await getWiktionaryPronunciation(candidate, wordLanguage))?.ipa.find(Boolean);
-      const [direct, definitions] = await Promise.all([
+      const [direct, written] = await Promise.all([
         first(word),
         getWiktionaryDefinitions(word, wordLanguage).catch(() => null),
       ]);
       let ipa = direct;
+      let definitions = written;
+      // A capitalized word whose line means the lowercase one, e.g. Lange as "long": that one's meanings and IPA,
+      // with the capitalized ones after them for a line that means those
+      let spelling: string | undefined;
+      const inLine = await lineSpelling(word, wordLanguage, written ?? [], translation, atStart);
+      if (inLine.spelling === 'lower') {
+        spelling = word.toLowerCase();
+        definitions = [...inLine.lower, ...(written ?? []).filter((w) => !inLine.lower.some((d) => d.text === w.text))];
+        ipa = (await first(spelling)) ?? ipa;
+      }
       // The slower guesses only when no language had the word as written
       if (fallbacks && !ipa) {
         for (const full of await fullFormsFor(word, wordLanguage)) {
@@ -1843,13 +1883,13 @@ export default function LearnScreen() {
       const synonyms = definitions?.length ? peekSynonyms(definitions, wordLanguage) : [];
       const definition = definitions?.length ? pickDefinition(definitions, translation, synonyms) ?? definitions[0].text : undefined;
       const partOfSpeech = definition ? normalizePartOfSpeech([...definitions!, ...synonyms].find((d) => d.text === definition)?.partOfSpeech) : undefined;
-      return { ipa: ipa ?? '', definition, partOfSpeech, language: wordLanguage, readAs, definitions: definitions?.length ? definitions : undefined };
+      return { ipa: ipa ?? '', definition, partOfSpeech, language: wordLanguage, readAs, definitions: definitions?.length ? definitions : undefined, spelling };
     };
-    const lookUp = async (word: string, languages: string[], translation?: string): Promise<PreloadedWord> => {
+    const lookUp = async (word: string, languages: string[], translation: string | undefined, atStart: boolean): Promise<PreloadedWord> => {
       let firstFound: PreloadedWord | undefined;
       for (const fallbacks of [false, true]) {
         for (const wordLanguage of languages) {
-          const found = await lookUpIn(word, wordLanguage, translation, fallbacks);
+          const found = await lookUpIn(word, wordLanguage, translation, atStart, fallbacks);
           firstFound ??= found;
           if (found.ipa || found.definition) return found;
         }
@@ -1873,7 +1913,7 @@ export default function LearnScreen() {
         }, PRELOAD_STAGGER_MS * 2);
         return;
       }
-      let job: { key: string; word: string; lines: number[]; translation?: string; languages: string[] } | undefined;
+      let job: { key: string; word: string; lines: number[]; translation?: string; atStart: boolean; languages: string[] } | undefined;
       while (!job && preloadQueueRef.current.length) {
         const next = preloadQueueRef.current.shift()!;
         if (!preloadRequestedRef.current.has(next.key)) job = next;
@@ -1885,9 +1925,9 @@ export default function LearnScreen() {
       preloadPendingRef.current.add(started.key);
       started.lines.forEach((i) => preloadDirtyRef.current.add(i));
       flushSoon(20);
-      lookUp(started.word, started.languages, started.translation).catch((): PreloadedWord => ({ ipa: '' })).then(({ ipa, definition, partOfSpeech, language, readAs, definitions }) => {
+      lookUp(started.word, started.languages, started.translation, started.atStart).catch((): PreloadedWord => ({ ipa: '' })).then(({ ipa, definition, partOfSpeech, language, readAs, definitions, spelling }) => {
         // A failed or empty lookup is left empty, and not asked again this session
-        setPreloadedWord(started.key, { ipa, definition, partOfSpeech, language, readAs, definitions });
+        setPreloadedWord(started.key, { ipa, definition, partOfSpeech, language, readAs, definitions, spelling });
         preloadPendingRef.current.delete(started.key);
         preloadActiveRef.current--;
         // The spinner goes even when there's no IPA
@@ -2130,13 +2170,11 @@ export default function LearnScreen() {
   };
 
   const showSwitch = !lyricQuiz && (contentLines.length > 0 || !!hostedReview);
-  // The song's video plays between the header and the lyrics on a phone
-  const videoOpen = musicSource === 'youtube' && !!song?.youtube && !isWide;
   // iPhone and Android: the lyrics run behind the header's glass or solid bar (LYR-566). The rows under the glass stay while something in
-  // the header is in use, over a video, and with a single line shown
+  // the header is in use and with a single line shown. A video is one of the rows, so it scrolls up with them (LYR-670)
   const glass = useGlassHeader('learn', {
-    on: !!song && !isWide && showSwitch && !inQuiz && !writing && !(hostedReview && placeholderSong === song.id && !reviewStatus?.item),
-    pinned: searchOpen || markMode || settingsOpen || videoOpen || (lineByLine !== null && heldLine === null),
+    on: !!song && !isWide && showSwitch && !offer && !inQuiz && !writing && !(hostedReview && placeholderSong === song.id && !reviewStatus?.item),
+    pinned: searchOpen || markMode || settingsOpen || (lineByLine !== null && heldLine === null),
     resetKey: song?.id,
   });
   const glassOn = !!glass?.on;
@@ -2190,6 +2228,16 @@ export default function LearnScreen() {
       return (
         <ScreenWrapper noPadding>
           <WriteMode modeSwitch={noSongSwitch} lookupPanel={<WordLookupScreen embedded />} />
+          {launchCover}
+        </ScreenWrapper>
+      );
+    }
+    // Followed to a track that isn't saved, with no song open yet
+    if (offer && !preparingReview) {
+      return (
+        <ScreenWrapper noPadding>
+          <FollowOfferHeader offer={offer} modeSwitch={noSongSwitch} followLabel={followLabel(musicSource)} onStopFollowing={() => setFollowSet(false)} />
+          <GetLyricsButton onPress={getOfferedLyrics} />
           {launchCover}
         </ScreenWrapper>
       );
@@ -2672,6 +2720,15 @@ export default function LearnScreen() {
       isPreloadPending: (language, word) => preloadPendingRef.current.has(preloadKey(language, word)),
     });
   })() : undefined;
+  // The title in the languages whose translations show, blurred like a line's until tapped
+  const titleSubtitle = !inQuiz && !writing && !namesHidden && shownTitleTranslations.length ? shownTitleTranslations.map((t) => {
+    const blurred = !reverseLyrics && blurTranslations && !unblurredTranslations.has(`${TITLE_LINE}-${t.index}`);
+    return (
+      <Pressable key={t.key} onPress={() => handleTranslationPress(TITLE_LINE, t.index)} disabled={!blurTranslations || reverseLyrics}>
+        <Text style={[styles.headerTitleTranslation, blurred && styles.headerTitleBlurred]}>{t.text}</Text>
+      </Pressable>
+    );
+  }) : undefined;
   // A line-by-line quiz is a review under way too
   const reviewStarted = hostedReview ? isReviewStarted(reviewStatus, !!(hostedReview.resume || hostedReview.startSize)) : !!quizMode;
   const reviewPosition = reviewBadgePosition(reviewStatus);
@@ -2742,6 +2799,9 @@ export default function LearnScreen() {
   const videoShown = musicSource === 'youtube' && !!song.youtube && !namesHidden && !writing && (!inQuiz || songModeSet);
   const videoNote = spotify.timings === 'none' ? 'No synced lyrics found for this song, so the lines can\'t follow the video.' : undefined;
 
+  // The listening test (LYR-663), offered where there's something to listen to: the phone app, with lyrics
+  const openListenTest = Platform.OS !== 'web' && originalLines.length > 0 ? () => setListenTestFor(song.id) : undefined;
+
   // iPhone: the lyrics run behind the glass tab bar, unless something sits at the screen's bottom (LYR-527)
   const underBar = barSpace > 0 && !inQuiz && !writing && !wordPanel && !settingsOpen && warmUp.due === null;
 
@@ -2762,22 +2822,12 @@ export default function LearnScreen() {
           />
         </View>
       )}
-      {following && !!unsavedTrack && !namesHidden && !inQuiz && !(Platform.OS === 'web' && isWide) && (
-        // Followed to a track that isn't saved: its lyrics to get. The wide web layout offers it in the sidebar
-        <View style={styles.nowPlayingWrap}>
-          <SpotifyNowPlaying
-            key={unsavedTrack}
-            onOpen={(opened) => navigation.setParams({ songId: opened.id, focus: undefined, fillIn: false, openKey: Date.now() } as any)}
-            onFetch={(songName, artistName) => navigation.navigate('Editor', { autoFetchSong: { songName, artistName } })}
-          />
-        </View>
-      )}
-      {videoShown && !isWide && (
+      {videoShown && !isWide && !offer && (
         <View style={styles.videoWrap}>
-          <YouTubeVideo song={song} note={videoNote} />
+          <YouTubeVideo song={song} note={videoNote} onListenTest={openListenTest} />
         </View>
       )}
-      {musicOn && !namesHidden && !inQuiz && showsSpotifyBar(spotify) && (
+      {musicOn && !offer && !namesHidden && !inQuiz && showsSpotifyBar(spotify) && (
         <SpotifyBar
           hidden={spotifyBarHidden}
           onHiddenChange={setSpotifyBarHidden}
@@ -2830,7 +2880,7 @@ export default function LearnScreen() {
         </QuizAwayContext.Provider>
         </View>
       )}
-      {inQuiz && hostedReview ? null : inQuiz && !quizMode ? (
+      {offer ? <GetLyricsButton onPress={getOfferedLyrics} /> : inQuiz && hostedReview ? null : inQuiz && !quizMode ? (
         <View style={styles.quizEmpty}>
           <Ionicons name="school-outline" size={36} color={Colors.textMuted} />
           <Text style={styles.quizEmptyText}>Nothing to quiz in this song yet. Save some of its words first.</Text>
@@ -2947,7 +2997,7 @@ export default function LearnScreen() {
   const musicMenu =
     !musicOn || namesHidden || inQuiz ? null
     : musicSource === 'youtube' ? (videoShown && isWide ? null : <PickVideoButton song={song} />)
-    : showsSpotifyMenu(spotify, spotifyBarHidden) ? <SpotifyMenu sync={spotify} follow={followSpotify} onToggleFollow={() => setFollowSpotify(!followSpotify)} onShowControls={showsSpotifyBar(spotify) ? () => setSpotifyBarHidden(false) : undefined} onListenTest={Platform.OS !== 'web' && originalLines.length > 0 ? () => setListenTestFor(song.id) : undefined} /> : null;
+    : showsSpotifyMenu(spotify, spotifyBarHidden) ? <SpotifyMenu sync={spotify} follow={followSpotify} onToggleFollow={() => setFollowSpotify(!followSpotify)} onShowControls={showsSpotifyBar(spotify) ? () => setSpotifyBarHidden(false) : undefined} onListenTest={openListenTest} /> : null;
   // With the compact header the names flow around the buttons, so the icon joins them
   const menuInButtons = headerCompact && !showSwitch;
   const toggleSettings = () => {
@@ -3048,6 +3098,13 @@ export default function LearnScreen() {
             <LearnModeSwitch mode="quiz" disabledModes={placeholderSong === song.id || songLocked ? ['song'] : []} quizBadge={quizBadge} quizTotal={quizTotal} onModeChange={changeMode} />
           </ReviewSwitches>
         </ReviewHeader>
+      ) : offer ? (
+        <FollowOfferHeader
+          offer={offer}
+          modeSwitch={<LearnModeSwitch mode="song" disabledModes={songLocked ? ['song'] : []} quizBadge={quizBadge} quizTotal={quizTotal} onModeChange={changeMode} short={!isWide} />}
+          followLabel={followLabel(musicSource)}
+          onStopFollowing={() => setFollowSet(false)}
+        />
       ) : (
       <View style={[styles.header, (headerCompact || inQuiz || showSwitch) && styles.headerCompactPad, headerShowsInfo && styles.headerInfoPad, glassOn && styles.headerGlass]} pointerEvents={glassOn ? 'box-none' : 'auto'} {...(glassOn ? {} : headerSwipe.panHandlers)}>
         <GlassRows glass={glass} first>
@@ -3098,7 +3155,7 @@ export default function LearnScreen() {
             </Collapse>
           )}
           <Animated.View style={styles.headerNamesFull} layout={headerMove}>
-            {headerCompact && !inQuiz && !showSwitch && headerButtonsSize && !titleLine ? (
+            {headerCompact && !inQuiz && !showSwitch && headerButtonsSize && !titleLine && !titleSubtitle ? (
               // The names flow around the buttons: beside them first, then under them at the whole width
               <WrapAroundNames
                 songName={song.songName}
@@ -3112,11 +3169,12 @@ export default function LearnScreen() {
                 styles.headerNamesRow,
                 quizHeaderRowWidth(isWide && inQuiz, leftWidth) != null && { maxWidth: quizHeaderRowWidth(isWide && inQuiz, leftWidth) },
                 // The lyric title doesn't flow around the compact header's buttons, so it keeps left of them
-                !!titleLine && headerCompact && !showSwitch && !!headerButtonsSize && { paddingRight: headerButtonsSize.width + 12 },
+                (!!titleLine || !!titleSubtitle) && headerCompact && !showSwitch && !!headerButtonsSize && { paddingRight: headerButtonsSize.width + 12 },
               ]}>
                 <View style={styles.headerNamesFlex}>
                   <SongMetadataHeader
                     title={titleLine}
+                    subtitle={titleSubtitle}
                     songName={namesHidden ? '' : song.songName}
                     artistName={namesHidden ? '' : song.artistName}
                     originalLanguages={song.originalLanguages ?? []}
@@ -3270,11 +3328,11 @@ export default function LearnScreen() {
         <View style={isWide ? learnSplitStyles.left : styles.narrowLeft} onLayout={isWide ? (e) => setLeftWidth(Math.round(e.nativeEvent.layout.width)) : undefined}>
           {isWide && <View onLayout={(e) => setWideHeaderHeight(e.nativeEvent.layout.height)}>{learnHeader}</View>}
           <GlassRows glass={glass}>
-            {inQuiz ? null : markMode ? markBar : actionBar}
-            {levelBar}
+            {inQuiz || offer ? null : markMode ? markBar : actionBar}
+            {offer ? null : levelBar}
           </GlassRows>
           {lyricsView}
-          {warmUp.due !== null && <WarmUpCard due={warmUp.due} where="song" onSkip={warmUp.dismiss} onStart={startWarmUp} />}
+          {warmUp.due !== null && !offer && <WarmUpCard due={warmUp.due} where="song" onSkip={warmUp.dismiss} onStart={startWarmUp} />}
         </View>
         {isWide && (
           /* ── Wide: right word/controls panel beside the lyrics ── */
@@ -3284,7 +3342,7 @@ export default function LearnScreen() {
         )}
         {isWide && (
           <View style={[learnSplitStyles.right, rightWidth > 0 && fixedSplitWidth(rightWidth), learnSplitStyles.rightLookup]}>
-            {videoShown && <YouTubePanel song={song} timed={spotify.timings === 'ready'} note={videoNote} />}
+            {videoShown && <YouTubePanel song={song} timed={spotify.timings === 'ready'} note={videoNote} onListenTest={openListenTest} />}
             <View style={[styles.wideRightStack, !lookupParams && styles.wideRightPad]}>
             {/* While writing, Write mode (over this) shows Word Details in its own panel */}
             {lookupParams && !writing ? null : wordPanel ?? <LearnWordPlaceholder />}
@@ -3499,7 +3557,7 @@ const styles = StyleSheet.create({
   reviewStripText: { flex: 1, fontSize: 13, color: Colors.primaryLight },
   reviewStripStrong: { flex: 0, fontWeight: '700', color: Colors.text },
   quizPane: { flex: 1 },
-  videoWrap: { marginHorizontal: 16, marginTop: 4 },
+  videoWrap: { marginHorizontal: 16, marginTop: 4, marginBottom: 8 },
   timingRow: { flexDirection: 'row', marginTop: 10, paddingTop: 10, borderTopWidth: 1, borderTopColor: Colors.border },
   nowPlayingWrap: { marginHorizontal: 12, marginTop: 8 },
   // iPhone keeps a hidden pane's views, see-through: display: none hands them to Fabric to reuse with their drag
@@ -3619,6 +3677,12 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: Colors.text,
   },
+  headerTitleTranslation: {
+    fontSize: 15,
+    color: Colors.textSecondary,
+    marginTop: 2,
+  },
+  headerTitleBlurred: { filter: 'blur(5px)' },
   headerArtist: {
     fontSize: 15,
     color: Colors.textSecondary,

@@ -17,7 +17,7 @@ export interface HeaderMenuItem {
 }
 
 /** Learn's header buttons as one ⋮ button with a dropdown, where the pane is too narrow for them beside the switch (LYR-383) */
-export default function HeaderMenu({ items }: { items: HeaderMenuItem[] }) {
+export default function HeaderMenu({ items, icon, label = 'Search, pick words and display settings' }: { items: HeaderMenuItem[]; /** In place of the ⋮ */ icon?: React.ReactNode; label?: string }) {
   const { ref, anchor, open, close } = usePopover();
   const lit = !!anchor || items.some((i) => i.on);
   return (
@@ -29,9 +29,9 @@ export default function HeaderMenu({ items }: { items: HeaderMenuItem[] }) {
         hitSlop={6}
         onPress={open}
         accessibilityRole="button"
-        accessibilityLabel="Search, pick words and display settings"
+        accessibilityLabel={label}
       >
-        <Ionicons name="ellipsis-vertical" size={16} color={lit ? Colors.white : Colors.textSecondary} />
+        {icon ?? <Ionicons name="ellipsis-vertical" size={16} color={lit ? Colors.white : Colors.textSecondary} />}
       </TouchableOpacity>
       <Popover anchor={anchor} onClose={close} width={230}>
         {items.map((item) => (

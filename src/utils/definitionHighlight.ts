@@ -449,12 +449,15 @@ export function findMeaningHighlight(text: string, meanings: string[], synonyms:
 // Sorgen's "worry" fills in "worries".
 export function pickDefinition(definitions: WiktionaryDefinition[], translation?: string, synonyms: { text: string; partOfSpeech: string; deeper?: true }[] = []): string | null {
   const unique = [...new Map(definitions.filter((d) => d.text).map((d) => [d.text, d])).values()];
-  const found = translation
-    ? definitionIn(unique, translation) ??
-      definitionIn(synonyms.filter((s) => !s.deeper), translation) ??
-      definitionIn(synonyms.filter((s) => s.deeper), translation)
-    : null;
-  return found ?? (unique.length === 1 ? unique[0].text : null);
+  return definitionFound(unique, translation, synonyms) ?? (unique.length === 1 ? unique[0].text : null);
+}
+
+// pickDefinition's match alone: null when the translation has none of them, however few there are
+export function definitionFound(definitions: { text: string; partOfSpeech: string }[], translation?: string, synonyms: { text: string; partOfSpeech: string; deeper?: true }[] = []): string | null {
+  if (!translation) return null;
+  return definitionIn(definitions, translation) ??
+    definitionIn(synonyms.filter((s) => !s.deeper), translation) ??
+    definitionIn(synonyms.filter((s) => s.deeper), translation);
 }
 
 // The first of the definitions the translation has, in the form it has it

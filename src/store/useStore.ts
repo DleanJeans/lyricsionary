@@ -34,6 +34,7 @@ import { SKILLS } from '../utils/skills';
 import { sayLineEarn } from '../utils/sayLine';
 import { wordSaidChanges } from '../utils/sayWord';
 import { afterLineBoost, afterSayBonus, afterRetryMiss, askedMeaningKey, sayItType, definitionInLine, skillPoints, migrateToSkills, rekeySenses, scoreLevel, splitSenses, setBelowA1, setSpeakingOff, skillsForLevel, skillsForAll, skillsForSetting, skillsForGuess, skillScores, wordScore, type PickedChange, type Skill, type SkillChanges, type SkillSetting } from '../utils/skills';
+import type { DeeplTitle } from '../utils/deeplTranslation';
 import { LEARN_SETTINGS_KEY, readDisplaySettings, noteDisplaySettings, writeDisplaySettings } from '../services/platformSettings';
 
 const SONGS_KEY = '@lyricsionary_songs';
@@ -159,6 +160,7 @@ interface AppState {
   editorFilledTabs: number[];  // The Editor's tabs with lyrics (0 the original), which Web doesn't fill on its own
   deeplLineMap: number[] | null;  // Stores line mapping for DeepL translation
   deeplFillLines: number[] | null;  // When only some lines are translated: the original line each translated line fills
+  deeplTitle: DeeplTitle | null;  // The song's title was sent too: as the first line, or on its own
   deeplChunks: string[] | null;  // Stores chunks for multi-chunk DeepL translation
   deeplCurrentChunk: number;  // Current chunk index being translated
   deeplTranslatedChunks: string[];  // Stores translated chunks
@@ -216,6 +218,7 @@ interface AppState {
   setEditorFilledTabs: (tabs: number[]) => void;
   setDeeplLineMap: (lineMap: number[] | null) => void;
   setDeeplFillLines: (lines: number[] | null) => void;
+  setDeeplTitle: (sent: DeeplTitle | null) => void;
   setDeeplChunks: (chunks: string[] | null) => void;
   setDeeplCurrentChunk: (index: number) => void;
   addDeeplTranslatedChunk: (translation: string) => void;
@@ -408,6 +411,7 @@ export const useStore = create<AppState>((set, get) => ({
   editorFilledTabs: [],
   deeplLineMap: null,
   deeplFillLines: null,
+  deeplTitle: null,
   deeplChunks: null,
   deeplCurrentChunk: 0,
   deeplTranslatedChunks: [],
@@ -543,6 +547,7 @@ export const useStore = create<AppState>((set, get) => ({
   setEditorFilledTabs: (tabs) => set({ editorFilledTabs: tabs }),
   setDeeplLineMap: (lineMap) => set({ deeplLineMap: lineMap }),
   setDeeplFillLines: (lines) => set({ deeplFillLines: lines }),
+  setDeeplTitle: (sent) => set({ deeplTitle: sent }),
   setDeeplChunks: (chunks) => set({ deeplChunks: chunks }),
   setDeeplCurrentChunk: (index) => set({ deeplCurrentChunk: index }),
   addDeeplTranslatedChunk: (translation) => set((state) => ({
@@ -554,6 +559,7 @@ export const useStore = create<AppState>((set, get) => ({
     deeplTranslatedChunks: [],
     deeplLineMap: null,
     deeplFillLines: null,
+    deeplTitle: null,
   }),
 
   setAutoFetch: (autoFetch) => set({ autoFetch }),

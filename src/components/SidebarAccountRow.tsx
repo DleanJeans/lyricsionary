@@ -7,6 +7,7 @@ import { useSyncStatus } from '../services/sync/cloudSync';
 import { useProfileRows } from '../hooks/useProfileRows';
 import { timeAgo } from './AccountCard';
 import SidebarAvatar from './SidebarAvatar';
+import { useNewApk } from '../store/useNewApk';
 import ProfileMenu from './ProfileMenu';
 import { Text } from './Text';
 import type { SettingsTab } from '../utils/panelTabs';
@@ -31,6 +32,7 @@ const TONE_COLORS: Record<StatusTone, string> = {
  */
 export default function SidebarAccountRow({ onOpenSettings, compact = false, listAbove }: { onOpenSettings: (tab?: SettingsTab) => void; compact?: boolean; listAbove?: boolean }) {
   const { user, cachedUser, authReady, syncing, lastSyncAt, error } = useSyncStatus();
+  const newApk = useNewApk();
   const [now, setNow] = useState(Date.now());
   // Keeps "Synced 2 min ago" current
   useEffect(() => {
@@ -76,8 +78,9 @@ export default function SidebarAccountRow({ onOpenSettings, compact = false, lis
           </>
         )}
       </Pressable>
-      <TouchableOpacity {...shortcut(',')} style={styles.cog} onPress={() => onOpenSettings()} accessibilityRole="button" accessibilityLabel="Settings">
+      <TouchableOpacity {...shortcut(',')} style={styles.cog} onPress={() => onOpenSettings()} accessibilityRole="button" accessibilityLabel={newApk ? 'Settings, new app build' : 'Settings'}>
         <Ionicons name="settings-outline" size={20} color={Colors.primaryLight} />
+        {newApk && <View style={styles.newDot} />}
       </TouchableOpacity>
     </View>
   );
@@ -113,6 +116,8 @@ const styles = StyleSheet.create({
   statusRow: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 2 },
   dot: { width: 7, height: 7, borderRadius: 4 },
   status: { flex: 1, fontSize: 12, color: Colors.textSecondary },
+  // A newer APK is out (LYR-668)
+  newDot: { position: 'absolute', top: 6, right: 6, width: 9, height: 9, borderRadius: 5, backgroundColor: Colors.danger },
   cog: {
     width: 44,
     height: 44,

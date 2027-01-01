@@ -25,6 +25,8 @@ import TabPane from '../components/TabPane';
 import { TabSwitch } from '../components/TabSwitch';
 import { Text } from '../components/Text';
 import VersionInfo from '../components/VersionInfo';
+import NewApkLink from '../components/NewApkLink';
+import { useNewApk } from '../store/useNewApk';
 import { canUseProfiles } from '../services/profiles/switchProfile';
 import { Colors } from '../constants/theme';
 import { sidebarWidthOf, useIsWide, useSidebarWidth } from '../hooks/useLayout';
@@ -61,10 +63,12 @@ function ShownStatus({ children }: { children: React.ReactNode }) {
 function SettingsTabs({ selected, onSelect }: { selected: SettingsTab; onSelect: (tab: SettingsTab) => void }) {
   const { width } = useWindowDimensions();
   const sidebar = useSidebarWidth(sidebarWidthOf);
+  // The APK's link is in Dev (LYR-668)
+  const newApk = useNewApk();
   const pills = settingsTabsAsPills(width - (useIsWide() ? sidebar : 0) - SCREEN_PADDING * 2);
   return (
     <View style={[styles.tabs, pills && styles.tabsPills]}>
-      <TabSwitch options={SETTINGS_TABS.map((t, i) => ({ ...t, shortcut: String(i + 1) }))} selected={selected} onSelect={onSelect} underline={!pills} stacked={!pills} />
+      <TabSwitch options={SETTINGS_TABS.map((t, i) => ({ ...t, shortcut: String(i + 1), newDot: t.key === 'dev' && newApk ? 'new app build' : undefined }))} selected={selected} onSelect={onSelect} underline={!pills} stacked={!pills} />
     </View>
   );
 }
@@ -182,6 +186,7 @@ export default function SettingsScreen() {
           </Section>
         </Pane>
         <Pane shown={tab === 'dev'}>
+          <NewApkLink shown={tab === 'dev'} />
           {Platform.OS !== 'web' && (
             <Section title="Keyboard test">
               <KeyboardTestPanel />

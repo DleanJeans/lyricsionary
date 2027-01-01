@@ -6,7 +6,7 @@ import { Colors } from '../constants/theme';
 import type { SpotifyLyricsSync } from '../hooks/useSpotifyLyricsSync';
 import { playingOn } from '../utils/musicSources';
 import { spotifyMenuStatus } from '../utils/spotifyMenu';
-import MusicSourceIcon, { musicAccent } from './MusicSourceIcon';
+import MusicSourceIcon, { musicAccent, musicButton, musicButtonLit } from './MusicSourceIcon';
 import Popover, { usePopover } from './Popover';
 import SingingStart from './SingingStart';
 import SpotifyButton from './SpotifyButton';
@@ -42,7 +42,7 @@ export default function SpotifyMenu({
       <TouchableOpacity
         {...shortcut('M')}
         ref={ref}
-        style={[styles.icon, sync.isThisSong && { borderColor: `${accent}99`, backgroundColor: `${accent}24` }]}
+        style={[musicButton, sync.isThisSong && musicButtonLit(accent)]}
         onPress={onShowControls ?? open}
         hitSlop={6}
         accessibilityRole="button"
@@ -119,7 +119,6 @@ export default function SpotifyMenu({
 }
 
 const styles = StyleSheet.create({
-  icon: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: Colors.border, backgroundColor: Colors.surface },
   statusRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 6 },
   status: { flex: 1, fontSize: 13, color: Colors.textSecondary, lineHeight: 18 },
   buttons: { flexDirection: 'row', gap: 8 },

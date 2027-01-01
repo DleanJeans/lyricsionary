@@ -3,6 +3,7 @@ package com.dleanjeans.phoneaudio
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.media.MediaPlayer
 import android.media.projection.MediaProjectionConfig
 import android.media.projection.MediaProjectionManager
 import android.os.Build
@@ -18,6 +19,7 @@ private const val REQUEST_CAPTURE = 7663
 /** Recognizes the speech in what the phone itself is playing, earbuds or not (LYR-663). Android 13+ */
 class PhoneAudioModule : Module() {
   private var pending: Promise? = null
+  private var player: MediaPlayer? = null
   private var language = "en"
   private var hints: List<String> = emptyList()
 
@@ -26,13 +28,14 @@ class PhoneAudioModule : Module() {
 
   override fun definition() = ModuleDefinition {
     Name("PhoneAudio")
-    Events("onResult", "onLevel", "onSessionEnd", "onFail")
+    Events("onResult", "onLevel", "onSessionEnd", "onFail", "onPlayed")
 
     OnCreate {
       CaptureEvents.sink = { name: String, body: Bundle -> sendEvent(name, body) }
     }
 
     OnDestroy {
+      stopPlaying()
       stop()
       CaptureEvents.sink = null
     }
@@ -43,6 +46,7 @@ class PhoneAudioModule : Module() {
       if (activity == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
         promise.reject("ERR_PHONE_AUDIO", "Phone audio needs Android 13 or newer.", null)
       } else {
+        stopPlaying()
         stop()
         pending = promise
         language = lang
@@ -59,6 +63,28 @@ class PhoneAudioModule : Module() {
     }.runOnQueue(Queues.MAIN)
 
     AsyncFunction("stop") { stop() }.runOnQueue(Queues.MAIN)
+
+    // Plays the last capture; false when there's none
+    AsyncFunction("playRecording") {
+      stopPlaying()
+      val file = recordingFile(context)
+      if (file.length() <= 44) {
+        false
+      } else {
+        val made = MediaPlayer()
+        made.setDataSource(file.absolutePath)
+        made.setOnCompletionListener {
+          stopPlaying()
+          sendEvent("onPlayed", Bundle())
+        }
+        made.prepare()
+        made.start()
+        player = made
+        true
+      }
+    }.runOnQueue(Queues.MAIN)
+
+    AsyncFunction("stopPlaying") { stopPlaying() }.runOnQueue(Queues.MAIN)
 
     OnActivityResult { _, payload ->
       val promise = pending
@@ -82,6 +108,11 @@ class PhoneAudioModule : Module() {
         }
       }
     }
+  }
+
+  private fun stopPlaying() {
+    player?.release()
+    player = null
   }
 
   private fun stop() {

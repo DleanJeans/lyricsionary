@@ -87,6 +87,7 @@ import { saveButtonLabel, saveSnapshotKey, snapshotChanges } from '../utils/save
 import { contextTranslationLines } from '../utils/wordOfTheDay';
 import { MasteryLevel, RootTabParamList, WordContext, WordEntry } from '../types';
 import { findMeaningHighlight, matchSavedMeaning, pickDefinition } from '../utils/definitionHighlight';
+import { lineSpelling, opensLine } from '../utils/lineSpelling';
 import { useSynonyms } from '../utils/meaningSynonyms';
 import { placeAfterChange, placeToSave } from '../utils/translationPick';
 import { fullFormsFor } from '../utils/phraseEntry';
@@ -655,6 +656,11 @@ export default function WordLookupScreen({ embedded = false, placeSwitch = false
     getWiktionaryDefinitions(wiktionaryWord, language, { recheck: true }).then(async (definitions) => {
       if (cancelled || !definitions) return;
       if (definitions.length > 0) {
+        // A new capitalized word whose line means the lowercase one (Lange, "long") has that one's meanings first
+        const translation = wordSensesRef.current.find((s) => s.translation)?.translation ?? translationLine;
+        const inLine = findExistingWord() ? null : await lineSpelling(wiktionaryWord, language, definitions, translation, opensLine(lyricsLine, wiktionaryWord));
+        if (cancelled) return;
+        if (inLine?.spelling === 'lower') definitions = [...inLine.lower, ...definitions.filter((w) => !inLine.lower.some((d) => d.text === w.text))];
         setDefinitionSuggestions(definitions);
         return;
       }

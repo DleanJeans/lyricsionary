@@ -448,6 +448,7 @@ def test_quizscroll():
     tap(r'Open sidebar', 120)
     time.sleep(8)
     width, height = device.size()
+    dp = int(re.findall(r'\d+', shell('wm density'))[-1]) / 160
 
     # Read off screenshots: something in the sidebar keeps moving, so Android can't list what's on screen
     def spot(word, timeout=60):
@@ -482,10 +483,10 @@ def test_quizscroll():
         if chips[1] > top:
             drag(chips[1] - top)
         before = require('due')
-        # "Next quiz in ..." is above the button: the lowest "Next" is the button
-        nexts = [(y, x) for word, x, y in device.words_on_screen() if word.startswith('Next')]
-        assert nexts, '"Next word" is not on screen'
-        next_at = max(nexts)[::-1]
+        # Tesseract doesn't read the white "Next word" on its button, only "Next quiz in ..." above it: tapped from
+        # the "Look up" link right under the button
+        look = require('Look')
+        next_at = (look[0], look[1] - round(38 * dp))
         device.screenshot(f'70-quizscroll-{turn}-answered')
         film = subprocess.Popen(['adb', 'shell', 'screenrecord', '--bit-rate', '8000000', f'/sdcard/quizscroll-{turn}.mp4'])
         time.sleep(3)

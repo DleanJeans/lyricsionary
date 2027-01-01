@@ -5,14 +5,16 @@ import React, { useContext, useEffect, useRef, useState } from 'react';
 import { AppState, Platform, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Colors, Radius } from '../constants/theme';
 import { hideYouTubeSong, pauseYouTube, reportYouTubeStatus, showYouTubeSong, useYouTubePicker, type YouTubeControls } from '../services/youtubePlayer';
+import { usePersistedState } from '../hooks/usePersistedState';
 import { useStore } from '../store/useStore';
 import type { Song } from '../types';
-import { MAX_TIMING_MS, TIMING_STEP_MS, timingLabel, youTubeErrorText } from '../utils/youtube';
+import { MAX_TIMING_MS, TIMING_STEP_MS, timingLabel, videoHeight, youTubeErrorText } from '../utils/youtube';
 import { Text } from './Text';
 import YouTubeFrame from './YouTubeFrame';
 
-/** YouTube shows no player smaller than this */
-const MIN_HEIGHT = 200;
+/** The songs whose note under the video was closed */
+const NOTE_CLOSED_KEY = '@lyricsionary_video_note_closed';
+const isSongIds = (value: unknown): value is string[] => Array.isArray(value) && value.every((id) => typeof id === 'string');
 
 /**
  * The song's YouTube video, above the lyrics on phones and on top of the right panel on wide screens. It
@@ -32,6 +34,9 @@ export default function YouTubeVideo({
   const navigation = useContext(NavigationContext);
   const [controls, setControls] = useState<YouTubeControls | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // Measured: with an aspect ratio and a minimum height, a narrow box made the video wider than itself (LYR-670)
+  const [width, setWidth] = useState(0);
+  const [noteClosed, setNoteClosed] = usePersistedState<string[]>(NOTE_CLOSED_KEY, [], isSongIds);
   const controlsRef = useRef<YouTubeControls | null>(null);
   controlsRef.current = controls;
   const videoId = song.youtube?.videoId;
@@ -60,7 +65,7 @@ export default function YouTubeVideo({
 
   return (
     <View>
-      <View style={styles.frame}>
+      <View style={[styles.frame, { height: videoHeight(width) }]} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
         <YouTubeFrame
           onReady={setControls}
           onStatus={(status) => controlsRef.current && reportYouTubeStatus(controlsRef.current, status)}
@@ -68,7 +73,16 @@ export default function YouTubeVideo({
           onUnavailable={() => setError("YouTube didn't load. Check the connection, then open the song again.")}
         />
       </View>
-      {error ? <Text style={styles.error}>{error}</Text> : note ? <Text style={styles.note}>{note}</Text> : null}
+      {error ? (
+        <Text style={styles.error}>{error}</Text>
+      ) : note && !noteClosed.includes(song.id) ? (
+        <View style={styles.noteRow}>
+          <Text style={styles.note}>{note}</Text>
+          <TouchableOpacity onPress={() => setNoteClosed([...noteClosed, song.id])} hitSlop={12} accessibilityRole="button" accessibilityLabel="Dismiss">
+            <Ionicons name="close" size={20} color={Colors.textSecondary} />
+          </TouchableOpacity>
+        </View>
+      ) : null}
       {onListenTest && (
         <TouchableOpacity style={styles.listen} onPress={onListenTest} accessibilityRole="button" accessibilityLabel="Sync by listening (test)">
           <Ionicons name="mic-outline" size={16} color={Colors.primaryLight} />
@@ -133,9 +147,10 @@ export function YouTubePanel({ song, timed, note, onListenTest }: { song: Song; 
 }
 
 const styles = StyleSheet.create({
-  frame: { width: '100%', aspectRatio: 16 / 9, minHeight: MIN_HEIGHT, backgroundColor: '#000' },
+  frame: { width: '100%', backgroundColor: '#000' },
   error: { fontSize: 13, lineHeight: 18, color: Colors.danger, paddingHorizontal: 16, paddingTop: 8 },
-  note: { fontSize: 13, lineHeight: 18, color: Colors.textSecondary, paddingHorizontal: 16, paddingTop: 8 },
+  noteRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, paddingHorizontal: 16, paddingTop: 8, marginBottom: 12 },
+  note: { flex: 1, fontSize: 13, lineHeight: 18, color: Colors.textSecondary },
   pick: { paddingHorizontal: 14, paddingVertical: 7, borderRadius: Radius.button, borderWidth: 1, borderColor: Colors.primaryLight },
   listen: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 8, marginHorizontal: 16, paddingHorizontal: 14, paddingVertical: 7, borderRadius: Radius.button, borderWidth: 1, borderColor: Colors.primaryLight },
   pickText: { fontSize: 13, fontWeight: '700', color: Colors.primaryLight },

@@ -2159,13 +2159,11 @@ export default function LearnScreen() {
   };
 
   const showSwitch = !lyricQuiz && (contentLines.length > 0 || !!hostedReview);
-  // The song's video plays between the header and the lyrics on a phone
-  const videoOpen = musicSource === 'youtube' && !!song?.youtube && !isWide;
   // iPhone and Android: the lyrics run behind the header's glass or solid bar (LYR-566). The rows under the glass stay while something in
-  // the header is in use, over a video, and with a single line shown
+  // the header is in use and with a single line shown. A video is one of the rows, so it scrolls up with them (LYR-670)
   const glass = useGlassHeader('learn', {
     on: !!song && !isWide && showSwitch && !offer && !inQuiz && !writing && !(hostedReview && placeholderSong === song.id && !reviewStatus?.item),
-    pinned: searchOpen || markMode || settingsOpen || videoOpen || (lineByLine !== null && heldLine === null),
+    pinned: searchOpen || markMode || settingsOpen || (lineByLine !== null && heldLine === null),
     resetKey: song?.id,
   });
   const glassOn = !!glass?.on;
@@ -3548,7 +3546,7 @@ const styles = StyleSheet.create({
   reviewStripText: { flex: 1, fontSize: 13, color: Colors.primaryLight },
   reviewStripStrong: { flex: 0, fontWeight: '700', color: Colors.text },
   quizPane: { flex: 1 },
-  videoWrap: { marginHorizontal: 16, marginTop: 4 },
+  videoWrap: { marginHorizontal: 16, marginTop: 4, marginBottom: 8 },
   timingRow: { flexDirection: 'row', marginTop: 10, paddingTop: 10, borderTopWidth: 1, borderTopColor: Colors.border },
   nowPlayingWrap: { marginHorizontal: 12, marginTop: 8 },
   // iPhone keeps a hidden pane's views, see-through: display: none hands them to Fabric to reuse with their drag

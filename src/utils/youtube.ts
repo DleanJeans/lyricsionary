@@ -16,6 +16,12 @@ export function youTubeVideoId(input: string): string | null {
   return id && ID.test(id) ? id : null;
 }
 
+/** YouTube shows no player smaller than this */
+export const MIN_VIDEO_HEIGHT = 200;
+
+/** The player's height in a box this wide: 16:9, and taller (with black bars) rather than wider than the box */
+export const videoHeight = (width: number): number => Math.max(MIN_VIDEO_HEIGHT, Math.round((width * 9) / 16));
+
 /** "PT3M42S" as milliseconds */
 export function isoDurationMs(iso: string): number {
   const [, d, h, m, s] = /^P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$/.exec(iso) ?? [];

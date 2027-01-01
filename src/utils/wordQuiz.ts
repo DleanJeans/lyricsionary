@@ -13,6 +13,7 @@ import { splitElisionParts } from './wordTransform';
 import { meanings, savedTypeOf, shownDefinition, type PartOfSpeech } from './partOfSpeech';
 import { afterLineAnswer, afterSayIt, afterTypeAnswer, askableSkillMask, askableTypes, earnsBonus, easyChanges, hasFirstTryBonus, isEasyAnswer, meaningFor, meaningKeys, quickNote, nextAskableAt, SAY_IT_TYPE, scoreLevel, skillMask, skillPoints, SKILLS, skillType, wordScore, type Skill, type SkillType } from './skills';
 import { wordMeanings } from './wordMeanings';
+import { matchesWithoutHyphens, plainHyphens } from './hyphens';
 
 /** Which quiz a level takes: the meaning quiz proves Recognized, the lyric quiz Recalled and Known */
 export type QuizKind = 'meaning' | 'lyric';
@@ -660,8 +661,7 @@ export function buildLyricQuiz(target: QuizTarget, words: WordEntry[], random = 
 const ACCENTED_SCRIPTS = /^[\p{Script=Latin}\p{Script=Cyrillic}\p{Script=Greek}\p{M}\s'-]+$/u;
 
 const typedForm = (text: string) =>
-  text
-    .normalize('NFC')
+  plainHyphens(text.normalize('NFC'))
     // Invisible characters (zero-width spaces, soft hyphens, direction marks) that lyrics sites leave in words
     .replace(/[\p{Cf}\u00AD]/gu, '')
     .replace(/[\u00A0\u2000-\u200A\u202F]/g, ' ')
@@ -677,7 +677,7 @@ const withoutAccents = (text: string) => text.normalize('NFD').replace(/\p{M}/gu
 
 /**
  * How a typed answer compares to the word: right, right but for its accents (still counted, e.g.
- * "corazon" for corazón), or wrong. Case and edge punctuation don't matter. Accents only fold in
+ * "corazon" for corazón), or wrong. Case, edge punctuation and a hyphen left out don't matter. Accents only fold in
  * Latin, Cyrillic and Greek words, since a kana's dakuten or a Hangul syllable isn't an accent.
  */
 const LOOKALIKES: Record<string, string> = { а: 'a', е: 'e', о: 'o', р: 'p', с: 'c', х: 'x', у: 'y', і: 'i', ј: 'j', ѕ: 's', ԁ: 'd', ɡ: 'g', ο: 'o', α: 'a', ε: 'e', ι: 'i', κ: 'k', ν: 'v', ρ: 'p', υ: 'u' };
@@ -692,13 +692,14 @@ export function checkTypedAnswer(typed: string, answer: string, mustCapitalize =
     b = foldLookalikes(b);
   }
   if (!a) return 'wrong';
-  const close = a === b || (ACCENTED_SCRIPTS.test(b) && withoutAccents(a) === withoutAccents(b));
+  const right = matchesWithoutHyphens(a, b);
+  const close = right || (ACCENTED_SCRIPTS.test(b) && matchesWithoutHyphens(withoutAccents(a), withoutAccents(b)));
   // A German noun is written with a capital, so a lowercase try is wrong even when the letters match
   if (close && mustCapitalize) {
     const first = typed.trim().replace(/^[^\p{L}\p{N}]+/u, '').charAt(0);
     if (first !== first.toUpperCase() || first === first.toLowerCase()) return 'capital';
   }
-  if (a === b) return 'right';
+  if (right) return 'right';
   return close ? 'accents' : 'wrong';
 }
 

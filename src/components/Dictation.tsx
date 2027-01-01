@@ -6,6 +6,7 @@ import LinePanel from './LinePanel';
 import { Text } from './Text';
 import { Colors, ui } from '../constants/theme';
 import { checkDictation, type DictationMark, type DictationResult } from '../utils/dictation';
+import { HyphenMarked } from './TypedDiff';
 import { typing } from '../utils/inUse';
 
 interface DictationProps {
@@ -53,7 +54,7 @@ export default function Dictation({ line, onPlay, onChecked, onClose, language =
             {result.words.map((word, i) => (
               <Text key={i} style={[styles.line, { color: MARK_COLORS[word.mark] }, word.mark === 'missed' && styles.missed]}>
                 {i > 0 ? ' ' : ''}
-                {word.text}
+                {word.noHyphen ? <HyphenMarked text={word.text} /> : word.text}
               </Text>
             ))}
           </Text>

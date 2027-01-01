@@ -337,7 +337,7 @@ export default function LineTypingQuiz({
 
 /** The line with each scored word green or red, and other words typed wrong in a dim red */
 function MarkedLine({ line, result, setup }: { line: string; result: LineTypingResult; setup: LineTypingSetup }) {
-  type Mark = 'plain' | 'missed' | 'right' | 'wrong';
+  type Mark = 'plain' | 'missed' | 'right' | 'wrong' | 'hyphen';
   const marks: Mark[] = new Array(line.length).fill('plain');
   for (const w of result.dictation.words) {
     if (w.mark !== 'missed') continue;
@@ -347,6 +347,11 @@ function MarkedLine({ line, result, setup }: { line: string; result: LineTypingR
   for (const g of setup.graded) {
     const mark: Mark = verdictOf.get(g.entry.id) ? 'right' : 'wrong';
     for (const spot of g.spots) for (let i = spot.start; i < spot.end && i < line.length; i++) marks[i] = mark;
+  }
+  // The hyphens left out of words that still count (LYR-659)
+  for (const w of result.dictation.words) {
+    if (!w.noHyphen) continue;
+    for (let i = w.start; i < w.start + w.text.length && i < line.length; i++) if (/[-\u2010\u2011]/.test(line[i])) marks[i] = 'hyphen';
   }
   const parts: { text: string; mark: Mark }[] = [];
   for (let i = 0; i < line.length; i++) {
@@ -425,4 +430,5 @@ const MARK_STYLES = StyleSheet.create({
   missed: { color: 'rgba(255, 107, 107, 0.7)', textDecorationLine: 'underline' },
   right: { color: Colors.success, fontWeight: '700' },
   wrong: { color: Colors.danger, fontWeight: '700' },
+  hyphen: { color: Colors.success, fontWeight: '700', backgroundColor: 'rgba(0, 184, 148, 0.25)' },
 });

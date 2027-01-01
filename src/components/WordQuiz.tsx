@@ -28,6 +28,9 @@ import { definitionInLine, LINE_BOOST_TYPES, meaningKeys, sensePoints, SKILL_ICO
 import { unlogReviewAnswer } from '../utils/reviewLog';
 import { answerPoints, typedAnswerBox, accentPoints, isCoolingDown, isTypedQuiz, Quiz, QuizKind, quizKindFor, answerChanges, answerQuickNote } from '../utils/wordQuiz';
 import { givenWordMeaning } from '../utils/meaningDisplay';
+import { missedHyphen } from '../utils/hyphens';
+import { slipDiff } from '../utils/letterDiff';
+import TypedDiff from './TypedDiff';
 import { wordMeanings } from '../utils/wordMeanings';
 import { answerOptionIpa, pickResultOptions, type PickResultOption } from '../utils/pickResult';
 import { heldOptionWord } from '../utils/heldOption';
@@ -575,6 +578,10 @@ export default function WordQuiz({ entry, kind, prompt, boostLine, meaning, onRe
   };
 
 
+  // Right without one of the word's hyphens (LYR-659): the result still shows the spelling with it marked
+  const noHyphen = typed && !spoken && typedResult === 'right' && missedHyphen(typedText, entry.word);
+  const hyphenDiff = noHyphen ? slipDiff(typedText, entry.word) : null;
+
   // Review's result (renderAnswered): the verdict and the pieces it draws, above and below the kept options
   const answeredView = answered && !!renderAnswered;
   const pick = !typed && !spoken;
@@ -600,7 +607,7 @@ export default function WordQuiz({ entry, kind, prompt, boostLine, meaning, onRe
     const shownGiven = !correct && given && given !== answer ? given : undefined;
     const part = typed || kind !== 'meaning' ? 'word' : 'meaning';
     const givenMeaning = shownGiven && part === 'word' ? givenWordMeaning(shownGiven, entry.language, useStore.getState().words) || undefined : undefined;
-    const typedSlip = typed && !spoken && typedResult !== 'right' && given ? given : undefined;
+    const typedSlip = typed && !spoken && (typedResult !== 'right' || noHyphen) && given ? given : undefined;
     const options = !typed && !spoken && quiz.options.length > 1 ? pickResultOptions(quiz.options, quiz.answerIndex, chosen, kind, entry, useStore.getState().words, optionLabels, askedMeaning) : undefined;
     const verdict: AnsweredVerdict = { close: typed && typedResult === 'accents', given: shownGiven, givenMeaning, part, side, typed: typedSlip, options };
     resultOptions = options;
@@ -804,6 +811,10 @@ export default function WordQuiz({ entry, kind, prompt, boostLine, meaning, onRe
                   ) : typedResult === 'wrong' ? (
                     <>
                       It's <Text style={[styles.resultText, styles.levelText]}>{entry.word}</Text>
+                    </>
+                  ) : hyphenDiff ? (
+                    <>
+                      Right! It's written <Text style={[styles.resultText, styles.levelText]}><TypedDiff ops={hyphenDiff} side="answer" fontSize={13} bold /></Text>
                     </>
                   ) : correct ? (
                     'Right!'

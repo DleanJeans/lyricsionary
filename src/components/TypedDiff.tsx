@@ -40,6 +40,15 @@ export default function TypedDiff({ ops, side, fontSize, bold = false }: { ops: 
   return <>{parts}</>;
 }
 
+/** A hyphen left out of a right answer, marked as the letters missed in a slip are (LYR-659) */
+export function HyphenMarked({ text }: { text: string }) {
+  return (
+    <>
+      {text.split(/([-\u2010\u2011])/).map((part, i) => (i % 2 ? <Text key={i} style={styles.missed}>{part}</Text> : part))}
+    </>
+  );
+}
+
 const styles = StyleSheet.create({
   missed: { color: Colors.success, backgroundColor: 'rgba(0, 184, 148, 0.25)' },
   slip: { color: Colors.warning, backgroundColor: 'rgba(253, 203, 110, 0.25)' },

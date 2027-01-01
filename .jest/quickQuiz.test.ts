@@ -82,13 +82,20 @@ describe('quick quiz', () => {
     expect(quickQuizSourceIcon({ ...item, unsaved: { songId: 's2', songName: 'Chez moi', definition: 'door' } })).toBe('musical-note');
   });
 
-  it('offers the next due language after the one just asked, never where Next word goes (LYR-526)', () => {
-    expect(nextQuizLanguage(['de', 'es', 'fr'], 'es', 'es')).toBe('fr');
-    expect(nextQuizLanguage(['de', 'es', 'fr'], 'fr', 'fr')).toBe('de');
-    expect(nextQuizLanguage(['fr'], 'fr', 'fr')).toBeUndefined();
-    // The answered language has no more due words, so Next word already moves on
-    expect(nextQuizLanguage(['de'], 'fr', 'de')).toBeUndefined();
-    expect(nextQuizLanguage(['de', 'es'], 'fr', 'de')).toBe('es');
+  it('moves Next word on to the next due language, going round (LYR-655)', () => {
+    expect(nextQuizLanguage(['de', 'es', 'fr'], 'de')).toBe('es');
+    expect(nextQuizLanguage(['de', 'es', 'fr'], 'fr')).toBe('de');
+    expect(nextQuizLanguage(['fr'], 'fr')).toBe('fr');
+    // The answered language has no more due words
+    expect(nextQuizLanguage(['de', 'es'], 'fr')).toBe('de');
+    expect(nextQuizLanguage([], 'fr')).toBeUndefined();
+  });
+
+  it('keeps the flag button beside Next word in the answered language (LYR-655)', () => {
+    const source = readFileSync(join(__dirname, '../src/components/QuickQuiz.tsx'), 'utf8');
+    expect(source).toContain('onPress={() => nextLanguage && choose(nextLanguage, true)}');
+    expect(source).toContain('const stay = picked && nextLanguage !== language && byLanguage.has(language) ? language : undefined;');
+    expect(source).toContain('onPress={() => choose(stay, true)}');
   });
 
   it('finds the word in the translation, to highlight it (LYR-526)', () => {

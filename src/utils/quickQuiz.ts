@@ -105,12 +105,11 @@ export function quickListenItem(list: WordEntry[], words: WordEntry[], songs: Re
 }
 
 /**
- * The language the skip button beside Next word goes to (LYR-526): the next of the due `languages` (sorted) after the
- * one just asked, leaving out `nextWord`, where Next word goes anyway
+ * The language Next word goes to (LYR-655): the one after the language just `asked` among the due `languages` (sorted),
+ * going round. The flag button beside it stays in the asked one
  */
-export function nextQuizLanguage(languages: string[], asked: string, nextWord: string): string | undefined {
-  const others = languages.filter((l) => l !== asked && l !== nextWord);
-  return others.find((l) => l > asked) ?? others[0];
+export function nextQuizLanguage(languages: string[], asked: string): string | undefined {
+  return languages.find((l) => l > asked) ?? languages[0];
 }
 
 /** The saved context of the question's line; another song's line has none */

@@ -158,13 +158,15 @@ export default function QuickQuiz({ onLeave }: { onLeave?: () => void }) {
   const byLanguage = useMemo(() => withAnswers(counted, given, Date.now()), [counted, given]);
   const languages = [...byLanguage.keys()].sort();
   const answered = !!asked?.answer;
-  // An answered question stays until Next; otherwise the chosen language, or the next one with due words
-  const nextLanguage = byLanguage.has(chosen) ? chosen : languages[0];
-  const language = answered ? asked!.item.entry.language : nextLanguage;
-  const nextList = byLanguage.get(nextLanguage) ?? NO_WORDS;
+  // An answered question stays until Next; otherwise the chosen language, or the first one with due words
+  const openLanguage = byLanguage.has(chosen) ? chosen : languages[0];
+  const language = answered ? asked!.item.entry.language : openLanguage;
   // Still to be asked, and not answered or removed somewhere else meanwhile
   const current = asked && (answered || (asked.item.entry.language === language && byLanguage.get(language)?.some((w) => w.id === asked.item.entry.id))) ? asked : null;
   useCountAhead(current?.item.entry.language);
+  // The language the next question is made in: with one up, the one Next word moves on to (LYR-655)
+  const nextLanguage = current ? nextQuizLanguage(languages, current.item.entry.language) : openLanguage;
+  const nextList = byLanguage.get(nextLanguage ?? '') ?? NO_WORDS;
   const saved = current && words.find((w) => w.id === current.item.entry.id);
   const entry = saved && (given.get(saved) ?? saved);
 
@@ -242,9 +244,10 @@ export default function QuickQuiz({ onLeave }: { onLeave?: () => void }) {
 
   if (!words.length) return null;
 
-  const choose = (next: string) => {
+  // `another` asks a new question even in the language of the one shown
+  const choose = (next: string, another = false) => {
     setChosen(next);
-    if (next !== asked?.item.entry.language) setAsked(null);
+    if (another || next !== asked?.item.entry.language) setAsked(null);
   };
 
   const answer = (picked: number | null) => {
@@ -289,7 +292,8 @@ export default function QuickQuiz({ onLeave }: { onLeave?: () => void }) {
     const gap = item.kind === 'lyric' && !listen && !wordPick;
     const correct = picked?.picked === item.quiz.answerIndex;
     // Once answered, the line's translation whatever was asked; before that only a gap quiz's hint
-    const other = picked ? nextQuizLanguage(languages, language, nextLanguage) : undefined;
+    // Offered while the asked language has more words and Next word leaves it
+    const stay = picked && nextLanguage !== language && byLanguage.has(language) ? language : undefined;
     const translation = (picked && item.wordAt ? quickQuizTranslation(item, songs) : undefined) ?? (gap && !item.noTranslation ? item.hint : undefined);
     const lineShown = !!item.line && !!item.wordAt && ((!listen && !item.lineAfter) || !!picked);
     const source = lineShown ? quickQuizSource(item, songs, gap && !picked) : undefined;
@@ -380,14 +384,14 @@ export default function QuickQuiz({ onLeave }: { onLeave?: () => void }) {
             <LevelStepRow ids={[entry.id]} compact />
             {languages.length ? (
               <View style={styles.nextRow}>
-                <TouchableOpacity style={[styles.next, styles.nextWord]} onPress={() => setAsked(null)} accessibilityRole="button">
+                <TouchableOpacity style={[styles.next, styles.nextWord]} onPress={() => nextLanguage && choose(nextLanguage, true)} accessibilityRole="button">
                   <Text style={styles.nextText}>Next word</Text>
                   <Ionicons name="chevron-forward" size={16} color={Colors.white} />
                 </TouchableOpacity>
-                {other ? (
-                  <TouchableOpacity style={[styles.next, styles.nextLanguage]} onPress={() => choose(other)} accessibilityRole="button" accessibilityLabel={`Next word in ${other}`}>
-                    <Text style={styles.nextText}>{getFlagForLanguage(other)}</Text>
-                    <Ionicons name="play-skip-forward" size={12} color={Colors.primaryLight} />
+                {stay ? (
+                  <TouchableOpacity style={[styles.next, styles.sameLanguage]} onPress={() => choose(stay, true)} accessibilityRole="button" accessibilityLabel={`Next word in ${stay} again`}>
+                    <Text style={styles.nextText}>{getFlagForLanguage(stay)}</Text>
+                    <Ionicons name="repeat" size={14} color={Colors.primaryLight} />
                   </TouchableOpacity>
                 ) : null}
               </View>
@@ -473,7 +477,7 @@ const styles = StyleSheet.create({
   next: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: Colors.primary, borderRadius: Radius.tile, paddingVertical: 10, paddingHorizontal: 8 },
   nextRow: { flexDirection: 'row', gap: 6 },
   nextWord: { flex: 1, paddingHorizontal: 4 },
-  nextLanguage: { paddingHorizontal: 6, backgroundColor: Colors.surfaceLight, borderWidth: 1, borderColor: Colors.primary },
+  sameLanguage: { paddingHorizontal: 6, backgroundColor: Colors.surfaceLight, borderWidth: 1, borderColor: Colors.primary },
   nextText: { color: Colors.white, fontWeight: '700', fontSize: 14 },
   link: { alignSelf: 'center', paddingVertical: 2 },
   links: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', columnGap: 16, rowGap: 4 },

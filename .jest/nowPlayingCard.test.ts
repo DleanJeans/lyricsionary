@@ -18,6 +18,13 @@ describe('the now-playing card (LYR-618)', () => {
     expect(src).not.toContain('numberOfLines');
   });
 
+  it('is short on phones: buttons beside the cover link, progress on the bottom edge (LYR-672)', () => {
+    const src = read('components/NowPlayingCard.tsx');
+    expect(src).toContain('<View style={{ width: cover }}>{link}</View>');
+    expect(src).toContain('<View style={styles.phoneButtons}>{actions}</View>');
+    expect(src).toContain('<SongProgress playback={playback} color={accent} edge />');
+  });
+
   it('stays while paused from the card', () => {
     expect(read('components/SpotifyNowPlaying.tsx')).toContain('asCard && pausedHere === trackKey');
   });

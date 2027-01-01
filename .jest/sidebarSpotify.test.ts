@@ -24,7 +24,7 @@ describe('the web sidebar holds the Spotify playing bar', () => {
     expect(bar).toContain('const asCard = card || inSidebar;');
     expect(bar).toContain('inSidebar={inSidebar}');
     const card = read('components/NowPlayingCard.tsx');
-    expect(card).toContain('inSidebar && styles.wraps');
+    expect(card).toContain('[styles.row, styles.wraps]');
     expect(card).toContain("wraps: { flexWrap: 'wrap', justifyContent: 'center' }");
   });
 

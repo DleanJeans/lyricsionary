@@ -14,7 +14,7 @@ describe('the now-playing card (LYR-618)', () => {
     const src = read('components/NowPlayingCard.tsx');
     expect(src).toContain("saved ? 'Open' : 'Get lyrics'");
     expect(src).toContain("playback.isPlaying ? 'Pause' : 'Play'");
-    expect(src).toContain('<SongProgress');
+    expect(src).toContain('<SeekProgress');
     expect(src).not.toContain('numberOfLines');
   });
 
@@ -22,7 +22,7 @@ describe('the now-playing card (LYR-618)', () => {
     const src = read('components/NowPlayingCard.tsx');
     expect(src).toContain('<View style={{ width: cover }}>{link}</View>');
     expect(src).toContain('<View style={styles.phoneButtons}>{actions}</View>');
-    expect(src).toContain('<SongProgress playback={playback} color={accent} edge />');
+    expect(src).toContain('{progress(styles.edgeSeek, styles.edgeTrack)}');
   });
 
   it('stays while paused from the card', () => {

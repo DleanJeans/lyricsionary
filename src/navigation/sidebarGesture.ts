@@ -50,3 +50,8 @@ export const openSidebarGesture = configure(true);
 export function sidebarFirst(drag: PanGesture): PanGesture {
   return Platform.OS === 'android' ? drag.requireExternalGestureToFail(swipeRef as { current: GestureType }) : drag;
 }
+
+/** For a drag sideways that must not open the sidebar, even by the edge it opens from: the sidebar waits for it to fail */
+export function beforeSidebar(drag: PanGesture): PanGesture {
+  return Platform.OS === 'web' ? drag : drag.blocksExternalGesture(swipeRef as { current: GestureType });
+}

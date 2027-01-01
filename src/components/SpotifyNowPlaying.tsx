@@ -1,9 +1,9 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Platform, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Colors } from '../constants/theme';
-import { getPlayback } from '../services/music';
+import { getPlayback, seekMusic } from '../services/music';
 import { useStore } from '../store/useStore';
 import type { Song } from '../types';
 import { MUSIC_SOURCES, musicReady, playingOn, type MusicPlayback } from '../utils/musicSources';
@@ -16,6 +16,8 @@ import { Text } from './Text';
 const POLL_MS = 10_000;
 /** The card shows the song's progress, so it asks more often */
 const CARD_POLL_MS = 3_000;
+/** A player tells the old state for a moment after a change: what's asked this soon after one is dropped */
+const SETTLE_MS = 1_000;
 const isWeb = Platform.OS === 'web';
 // The web sidebar isn't a screen, so there's no focus to follow: it reads while it's there
 const useWhileShown: (effect: () => void | (() => void)) => void = isWeb
@@ -60,6 +62,9 @@ export default function SpotifyNowPlaying({
   // The track paused from the card, which stays so it can be played again
   const [pausedHere, setPausedHere] = useState<string | null>(null);
 
+  // When the card last paused, played or seeked
+  const changedAt = useRef(0);
+
   // While the screen shows (a focus effect, so leaving it draws nothing); a poll that tells nothing new
   // keeps the last one
   useWhileShown(
@@ -68,8 +73,11 @@ export default function SpotifyNowPlaying({
       const refresh = () => {
         // A browser tab left in the background doesn't ask
         if (isWeb && typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+        const asked = Date.now();
         return getPlayback().then(
-          (next) => setPlayback((prev) => (samePlayback(prev, next) ? prev : next)),
+          (next) => {
+            if (asked >= changedAt.current + SETTLE_MS) setPlayback((prev) => (samePlayback(prev, next) ? prev : next));
+          },
           () => setPlayback(null),
         );
       };
@@ -113,8 +121,14 @@ export default function SpotifyNowPlaying({
         onOpen={open}
         onToggled={(playing) => {
           setPausedHere(playing ? null : trackKey);
+          changedAt.current = Date.now();
           // Shows it right away instead of after the next poll
           setPlayback({ ...playback, isPlaying: playing, progressMs: playbackProgressAt(playback, Date.now()), readAt: Date.now() });
+        }}
+        onSeek={async (positionMs) => {
+          await seekMusic(positionMs);
+          changedAt.current = Date.now();
+          setPlayback({ ...playback, progressMs: positionMs, readAt: Date.now() });
         }}
       />
     );

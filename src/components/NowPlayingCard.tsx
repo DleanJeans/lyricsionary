@@ -7,8 +7,9 @@ import { musicErrorMessage, pauseMusic, resumeMusic } from '../services/music';
 import { useSongCovers } from '../store/useSongCovers';
 import type { CoverArt, Song } from '../types';
 import type { MusicPlayback } from '../utils/musicSources';
+import { formatClock } from '../utils/books/readingSession';
 import { coverKeyOf, shownCover } from '../utils/songCover';
-import { playbackProgressAt } from '../utils/syncedLyrics';
+import SeekProgress from './SeekProgress';
 import SongCoverArt, { CoverSourceLink } from './SongCoverArt';
 import { Text } from './Text';
 
@@ -16,7 +17,6 @@ import { Text } from './Text';
 const COVER = 80;
 /** Smaller in the sidebar, so the card stays short and the song fits beside it */
 const SIDEBAR_COVER = 56;
-const TICK_MS = 1000;
 
 /** One bar of the little equalizer, still while paused */
 function Bar({ delay, playing, color }: { delay: number; playing: boolean; color: string }) {
@@ -30,28 +30,6 @@ function Bar({ delay, playing, color }: { delay: number; playing: boolean; color
   return <Animated.View style={[styles.eqBar, { backgroundColor: color }, style]} />;
 }
 
-/** How far the song is, moved along between polls */
-function SongProgress({ playback, color, edge = false }: { playback: MusicPlayback; color: string; edge?: boolean }) {
-  const at = () => (playback.durationMs ? Math.min(1, playbackProgressAt(playback, Date.now()) / playback.durationMs) : 0);
-  const value = useSharedValue(at());
-  useEffect(() => {
-    const move = () => {
-      value.value = withTiming(at(), { duration: TICK_MS, easing: Easing.linear });
-    };
-    move();
-    if (!playback.isPlaying) return;
-    const timer = setInterval(move, TICK_MS);
-    return () => clearInterval(timer);
-  }, [playback]); // eslint-disable-line react-hooks/exhaustive-deps
-  const style = useAnimatedStyle(() => ({ width: `${value.value * 100}%` }));
-  if (!playback.durationMs) return null;
-  return (
-    <View style={[styles.track, edge && styles.edgeTrack]}>
-      <Animated.View style={[styles.fill, { backgroundColor: color }, style]} />
-    </View>
-  );
-}
-
 /** What's playing, as a card above the saved ones in the Library (LYR-618), and in the web sidebar (LYR-647) */
 export default function NowPlayingCard({
   playback,
@@ -60,6 +38,7 @@ export default function NowPlayingCard({
   accent,
   onOpen,
   onToggled,
+  onSeek,
   inSidebar = false,
 }: {
   playback: MusicPlayback;
@@ -72,6 +51,8 @@ export default function NowPlayingCard({
   onOpen: () => void;
   /** Pause or Play was pressed; true when it's now playing */
   onToggled: (playing: boolean) => void;
+  /** The progress bar was tapped or dragged to a moment of the song */
+  onSeek: (positionMs: number) => Promise<void>;
   /** The web sidebar, which can be narrow: a smaller cover, and the song goes under it and Pause under Open when they don't fit */
   inSidebar?: boolean;
 }) {
@@ -104,6 +85,19 @@ export default function NowPlayingCard({
       setError(musicErrorMessage(e));
     }
   };
+  const seek = async (positionMs: number) => {
+    try {
+      await onSeek(positionMs);
+      setError(null);
+    } catch (e) {
+      setError(musicErrorMessage(e));
+    }
+  };
+  // Where the finger is on the progress bar, told in the heading's place
+  const [scrub, setScrub] = useState<number | null>(null);
+  const progress = (area: object, trackStyle?: object) => (
+    <SeekProgress playback={playback} color={accent} style={area} trackStyle={trackStyle} onScrub={setScrub} onSeek={seek} />
+  );
   const picture = <SongCoverArt art={art} size={cover} />;
   const link = art && <CoverSourceLink art={art} />;
   const names = (
@@ -114,7 +108,7 @@ export default function NowPlayingCard({
             <Bar key={delay} delay={delay} playing={playback.isPlaying} color={accent} />
           ))}
         </View>
-        <Text style={[styles.headingText, { color: accent }]}>{heading}</Text>
+        <Text style={[styles.headingText, { color: accent }]}>{scrub === null ? heading : `${formatClock(scrub)} / ${formatClock(playback.durationMs)}`}</Text>
       </View>
       <Text style={[styles.title, inSidebar && styles.sidebarTitle]}>{playback.trackName}</Text>
       <Text style={styles.artist}>{playback.artists}</Text>
@@ -147,7 +141,7 @@ export default function NowPlayingCard({
             </View>
             {names}
           </View>
-          <SongProgress playback={playback} color={accent} />
+          {progress(styles.sidebarSeek)}
           {failure}
           <View style={[styles.buttons, styles.wraps, styles.sidebarButtons]}>{actions}</View>
         </>
@@ -163,7 +157,7 @@ export default function NowPlayingCard({
             <View style={{ width: cover }}>{link}</View>
             <View style={styles.phoneButtons}>{actions}</View>
           </View>
-          <SongProgress playback={playback} color={accent} edge />
+          {progress(styles.edgeSeek, styles.edgeTrack)}
         </>
       )}
     </TouchableOpacity>
@@ -173,10 +167,13 @@ export default function NowPlayingCard({
 const styles = StyleSheet.create({
   card: { backgroundColor: Colors.surface, borderRadius: 14, borderWidth: 1, padding: 12, marginBottom: 10, gap: 12, overflow: 'hidden' },
   // Extra below, where the progress lies
-  onPhone: { gap: 6, paddingBottom: 13 },
+  onPhone: { gap: 6, paddingBottom: 16 },
   phoneButtons: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   phoneButton: { flexGrow: 1, flexShrink: 0, flexBasis: 'auto', minHeight: 32, paddingHorizontal: 8, paddingVertical: 6 },
-  edgeTrack: { position: 'absolute', left: 0, right: 0, bottom: 0, borderRadius: 0 },
+  // The progress bar's touch area reaches past the bar: the card's bottom strip, and in the sidebar into the gaps
+  edgeSeek: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 16, justifyContent: 'flex-end' },
+  edgeTrack: { borderRadius: 0 },
+  sidebarSeek: { height: 20, marginVertical: -8 },
   // The sidebar's footer spaces its own parts
   inSidebar: { marginBottom: 0, padding: 10, gap: 10 },
   wraps: { flexWrap: 'wrap', justifyContent: 'center' },
@@ -194,8 +191,6 @@ const styles = StyleSheet.create({
   headingText: { flexShrink: 1, fontSize: 12, fontWeight: '700' },
   title: { fontSize: 19, fontWeight: '700', color: Colors.text },
   artist: { fontSize: 13, color: Colors.textSecondary },
-  track: { height: 4, borderRadius: 2, backgroundColor: Colors.surfaceLight, overflow: 'hidden' },
-  fill: { height: 4 },
   error: { fontSize: 12, color: Colors.textSecondary },
   buttons: { flexDirection: 'row', gap: 10 },
   button: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 10, borderRadius: 10, borderWidth: 1, borderColor: Colors.border },

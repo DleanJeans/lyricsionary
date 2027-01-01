@@ -66,6 +66,9 @@ export interface MusicPlayback {
   appName?: string;
 }
 
+/** The moment of the song at a point of its progress bar */
+export const seekTarget = (x: number, width: number, durationMs: number): number => Math.round(Math.max(0, Math.min(1, x / Math.max(1, width))) * durationMs);
+
 /** Why a source couldn't do what was asked; the message is shown as it is */
 export class MusicError extends Error {
   constructor(

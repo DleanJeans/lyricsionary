@@ -1,0 +1,14 @@
+load 0
+  register v1.ttf true 
+  names: ["font0000000030e80a30"]
+load 1
+  unregister: false Font unregistration was unsuccessful.
+  register v2.ttf false Font registration was unsuccessful.
+  names: ["font0000000030e80a30"]
+load 2
+  unregister: false Font unregistration was unsuccessful.
+  register v3.ttf true 
+  names: ["font0000000030e80a30", "LyricsionaryFlags"]
+load 3
+  register v4.ttf true 
+  names: ["LyricsionaryFlags2"]

@@ -1,0 +1,3 @@
+load 0
+  register v3.ttf true 
+  names: ["LyricsionaryFlags"]

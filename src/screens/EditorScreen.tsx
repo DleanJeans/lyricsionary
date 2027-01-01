@@ -37,7 +37,7 @@ import { useBackToQuit } from '../hooks/useBackToQuit';
 import { ExtraOriginal, Translation } from '../types';
 import FabBubble from '../components/FabBubble';
 import SongMetadataHeader from '../components/SongMetadataHeader';
-import { deduplicateLines, splitIntoChunks, deeplTabUrl, finishPastedTranslation } from '../utils/deeplTranslation';
+import { deduplicateLines, splitIntoChunks, deeplTabUrl, finishPastedTranslation, takeTitle } from '../utils/deeplTranslation';
 import { deeplCode } from '../components/DeepLWorker';
 import { pickedLearnFrom, useLearnFrom } from '../utils/learnFrom';
 import { selectedFirst } from '../utils/selectedFirst';
@@ -73,6 +73,7 @@ export default function EditorScreen() {
   const matchedSongsSearchQuery = useStore((s) => s.matchedSongsSearchQuery);
   const matchedSongsCount = useStore((s) => s.matchedSongsCount);
   const setDeeplLineMap = useStore((s) => s.setDeeplLineMap);
+  const setDeeplTitle = useStore((s) => s.setDeeplTitle);
   const setDeeplChunks = useStore((s) => s.setDeeplChunks);
   const setDeeplFillLines = useStore((s) => s.setDeeplFillLines);
   const setDeeplCurrentChunk = useStore((s) => s.setDeeplCurrentChunk);
@@ -379,7 +380,7 @@ export default function EditorScreen() {
       const saved = editSongId ? useStore.getState().songs.find((s) => s.id === editSongId) : undefined;
       if (saved?.translations[targetTab - 1]) {
         const filled = saved.translations.map((t, i) => (i === targetTab - 1
-          ? { ...t, lyrics: normalizeApostrophes(scraped), ...(url ? { sourceUrl: url, sourceUrlTitle: title || undefined } : {}) }
+          ? { ...t, lyrics: normalizeApostrophes(scraped), ...(route.params?.scrapedTitle && !t.title ? { title: route.params.scrapedTitle as string } : {}), ...(url ? { sourceUrl: url, sourceUrlTitle: title || undefined } : {}) }
           : t));
         void updateSong(saved.id, { translations: filled });
         setOriginalState((prev) => (prev ? { ...prev, translations: filled.map((t) => ({ ...t })) } : prev));
@@ -387,6 +388,17 @@ export default function EditorScreen() {
     }
     navigation.setParams({ scrapedLyrics: undefined, scrapedSourceUrl: undefined, scrapedPageTitle: undefined, scrapedTargetTab: undefined, scrapedLanguageCode: undefined, scrapedTranslations: undefined, scrapedNewSong: undefined });
   }, [route.params?.scrapedLyrics, route.params?.scrapedNewSong]);
+
+  // The song's title as DeepL translated it: a whole song's translation keeps a title already there, one asked for on its own replaces it
+  useEffect(() => {
+    const title = route.params?.scrapedTitle as string | undefined;
+    if (!title) return;
+    const tab = (route.params?.scrapedTargetTab ?? 0) as number;
+    const only = !!route.params?.scrapedTitleOnly;
+    setTranslations((prev) => prev.map((t, i) => (i === tab - 1 && (only || !t.title?.trim()) ? { ...t, title } : t)));
+    if (only) setActiveTab(tab);
+    navigation.setParams({ scrapedTitle: undefined, scrapedTitleOnly: undefined, ...(only ? { scrapedTargetTab: undefined } : {}) });
+  }, [route.params?.scrapedTitle]);
 
   // Web reads a page's lyrics in on its own only into a tab that's still empty
   const setEditorFilledTabs = useStore((s) => s.setEditorFilledTabs);
@@ -683,6 +695,7 @@ export default function EditorScreen() {
     setDeeplChunks(chunks);
     setDeeplLineMap(lineMap);
     setDeeplFillLines(indices);
+    setDeeplTitle(null);
     setSelectMode(false);
     setSelectedLines(new Set());
     sendToDeepL(chunks);
@@ -697,8 +710,10 @@ export default function EditorScreen() {
     // Reset any previous translation state
     resetDeeplTranslation();
 
+    // The title goes as a first line, and is parted from the lyrics again when they come back
+    const title = songName.trim();
     // Deduplicate lines to fit within DeepL's 1500 character limit
-    const { deduplicated, lineMap } = deduplicateLines(originalLyrics);
+    const { deduplicated, lineMap } = deduplicateLines(title ? `${title}\n${originalLyrics}` : originalLyrics);
 
     // Split deduplicated text into chunks if it exceeds the limit
     const chunks = splitIntoChunks(deduplicated);
@@ -706,26 +721,51 @@ export default function EditorScreen() {
     // Store the chunks and line map in the store
     setDeeplChunks(chunks);
     setDeeplLineMap(lineMap);
+    setDeeplTitle(title ? 'first' : null);
 
     sendToDeepL(chunks);
   };
 
+  const translateTitle = (tab: number) => {
+    const title = songName.trim();
+    if (!title) return;
+    resetDeeplTranslation();
+    setActiveTab(tab);
+    setDeeplChunks([title]);
+    setDeeplTitle('only');
+    sendToDeepL([title], tab);
+  };
+
   // The phone pastes into DeepL in the Web screen. DeepL can't load inside the web app, so there
   // it opens in a new tab with the text in the link, and the translation is pasted back from there
-  const deeplUrlFor = (text: string) =>
-    deeplTabUrl(DEEPL_URL, deeplCode(originalLanguages[0] ?? ''), deeplCode(translations[activeTab - 1]?.language ?? '') ?? 'en', text);
-  const openDeeplTab = (text: string) => window.open(deeplUrlFor(text), '_blank');
+  const deeplUrlFor = (text: string, tab = activeTab) =>
+    deeplTabUrl(DEEPL_URL, deeplCode(originalLanguages[0] ?? ''), deeplCode(translations[tab - 1]?.language ?? '') ?? 'en', text);
+  const openDeeplTab = (text: string, tab = activeTab) => window.open(deeplUrlFor(text, tab), '_blank');
+  /** What the Editor is handed once DeepL's last part is back */
+  const deeplResult = (parts: string[], tab: number) => {
+    const { deeplLineMap, deeplFillLines, deeplTitle } = useStore.getState();
+    const { title, lyrics } = takeTitle(finishPastedTranslation(parts, deeplLineMap), deeplTitle);
+    resetDeeplTranslation();
+    navigation.setParams({
+      scrapedTargetTab: tab,
+      ...(title ? { scrapedTitle: title, scrapedTitleOnly: deeplTitle === 'only' } : {}),
+      ...(lyrics === undefined ? {} : {
+        scrapedLyrics: lyrics,
+        ...(deeplFillLines ? { scrapedFillLines: deeplFillLines } : { scrapedSourceUrl: DEEPL_URL }),
+      }),
+    });
+  };
   // With the browser extension, DeepL runs in a background tab and the translation comes back on its own.
   // A run is dropped when the bar is closed or another starts
   const [deeplViaExtension, setDeeplViaExtension] = useState(false);
   const deeplRun = useRef(0);
-  const translateViaDeepLExtension = async (chunks: string[]) => {
+  const translateViaDeepLExtension = async (chunks: string[], tab: number) => {
     const run = ++deeplRun.current;
     setDeeplViaExtension(true);
     setDeeplPasteError('');
     for (let i = 0; i < chunks.length; i++) {
       setDeeplCurrentChunk(i);
-      const text = await translateViaExtension({ url: deeplUrlFor(chunks[i]), text: chunks[i] });
+      const text = await translateViaExtension({ url: deeplUrlFor(chunks[i], tab), text: chunks[i] });
       if (run !== deeplRun.current) return;
       if (!text) {
         // No answer in time: this part is translated by hand in a DeepL tab, as without the extension
@@ -737,15 +777,9 @@ export default function EditorScreen() {
         addDeeplTranslatedChunk(text);
         continue;
       }
-      const { deeplLineMap, deeplFillLines, deeplTranslatedChunks: done } = useStore.getState();
-      const translation = finishPastedTranslation([...done, text], deeplLineMap);
-      resetDeeplTranslation();
+      const done = useStore.getState().deeplTranslatedChunks;
       setDeeplViaExtension(false);
-      navigation.setParams({
-        scrapedLyrics: translation,
-        scrapedTargetTab: activeTab,
-        ...(deeplFillLines ? { scrapedFillLines: deeplFillLines } : { scrapedSourceUrl: DEEPL_URL }),
-      });
+      deeplResult([...done, text], tab);
     }
   };
   const closeDeeplBar = () => {
@@ -753,10 +787,10 @@ export default function EditorScreen() {
     setDeeplViaExtension(false);
     resetDeeplTranslation();
   };
-  const sendToDeepL = (chunks: string[]) => {
+  const sendToDeepL = (chunks: string[], tab = activeTab) => {
     if (Platform.OS === 'web') {
-      if (hasExtensionDeepL()) void translateViaDeepLExtension(chunks);
-      else openDeeplTab(chunks[0]);
+      if (hasExtensionDeepL()) void translateViaDeepLExtension(chunks, tab);
+      else openDeeplTab(chunks[0], tab);
       return;
     }
     setWebUrl(DEEPL_URL);
@@ -788,14 +822,7 @@ export default function EditorScreen() {
       openDeeplTab(deeplChunks[next]);
       return;
     }
-    const { deeplLineMap, deeplFillLines } = useStore.getState();
-    const translation = finishPastedTranslation(done, deeplLineMap);
-    resetDeeplTranslation();
-    navigation.setParams({
-      scrapedLyrics: translation,
-      scrapedTargetTab: activeTab,
-      ...(deeplFillLines ? { scrapedFillLines: deeplFillLines } : { scrapedSourceUrl: DEEPL_URL }),
-    });
+    deeplResult(done, activeTab);
   };
   const deeplBar = Platform.OS === 'web' && deeplChunks ? (
     deeplViaExtension ? (
@@ -1059,6 +1086,31 @@ export default function EditorScreen() {
       <Text style={[compact ? styles.colChipText : styles.toggleText, selectMode && styles.toggleTextActive]}>Select lines</Text>
     </TouchableOpacity>
   );
+  /** A translation tab's own title for the song */
+  const titleBox = (tab: number, compact: boolean) => {
+    const t = translations[tab - 1];
+    if (!t) return null;
+    return (
+      <View style={compact ? styles.colTitle : styles.titleBox}>
+        <DialogInput
+          style={styles.titleInput}
+          value={t.title ?? ''}
+          onChangeText={(title) => setTranslations((prev) => prev.map((other, i) => (i === tab - 1 ? { ...other, title: title || undefined } : other)))}
+          placeholder="Title in this language"
+          placeholderTextColor={Colors.textMuted}
+          accessibilityLabel={`${tabNames[tab - 1]?.name ?? t.language} title`}
+          multiline
+          blurOnSubmit
+        />
+        {!!songName.trim() && !isRomanized(t.language) && (
+          <TouchableOpacity style={styles.colChip} onPress={() => translateTitle(tab)} accessibilityRole="button" accessibilityLabel="Translate title in DeepL">
+            <Ionicons name="language" size={14} color={Colors.primaryLight} />
+            <Text style={styles.colChipText}>Translate title</Text>
+          </TouchableOpacity>
+        )}
+      </View>
+    );
+  };
   const sourceLink = (
     <TouchableOpacity style={styles.sourceLink} onPress={() => openWebPage(navigation, currentSourceUrl, setWebUrl)} accessibilityRole="link">
       <SiteIcon url={currentSourceUrl} size={20} fallback="link-outline" />
@@ -1245,6 +1297,7 @@ export default function EditorScreen() {
           {activeTab > 0 && !!originalLyrics.trim() && !isRomanized(translations[activeTab - 1]?.language ?? '') && selectLinesButton(false)}
         </View>
       )}
+      {activeTab > 0 && titleBox(activeTab, false)}
       {showSourceUrl && !!currentSourceUrl && (
         <View style={styles.sourceRow}>{sourceLink}</View>
       )}
@@ -1298,6 +1351,7 @@ export default function EditorScreen() {
             </View>
           )}
         </View>}
+        {c > 0 && titleBox(c, true)}
         {c === 0 && (
           <View style={styles.colVersions}>
             {versionChips}
@@ -1566,6 +1620,9 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   infoPanel: {},
+  titleBox: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8, paddingBottom: 8 },
+  colTitle: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6, paddingTop: 6 },
+  titleInput: { flexGrow: 1, flexBasis: 160, color: Colors.text, fontSize: 14, backgroundColor: Colors.surface, borderWidth: 1, borderColor: Colors.border, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8 },
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',

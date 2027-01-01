@@ -11,7 +11,7 @@ import TimedSpinner from '../components/TimedSpinner';
 import FindBar from '../components/FindBar';
 import Collapse from '../components/Collapse';
 import React, { useCallback, useEffect, useMemo, useReducer, useState, useRef } from 'react';
-import { ActivityIndicator, Keyboard, LayoutChangeEvent, PanResponder, Platform, ScrollView, StyleSheet, TextInput, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Keyboard, LayoutChangeEvent, PanResponder, Platform, Pressable, ScrollView, StyleSheet, TextInput, TouchableOpacity, View } from 'react-native';
 import AppModal from '../components/AppModal';
 import { appBack } from '../utils/appBack';
 import Animated, { FadeInRight, FadeOutRight, LinearTransition, SlideOutUp } from 'react-native-reanimated';
@@ -1356,10 +1356,16 @@ export default function LearnScreen() {
   // The meaning above a saved word that fits the line's translation, when the saved one isn't in it,
   // e.g. auch saved as "even" in "I think you are, too" shows "too", like Look Up fills it in.
   // Uses the saved meanings and Wiktionary's, once read; null keeps the saved one
-  const lineTranslationOf = (lineIndex: number): string | undefined => lines[lineIndex]?.translations
-    .filter((tl) => !isRomanized(tl.language) && tl.text)
-    .map((tl) => tl.text)
-    .join(' / ');
+  // The title's place among the lines has the translations' titles
+  const titleTranslations = (song?.translations ?? []).flatMap((t, i) => (
+    t.title?.trim() && !isRomanized(t.language) ? [{ index: i, key: translationNames(song!.translations)[i].key, language: t.language, text: t.title.trim() }] : []
+  ));
+  const lineTranslationOf = (lineIndex: number): string | undefined => lineIndex === TITLE_LINE
+    ? titleTranslations.map((t) => t.text).join(' / ') || undefined
+    : lines[lineIndex]?.translations
+      .filter((tl) => !isRomanized(tl.language) && tl.text)
+      .map((tl) => tl.text)
+      .join(' / ');
   const fittingMeaning = (entry: WordEntry, ctx: { definition?: string } | null, lineIndex: number): string | null =>
     fittingMeaningFor(entry, ctx, lineTranslationOf(lineIndex), peekWiktionaryDefinitions(entry.word, entry.language) ?? []);
 
@@ -1488,8 +1494,11 @@ export default function LearnScreen() {
   }, [lines, selectedLineIndex, findWordEntry]);
 
   // Get translation line for the selected line, from the languages shown
+  const shownTitleTranslations = showTranslations ? titleTranslations.filter((t) => localSelectedLanguages.includes(t.key)) : [];
   const translationLineOf = (languages?: string[]) =>
-    selectedLineIndex !== null && lines[selectedLineIndex]
+    selectedLineIndex === TITLE_LINE
+      ? titleTranslations.filter((t) => !languages || languages.includes(t.key)).map((t) => t.text).join(' / ') || undefined
+      : selectedLineIndex !== null && lines[selectedLineIndex]
       ? lines[selectedLineIndex].translations
           .filter((tl) => tl.show && !isRomanized(tl.language) && (!languages || languages.includes(tl.key)))
           .sort((a, b) => Number(!!b.first) - Number(!!a.first))
@@ -1557,7 +1566,9 @@ export default function LearnScreen() {
   const quizCooling = useQuizCooldown(selectedTap, guessEntry, navigation);
   // The selected line's translations, as LearnLyricsView keys them
   const selectedLineTranslationCount =
-    selectedLineIndex !== null && lines[selectedLineIndex]
+    selectedLineIndex === TITLE_LINE
+      ? shownTitleTranslations.length
+      : selectedLineIndex !== null && lines[selectedLineIndex]
       ? lines[selectedLineIndex].translations.filter((tl) => tl.show && !isRomanized(tl.language) && localSelectedLanguages.includes(tl.key)).length
       : 0;
   // The quiz would give itself away when the line's translation is, or was, readable
@@ -1815,10 +1826,7 @@ export default function LearnScreen() {
           if (!known.lines.includes(lineIndex)) known.lines.push(lineIndex);
         } else {
           // The line's translation, to pick the meaning it's about
-          const translation = (lines[lineIndex]?.translations ?? [])
-            .filter((tl) => !isRomanized(tl.language) && tl.text)
-            .map((tl) => tl.text)
-            .join(' / ');
+          const translation = lineTranslationOf(lineIndex);
           candidates.set(key, { key, word, lines: [lineIndex], translation: translation || undefined, languages: wordLangs?.length ? wordLangs : [lineLanguage] });
         }
       }
@@ -2703,6 +2711,15 @@ export default function LearnScreen() {
       isPreloadPending: (language, word) => preloadPendingRef.current.has(preloadKey(language, word)),
     });
   })() : undefined;
+  // The title in the languages whose translations show, blurred like a line's until tapped
+  const titleSubtitle = !inQuiz && !writing && !namesHidden && shownTitleTranslations.length ? shownTitleTranslations.map((t) => {
+    const blurred = !reverseLyrics && blurTranslations && !unblurredTranslations.has(`${TITLE_LINE}-${t.index}`);
+    return (
+      <Pressable key={t.key} onPress={() => handleTranslationPress(TITLE_LINE, t.index)} disabled={!blurTranslations || reverseLyrics}>
+        <Text style={[styles.headerTitleTranslation, blurred && styles.headerTitleBlurred]}>{t.text}</Text>
+      </Pressable>
+    );
+  }) : undefined;
   // A line-by-line quiz is a review under way too
   const reviewStarted = hostedReview ? isReviewStarted(reviewStatus, !!(hostedReview.resume || hostedReview.startSize)) : !!quizMode;
   const reviewPosition = reviewBadgePosition(reviewStatus);
@@ -3126,7 +3143,7 @@ export default function LearnScreen() {
             </Collapse>
           )}
           <Animated.View style={styles.headerNamesFull} layout={headerMove}>
-            {headerCompact && !inQuiz && !showSwitch && headerButtonsSize && !titleLine ? (
+            {headerCompact && !inQuiz && !showSwitch && headerButtonsSize && !titleLine && !titleSubtitle ? (
               // The names flow around the buttons: beside them first, then under them at the whole width
               <WrapAroundNames
                 songName={song.songName}
@@ -3140,11 +3157,12 @@ export default function LearnScreen() {
                 styles.headerNamesRow,
                 quizHeaderRowWidth(isWide && inQuiz, leftWidth) != null && { maxWidth: quizHeaderRowWidth(isWide && inQuiz, leftWidth) },
                 // The lyric title doesn't flow around the compact header's buttons, so it keeps left of them
-                !!titleLine && headerCompact && !showSwitch && !!headerButtonsSize && { paddingRight: headerButtonsSize.width + 12 },
+                (!!titleLine || !!titleSubtitle) && headerCompact && !showSwitch && !!headerButtonsSize && { paddingRight: headerButtonsSize.width + 12 },
               ]}>
                 <View style={styles.headerNamesFlex}>
                   <SongMetadataHeader
                     title={titleLine}
+                    subtitle={titleSubtitle}
                     songName={namesHidden ? '' : song.songName}
                     artistName={namesHidden ? '' : song.artistName}
                     originalLanguages={song.originalLanguages ?? []}
@@ -3647,6 +3665,12 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: Colors.text,
   },
+  headerTitleTranslation: {
+    fontSize: 15,
+    color: Colors.textSecondary,
+    marginTop: 2,
+  },
+  headerTitleBlurred: { filter: 'blur(5px)' },
   headerArtist: {
     fontSize: 15,
     color: Colors.textSecondary,

@@ -21,6 +21,8 @@ interface SongMetadataHeaderProps {
   fullNames?: boolean;
   /** Drawn in place of the song's name, e.g. Learn's title as a lyric line */
   title?: React.ReactNode;
+  /** Between the name and the artist, e.g. the title's translations */
+  subtitle?: React.ReactNode;
   /** Editing: the boxes sit side by side in a row instead of stacked */
   inline?: boolean;
 }
@@ -60,6 +62,7 @@ export default function SongMetadataHeader({
   fullNames = false,
   inline = false,
   title,
+  subtitle,
 }: SongMetadataHeaderProps) {
   const rowStyle = inline ? [styles.inputRow, styles.inputRowInline] : styles.inputRow;
   if (isEditing) {
@@ -127,6 +130,7 @@ export default function SongMetadataHeader({
             ))}
           </View>}
         </View>
+        {subtitle}
         <Text style={styles.artistName}>{artistName}</Text>
       </View>
     </TouchableOpacity>

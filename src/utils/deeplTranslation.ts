@@ -128,3 +128,14 @@ export function finishPastedTranslation(translatedChunks: string[], lineMap: num
   const joined = joinChunks(translatedChunks.map((c) => replaceEmDashes(c.replace(/\r\n?/g, '\n').trim())));
   return lineMap ? remapTranslation(joined, lineMap) : joined;
 }
+
+/** What of the song's title goes to DeepL: its first line before the lyrics, or nothing but the title */
+export type DeeplTitle = 'first' | 'only';
+
+/** Parts DeepL's finished translation into the title's and the lyrics' */
+export function takeTitle(translation: string, sent: DeeplTitle | null): { title?: string; lyrics?: string } {
+  if (!sent) return { lyrics: translation };
+  const [first, ...rest] = translation.split('\n');
+  const title = first.trim() || undefined;
+  return sent === 'only' ? { title } : { title, lyrics: rest.join('\n') };
+}

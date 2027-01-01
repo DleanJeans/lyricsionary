@@ -141,6 +141,26 @@ const sameStem = (a: string, b: string) => {
 };
 
 /**
+ * A meaning of only small words, e.g. "the" or "that, which": nearly every translation has one, so finding
+ * it there says nothing about what the word means in the line (denen saved as "which" isn't "the" because
+ * "Resulting in both of us being the losers" has a "the", LYR-676)
+ */
+export function onlySmallWords(definition: string): boolean {
+  const words = wordsOf(definition.replace(/\([^)]*\)|\[[^\]]*\]/g, ' '));
+  return words.length > 0 && words.every((w) => FILLER.has(w));
+}
+
+/**
+ * The meanings to mark in a line's translation: the ones saved or shown for the line, then the word's other
+ * definitions. With one of the former, the latter's small-word ones are left out, so a "which" that isn't
+ * in the translation doesn't mark its "the" (LYR-676)
+ */
+export function meaningsToMark(line: (string | null | undefined)[], others: string[]): string[] {
+  const own = line.filter((d): d is string => !!d?.trim());
+  return [...own, ...others.filter((d) => d.trim() && !(own.length && onlySmallWords(d)))];
+}
+
+/**
  * false when the meaning is surely not in the translation (none of its words is); true when it is, or
  * when it can't be told (no translation, or a meaning of filler words only)
  */
@@ -200,9 +220,10 @@ export function bestMeaningFor<T extends { definition?: string }>(contexts: T[],
 
 /**
  * The context whose meaning a line with this English translation asks for: the one saved for the
- * line, unless the translation doesn't show it and another saved meaning fits the translation better (um saved from "Ich schau mich
+ * line, unless the translation doesn't show it and does show another saved meaning's real word (um saved from "Ich schau mich
  * einmal um" as "at", when "around" is saved too and the line means "I look around"), as Learn shows
- * above the word. With no saved one, the best fitting one, if it surely fits.
+ * above the word. A small word like "the" never replaces it (onlySmallWords). With no saved one, the best
+ * fitting one, if it surely fits.
  */
 export function contextForTranslation<T extends { definition?: string }>(
   contexts: T[],
@@ -217,5 +238,5 @@ export function contextForTranslation<T extends { definition?: string }>(
   // The line's own saved meaning stays whenever the translation shows it: so saved as "that" in "...
   // you just buy Coco like that" isn't asked as "just", saved for another line (LYR-128)
   const savedScore = meaningMatchScore(saved.definition, translation);
-  return savedScore < 2 && bestScore > savedScore ? best : saved;
+  return savedScore < 2 && bestScore > savedScore && !onlySmallWords(best.definition!) ? best : saved;
 }

@@ -81,6 +81,7 @@ import { renderLyricLine } from '../components/LyricLineWords';
 import { createWordPicks } from '../utils/wordPicks';
 import { usePickedChange } from '../hooks/usePickedChange';
 import { peekSynonyms, useTappedSynonyms, withSynonymsOf } from '../utils/meaningSynonyms';
+import { meaningsToMark } from '../utils/meaningInTranslation';
 import { wantsFittingMeaning, fittingMeaning as fittingMeaningFor } from '../utils/fittingMeaning';
 import { isGermanLanguage } from '../languages/german';
 import { textHasWord } from '../utils/textHasWord';
@@ -2286,12 +2287,14 @@ export default function LearnScreen() {
   // Definitions of the selected word to look for in its line's translation
   const definitionsOf = (entry: WordEntry, line: string, occurrence?: number): string[] =>
     withWordForms(withSynonymsOf(
-      [
-        // The meaning shown above the word, e.g. "too" when auch is saved as "even"
-        selectedLineIndex !== null ? fittingMeaning(entry, findWordContext(entry, line, occurrence) ?? null, selectedLineIndex) : null,
-        findWordContext(entry, line, occurrence)?.definition,
-        ...(entry.definitions ?? []).map((d) => d.text),
-      ].filter((d): d is string => !!d?.trim()),
+      meaningsToMark(
+        [
+          // The meaning shown above the word, e.g. "too" when auch is saved as "even"
+          selectedLineIndex !== null ? fittingMeaning(entry, findWordContext(entry, line, occurrence) ?? null, selectedLineIndex) : null,
+          findWordContext(entry, line, occurrence)?.definition,
+        ],
+        (entry.definitions ?? []).map((d) => d.text),
+      ),
       entry.language,
     ));
 

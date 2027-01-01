@@ -2,6 +2,7 @@ import type { WordEntry } from '../types';
 import { findDefinitionHighlight, pickDefinition, withWordForms } from './definitionHighlight';
 import type { WiktionaryDefinition } from './wiktionary';
 import { peekSynonyms } from './meaningSynonyms';
+import { onlySmallWords } from './meaningInTranslation';
 
 /** Whether a line's translation doesn't have the word's saved meaning, so another may fit it better: only then are Wiktionary's any use */
 export function wantsFittingMeaning(entry: WordEntry, ctx: { definition?: string } | null | undefined, translation: string | undefined): boolean {
@@ -13,7 +14,8 @@ export function wantsFittingMeaning(entry: WordEntry, ctx: { definition?: string
 /**
  * The meaning above a saved word that fits its line's translation, when the saved one isn't in it, e.g. auch
  * saved as "even" in "I think you are, too" shows "too", like Look Up fills it in. Picks among the saved
- * meanings and Wiktionary's (`wiktionary`, once read); null keeps the saved one. Learn's lyrics and Look Up's
+ * meanings and Wiktionary's (`wiktionary`, once read); null keeps the saved one. A small word like "the" never
+ * replaces a saved meaning (onlySmallWords, LYR-676). Learn's lyrics and Look Up's
  * context cards both use it.
  */
 export function fittingMeaning(
@@ -34,6 +36,6 @@ export function fittingMeaning(
   const synonyms = peekSynonyms(candidates, entry.language);
   if (unique.size + synonyms.length < 2) return null;
   const picked = pickDefinition(candidates, translation, synonyms);
-  return picked && picked !== saved ? picked : null;
+  return picked && picked !== saved && !(saved && onlySmallWords(picked)) ? picked : null;
 }
 

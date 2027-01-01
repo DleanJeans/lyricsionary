@@ -87,6 +87,7 @@ import { makeKnownListChecker } from '../utils/knownList';
 import { buildKnownGermanWords, getCompoundParts } from '../languages/german/compounds';
 import { meaningQuizHidden, pickWordContext } from '../utils/meaningDisplay';
 import { fittingMeaning } from '../utils/fittingMeaning';
+import { meaningsToMark } from '../utils/meaningInTranslation';
 import { peekWiktionaryDefinitions } from '../utils/wiktionary';
 import { cleanLyricWord, isTappableLyric } from '../utils/cleanLyrics';
 import { findSavedWord } from '../utils/wordForms';
@@ -778,11 +779,13 @@ export default function ReadScreen() {
     if (!text) return null;
     const wordCtx = pickWordContext(selectedEntry.contexts, undefined, selectedSentence, selected.occurrence);
     const definitions = withWordForms(withSynonymsOf(
-      [
-        fittingMeaning(selectedEntry, wordCtx, text, peekWiktionaryDefinitions(selectedEntry.word, selectedEntry.language) ?? []),
-        wordCtx?.definition,
-        ...(selectedEntry.definitions ?? []).map((d) => d.text),
-      ].filter((d): d is string => !!d?.trim()),
+      meaningsToMark(
+        [
+          fittingMeaning(selectedEntry, wordCtx, text, peekWiktionaryDefinitions(selectedEntry.word, selectedEntry.language) ?? []),
+          wordCtx?.definition,
+        ],
+        (selectedEntry.definitions ?? []).map((d) => d.text),
+      ),
       selectedEntry.language,
     ));
     const ranges = findPickedHighlight(text, wordCtx) ?? (definitions.length ? findDefinitionHighlights(text, [definitions]) : null);

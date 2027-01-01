@@ -1,7 +1,7 @@
 import { LANGUAGES } from '../src/constants/languages';
 import { emptyLibraryMessage, fitScale, isEmptyProfile, languageOfLocale, setupLanguages, startLabel } from '../src/utils/profileSetup';
 import { setupLines } from '../src/utils/setupLines';
-import { readsCyrillic } from '../src/utils/russianAlphabet';
+import { readsCyrillic } from '../src/utils/alphabetSetting';
 
 const EMPTY = { songs: [], words: [], books: [], snippets: [], learning: [] };
 
@@ -115,7 +115,7 @@ describe('when the setup shows', () => {
   it('saves the answers, and keeps the native languages there were', async () => {
     const { finishProfileSetup } = await service();
     disk.set('@lyricsionary_native_languages', '["English","German"]');
-    await finishProfileSetup({ native: 'German', learning: ['French', 'Russian'], russianAlphabet: false });
+    await finishProfileSetup({ native: 'German', learning: ['French', 'Russian'], russianAlphabet: false, koreanAlphabet: true });
     expect(saved).toMatchObject({
       '@lyricsionary_profile_setup': true,
       '@lyricsionary_native_languages': ['German', 'English'],
@@ -128,8 +128,9 @@ describe('when the setup shows', () => {
 
   it('leaves the alphabet switch alone without Russian, and saves nothing else when skipped', async () => {
     const { finishProfileSetup } = await service();
-    await finishProfileSetup({ native: 'German', learning: ['French'], russianAlphabet: true });
+    await finishProfileSetup({ native: 'German', learning: ['French'], russianAlphabet: true, koreanAlphabet: true });
     expect(saved).not.toHaveProperty('@lyricsionary_russian_alphabet');
+    expect(saved).not.toHaveProperty('@lyricsionary_korean_alphabet');
     for (const key of Object.keys(saved)) delete saved[key];
     await finishProfileSetup();
     expect(saved).toEqual({ '@lyricsionary_profile_setup': true });

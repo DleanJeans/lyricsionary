@@ -92,9 +92,10 @@ export const SYNCED_KEYS = [
   'native_languages',
   // The language each learning language is translated into (LYR-499)
   'learn_from',
-  // The languages being learned, and whether the Russian alphabet shows (LYR-610, LYR-636)
+  // The languages being learned, and whether the alphabet courses show (LYR-610, LYR-636, LYR-661)
   'learning_languages',
   'russian_alphabet',
+  'korean_alphabet',
   // Which skills the review picker has ticked, and the Spotify song mode and header menu choices (LYR-210)
   'review_skills',
   'quiz_song_mode',
@@ -111,7 +112,7 @@ export const SYNCED_KEYS = [
   'drive_inbox_seen',
   // Sentences of a book's version picked as a context's translation in Word Details (LYR-237)
   'beside_sentence_picks',
-  // The alphabet course's letters (LYR-611), apart from words
+  // The alphabet courses' letters (LYR-611), apart from words
   'letters',
 ] as const;
 

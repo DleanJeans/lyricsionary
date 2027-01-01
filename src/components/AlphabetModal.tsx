@@ -3,10 +3,11 @@ import React, { useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Colors, Radius, ui } from '../constants/theme';
-import { commonRussianWords, hasRussianVoice, saveLetters, useLetters, useWordSources } from '../hooks/useLetters';
-import { RUSSIAN_LESSONS, RUSSIAN_LETTERS, upperAndLower } from '../languages/russianAlphabet';
-import { ALPHABET, answerLetter, introduceLetters, isKnownLetter, knownLetters, LETTER_QUIZZES, markKnownLetters, metLetters, nextLesson, readableCount, soundOf, type LetterQuiz } from '../utils/letters';
+import { commonWords, hasAlphabetVoice, saveLetters, useLetters, useWordSources } from '../hooks/useLetters';
+import type { Alphabet } from '../languages/alphabets';
+import { answerLetter, introduceLetters, isKnownLetter, knownLetters, LETTER_QUIZZES, markKnownLetters, metLetters, nextLesson, readableCount, soundOf, type LetterQuiz } from '../utils/letters';
 import AppModal from './AppModal';
+import BlocksIntro from './BlocksIntro';
 import { InModal } from './InModal';
 import LetterCard from './LetterCard';
 import LetterQuestion from './LetterQuestion';
@@ -19,6 +20,8 @@ import { Text } from './Text';
 type View_ =
   | { at: 'grid' }
   | { at: 'one'; letter: string }
+  /** Korean's page on how letters stack, before its first lesson */
+  | { at: 'blocks' }
   | { at: 'lesson'; lesson: number; i: number }
   | { at: 'check'; lesson: number; i: number; results: boolean[]; answered: boolean }
   | { at: 'end'; lesson: number; results: boolean[] }
@@ -43,24 +46,35 @@ function Readable({ count, from, onPress }: { count: number; from?: number; onPr
   );
 }
 
-/** The alphabet course: all 33 letters, the seven lessons and "I know some" */
-export default function AlphabetModal({ visible, onClose, startLesson }: { visible: boolean; onClose: () => void; startLesson?: boolean }) {
-  if (!visible) return null;
-  return <Course onClose={onClose} startLesson={startLesson} />;
+interface Props {
+  alphabet: Alphabet;
+  onClose: () => void;
+  startLesson?: boolean;
 }
 
-function Course({ onClose, startLesson }: { onClose: () => void; startLesson?: boolean }) {
+/** An alphabet course: all its letters, its lessons and "I know some" */
+export default function AlphabetModal({ visible, ...props }: Props & { visible: boolean }) {
+  if (!visible) return null;
+  return <Course {...props} />;
+}
+
+function Course({ alphabet, onClose, startLesson }: Props) {
+  const { lessons, letters: letterData, upperAndLower, code, language } = alphabet;
+  const total = alphabet.all.length;
+  const common = commonWords(alphabet);
   const progress = useLetters();
   const sources = useWordSources();
   const insets = useSafeAreaInsets();
-  const ear = hasRussianVoice();
+  const ear = hasAlphabetVoice(alphabet);
   const [view, setView] = useState<View_ | null>(null);
   const [picking, setPicking] = useState<string[] | null>(null);
-  const upcoming = nextLesson(progress);
+  const upcoming = nextLesson(alphabet, progress);
+  const lessonStart = (lesson: number): View_ => (alphabet.blocks && lesson === 0 ? { at: 'blocks' } : { at: 'lesson', lesson, i: 0 });
   // Opened from a lesson's button: that lesson, once the saved letters are read
-  const shown: View_ = view ?? (startLesson && upcoming >= 0 ? { at: 'lesson', lesson: upcoming, i: 0 } : { at: 'grid' });
+  const shown: View_ = view ?? (startLesson && upcoming >= 0 ? lessonStart(upcoming) : { at: 'grid' });
+  const known = knownLetters(alphabet, progress, ear);
   const met = metLetters(progress);
-  const readable = useMemo(() => readableCount(commonRussianWords, met), [progress]); // eslint-disable-line react-hooks/exhaustive-deps
+  const readable = useMemo(() => readableCount(common, met), [progress]); // eslint-disable-line react-hooks/exhaustive-deps
   const back = () => (shown.at === 'grid' ? onClose() : setView(shown.at === 'words' ? shown.from : { at: 'grid' }));
 
   const header = (title: string, detail: string) => (
@@ -86,16 +100,16 @@ function Course({ onClose, startLesson }: { onClose: () => void; startLesson?: b
   if (shown.at === 'grid') {
     body = (
       <>
-        {header('Russian letters', `${knownLetters(progress, ear)} of ${ALPHABET.length} known`)}
+        {header(`${language} letters`, `${known} of ${total} known`)}
         <Readable count={readable} onPress={() => setView({ at: 'words', from: shown })} />
         {picking && <Text style={styles.pickHint}>Tap the letters you can already read.</Text>}
-        {RUSSIAN_LESSONS.map((lesson, n) => (
+        {lessons.map((lesson, n) => (
           <View key={lesson.title} style={{ gap: 6 }}>
             <Text style={ui.sectionLabel}>{`${n + 1}. ${lesson.title}`}</Text>
             <View style={styles.grid}>
               {[...lesson.letters].map((c) => {
                 const state = progress[c];
-                const data = RUSSIAN_LETTERS[c];
+                const data = letterData[c];
                 const on = picking?.includes(c);
                 return (
                   <TouchableOpacity
@@ -107,7 +121,7 @@ function Course({ onClose, startLesson }: { onClose: () => void; startLesson?: b
                     accessibilityLabel={`${c}, ${data.like}${isKnownLetter(state, ear) ? ', known' : ''}`}
                   >
                     <Text style={[styles.tileLetter, !state && { color: Colors.textSecondary }]}>{upperAndLower(c)}</Text>
-                    <Text style={styles.tileSound}>{soundOf(c) === 'softens' ? 'soft' : c === 'ъ' ? 'break' : soundOf(c)}</Text>
+                    <Text style={styles.tileSound}>{data.tile ?? soundOf(c)}</Text>
                     {data.ipa ? <Text style={styles.tileIpa}>{data.ipa}</Text> : null}
                     <View style={styles.steps}>
                       <LetterSegments height={3} done={LETTER_QUIZZES.map((q) => (state?.got.includes(q) ? true : null))} />
@@ -116,7 +130,7 @@ function Course({ onClose, startLesson }: { onClose: () => void; startLesson?: b
                 );
               })}
               {/* Keeps a short row's tiles as wide as the rest */}
-              {Array.from({ length: 5 - lesson.letters.length }, (_, i) => <View key={i} style={styles.spacer} />)}
+              {Array.from({ length: Math.max(0, 5 - lesson.letters.length) }, (_, i) => <View key={i} style={styles.spacer} />)}
             </View>
           </View>
         ))}
@@ -133,20 +147,28 @@ function Course({ onClose, startLesson }: { onClose: () => void; startLesson?: b
     ) : upcoming < 0 ? null : (
       <>
         {button('I know some', () => setPicking([]), { outline: true })}
-        {button(`Lesson ${upcoming + 1}`, () => setView({ at: 'lesson', lesson: upcoming, i: 0 }), { detail: [...RUSSIAN_LESSONS[upcoming].letters].join(' ') })}
+        {button(`Lesson ${upcoming + 1}`, () => setView(lessonStart(upcoming)), { detail: [...lessons[upcoming].letters].join(' ') })}
       </>
     );
   } else if (shown.at === 'words') {
-    body = <ReadableWords progress={progress} />;
+    body = <ReadableWords alphabet={alphabet} progress={progress} />;
   } else if (shown.at === 'one') {
     body = (
       <>
-        {header('Letter', `${knownLetters(progress, ear)} of ${ALPHABET.length} known`)}
+        {header('Letter', `${known} of ${total} known`)}
         <LetterCard letter={shown.letter} />
       </>
     );
+  } else if (shown.at === 'blocks') {
+    body = (
+      <>
+        {header('Lesson 1', 'How letters stack')}
+        <BlocksIntro />
+      </>
+    );
+    footer = button('First letter', () => setView({ at: 'lesson', lesson: 0, i: 0 }));
   } else if (shown.at === 'lesson') {
-    const letters = [...RUSSIAN_LESSONS[shown.lesson].letters];
+    const letters = [...lessons[shown.lesson].letters];
     body = (
       <>
         {header(`Lesson ${shown.lesson + 1}`, `New letter ${shown.i + 1} of ${letters.length}`)}
@@ -165,7 +187,7 @@ function Course({ onClose, startLesson }: { onClose: () => void; startLesson?: b
       </>
     );
   } else if (shown.at === 'check') {
-    const letters = [...RUSSIAN_LESSONS[shown.lesson].letters];
+    const letters = [...lessons[shown.lesson].letters];
     const letter = letters[shown.i];
     const quiz: LetterQuiz = ear && shown.i % 2 ? 'ear' : 'sound';
     const last = shown.i === letters.length - 1;
@@ -177,7 +199,7 @@ function Course({ onClose, startLesson }: { onClose: () => void; startLesson?: b
           key={letter}
           letter={letter}
           quiz={quiz}
-          word={{ word: RUSSIAN_LETTERS[letter].word, meaning: RUSSIAN_LETTERS[letter].meaning, own: false }}
+          word={{ word: letterData[letter].word, meaning: letterData[letter].meaning, own: false }}
           met={met}
           onAnswer={(right) => {
             void saveLetters((p) => answerLetter(p, letter, quiz, right, Date.now(), true));
@@ -189,9 +211,9 @@ function Course({ onClose, startLesson }: { onClose: () => void; startLesson?: b
     footer = button(last ? 'Finish lesson' : 'Next', () =>
       setView(last ? { at: 'end', lesson: shown.lesson, results: shown.results } : { ...shown, i: shown.i + 1, answered: false }), { disabled: !shown.answered });
   } else {
-    const letters = new Set(RUSSIAN_LESSONS.slice(0, shown.lesson).flatMap((l) => [...l.letters]));
-    const before = readableCount(commonRussianWords, letters);
-    const lines = sources().lines.join(' ').toLowerCase();
+    const letters = new Set(lessons.slice(0, shown.lesson).flatMap((l) => [...l.letters]));
+    const before = readableCount(common, letters);
+    const lines = sources(alphabet).lines.join(' ').toLowerCase();
     body = (
       <View style={styles.end}>
         <Ionicons name="trophy-outline" size={40} color={Colors.primaryLight} />
@@ -200,13 +222,13 @@ function Course({ onClose, startLesson }: { onClose: () => void; startLesson?: b
         <Readable count={readable} from={before} onPress={() => setView({ at: 'words', from: shown })} />
         <View style={[ui.card, styles.words]}>
           <Text style={ui.sectionLabel}>Now you can read</Text>
-          {[...RUSSIAN_LESSONS[shown.lesson].letters].map((c) => {
-            const { word, meaning } = RUSSIAN_LETTERS[c];
+          {[...lessons[shown.lesson].letters].map((c) => {
+            const { word, meaning } = letterData[c];
             return (
               <View key={c} style={styles.wordRow}>
                 <Text style={styles.word}>{word}</Text>
                 <Text style={styles.meaning}>{lines.includes(word) ? `${meaning}, in your songs` : meaning}</Text>
-                {ear && <LetterSpeaker text={word} size={36} label={`Hear ${word}`} />}
+                {ear && <LetterSpeaker text={word} code={code} size={36} label={`Hear ${word}`} />}
               </View>
             );
           })}
@@ -225,7 +247,7 @@ function Course({ onClose, startLesson }: { onClose: () => void; startLesson?: b
             {shown.at === 'words' ? (
               // Its own list scrolls
               <View style={[styles.column, { flex: 1 }]}>
-                <View style={styles.wordsHeader}>{header('Russian words', '1,000 most common')}</View>
+                <View style={styles.wordsHeader}>{header(`${language} words`, '1,000 most common')}</View>
                 {body}
               </View>
             ) : (

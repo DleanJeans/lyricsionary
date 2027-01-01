@@ -2,9 +2,11 @@ import { Ionicons } from '@expo/vector-icons';
 import React, { useMemo } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
 import { Colors, Radius, ui } from '../constants/theme';
-import { hasRussianVoice, useWordSources } from '../hooks/useLetters';
-import { useRussianLookups } from '../hooks/useRussianLookups';
-import { RUSSIAN_LETTERS, russianSyllable, upperAndLower } from '../languages/russianAlphabet';
+import { useAlphabetLookups } from '../hooks/useAlphabetLookups';
+import { hasAlphabetVoice, useWordSources } from '../hooks/useLetters';
+import { alphabetOf } from '../languages/alphabets';
+import { syllable } from '../languages/hangul';
+import { isKoreanVowel } from '../languages/koreanAlphabet';
 import { lineTokens } from '../utils/letters';
 import Bone from './Bone';
 import LetterSpeaker from './LetterSpeaker';
@@ -16,30 +18,38 @@ const ON_SCREEN = { from: 0, to: 0 };
 
 /** A letter met: its printed and italic shapes, its sound, what fools, and a word with it */
 export default function LetterCard({ letter }: { letter: string }) {
-  const data = RUSSIAN_LETTERS[letter];
+  const alphabet = alphabetOf(letter);
+  const { code } = alphabet;
+  const data = alphabet.letters[letter];
   const sources = useWordSources();
-  const line = useMemo(() => sources().lines.find((l) => lineTokens(l).includes(data.word))?.trim(), [data.word, sources]);
+  const line = useMemo(() => sources(alphabet).lines.find((l) => lineTokens(l, alphabet).includes(data.word))?.trim(), [alphabet, data.word, sources]);
   const fools = /^Looks/.test(data.note ?? '');
-  const ear = hasRussianVoice();
+  const ear = hasAlphabetVoice(alphabet);
   const paragraphs = useMemo(() => [[data.word]], [data.word]);
-  const { ipa, loading } = useRussianLookups(paragraphs, ON_SCREEN).lookUp(data.word);
+  const { ipa, loading } = useAlphabetLookups(alphabet, paragraphs, ON_SCREEN).lookUp(data.word);
+  // Russian letters change their shape in italics; Korean ones their place, and a consonant its sound, in a block
+  let shapes: [string, string, boolean?][];
+  if (!alphabet.blocks) shapes = [[alphabet.upperAndLower(letter), 'Printed'], [letter, 'Italic', true]];
+  else if (isKoreanVowel(letter)) shapes = [[letter, 'Letter'], [syllable('ㅇ', letter), 'In a block']];
+  else {
+    shapes = [[letter, 'Letter'], [syllable(letter, 'ㅏ'), `First: ${data.tile ?? data.latin}`]];
+    if (data.last) shapes.push([syllable('ㅇ', 'ㅏ', letter), `Last: ${data.last}`]);
+  }
   return (
     <View style={{ gap: 8 }}>
       <View style={[ui.card, styles.forms]}>
-        <View style={styles.form}>
-          <Text style={styles.printed}>{upperAndLower(letter)}</Text>
-          <Text style={styles.caption}>Printed</Text>
-        </View>
-        <View style={styles.form}>
-          <Text style={[styles.italic, { fontFamily: ITALIC_FONT }]}>{letter}</Text>
-          <Text style={styles.caption}>Italic</Text>
-        </View>
+        {shapes.map(([shape, caption, italic]) => (
+          <View key={caption} style={styles.form}>
+            <Text style={italic ? [styles.italic, { fontFamily: ITALIC_FONT }] : styles.printed}>{shape}</Text>
+            <Text style={styles.caption}>{caption}</Text>
+          </View>
+        ))}
       </View>
       <View style={styles.row}>
-        {ear && <LetterSpeaker text={russianSyllable(letter)} />}
+        {ear && <LetterSpeaker text={alphabet.say(letter)} code={code} />}
         <View style={{ flex: 1 }}>
           <Text style={styles.like}>{data.like}</Text>
-          <Text style={styles.ipa}>{data.ipa || 'silent'}</Text>
+          <Text style={styles.ipa}>{data.ipa ? `${data.ipa}${data.ipaMore ?? ''}` : 'silent'}</Text>
         </View>
       </View>
       {data.note ? (
@@ -53,7 +63,7 @@ export default function LetterCard({ letter }: { letter: string }) {
           <View style={styles.wordRow}>
             <Text style={styles.word} accessibilityLabel={data.word}>
               {[...data.word].map((c, i) => (
-                <Text key={i} style={[styles.word, c === letter && { color: Colors.success }]}>{c}</Text>
+                <Text key={i} style={[styles.word, alphabet.lettersOf(c).includes(letter) && { color: Colors.success }]}>{c}</Text>
               ))}
             </Text>
             {ipa ? <Text style={styles.meaning}>{ipa}</Text> : loading ? <Bone style={styles.ipaBone} /> : null}
@@ -62,7 +72,7 @@ export default function LetterCard({ letter }: { letter: string }) {
           {line ? <Text style={styles.line}>{line}</Text> : null}
           <Text style={styles.caption}>{line ? 'From your songs' : 'A common word'}</Text>
         </View>
-        {ear && <LetterSpeaker text={data.word} size={36} label={`Hear ${data.word}`} />}
+        {ear && <LetterSpeaker text={data.word} code={code} size={36} label={`Hear ${data.word}`} />}
       </View>
     </View>
   );

@@ -2,10 +2,10 @@ import { Ionicons } from '@expo/vector-icons';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Platform, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Colors, Radius, ui } from '../constants/theme';
-import { hasRussianVoice } from '../hooks/useLetters';
-import { RUSSIAN_KEYS, RUSSIAN_LETTERS, russianSyllable, upperAndLower } from '../languages/russianAlphabet';
+import { hasAlphabetVoice } from '../hooks/useLetters';
+import { alphabetOf } from '../languages/alphabets';
 import { latinReading, letterOptions, pickedSounds, readOptions, soundOf, type LetterQuiz, type PracticeWord } from '../utils/letters';
-import LetterSpeaker, { useSayRussian } from './LetterSpeaker';
+import LetterSpeaker, { useSay } from './LetterSpeaker';
 import { Text } from './Text';
 
 interface Props {
@@ -21,9 +21,18 @@ interface Props {
 /** One letter quiz, showing how it went once answered. Give it a key per quiz */
 export default function LetterQuestion({ letter, quiz, word, met, onAnswer }: Props) {
   const [picked, setPicked] = useState<string | null>(null);
-  const [typed, setTyped] = useState('');
-  const say = useSayRussian();
-  const data = RUSSIAN_LETTERS[letter];
+  /** The keys pressed, which a Korean word's blocks are made from */
+  const [presses, setPresses] = useState<string[]>([]);
+  const [shift, setShift] = useState(false);
+  const alphabet = alphabetOf(letter);
+  const { code, upperAndLower } = alphabet;
+  const voice = hasAlphabetVoice(alphabet);
+  const say = useSay(code);
+  const data = alphabet.letters[letter];
+  const typed = alphabet.typed(presses);
+  const wordKeys = useMemo(() => alphabet.keysFor(word.word), [alphabet, word.word]);
+  // Letters met and the word's own; the rest of the keyboard is dimmed
+  const usable = useMemo(() => new Set([...[...met].flatMap((c) => alphabet.keysFor(c)), ...wordKeys]), [met, alphabet, wordKeys]);
   const options = useMemo(() => (quiz === 'word' ? readOptions(word.word) : quiz === 'typed' ? [] : letterOptions(letter)), [letter, quiz, word.word]);
   const answer = quiz === 'typed' ? word.word : quiz === 'word' ? latinReading(word.word) : letter;
   const done = picked !== null;
@@ -32,27 +41,31 @@ export default function LetterQuestion({ letter, quiz, word, met, onAnswer }: Pr
     if (done) return;
     setPicked(value);
     // The two letter quizzes pick among letters, so each pick has a sound
-    if ((quiz === 'sound' || quiz === 'ear') && hasRussianVoice()) say(...pickedSounds(letter, value));
+    if ((quiz === 'sound' || quiz === 'ear') && voice) say(...pickedSounds(letter, value));
     onAnswer(value === answer);
   };
   const type = (key: string) => {
     if (done) return;
-    const next = key ? typed + key : typed.slice(0, -1);
-    setTyped(next);
-    if (next.length === word.word.length) pick(next);
+    const next = key ? [...presses, key] : presses.slice(0, -1);
+    setPresses(next);
+    setShift(false);
+    if (next.length === wordKeys.length) pick(alphabet.typed(next));
   };
   useEffect(() => {
-    if (quiz === 'ear') say(russianSyllable(letter));
-    else if (quiz === 'typed' && hasRussianVoice()) say(word.word);
+    if (quiz === 'ear') say(alphabet.say(letter));
+    else if (quiz === 'typed' && voice) say(word.word);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  // Web: 1-4 pick an option, and a Russian keyboard types
+  // Web: 1-4 pick an option, and the computer's keyboard types
   useEffect(() => {
     if (Platform.OS !== 'web') return;
     const onKey = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       if (quiz === 'typed') {
         if (e.key === 'Backspace') type('');
-        else if (/^[а-яё]$/i.test(e.key)) type(e.key.toLowerCase());
+        else {
+          const key = alphabet.keyFrom(e);
+          if (key) type(key);
+        }
       } else if (/^[1-4]$/.test(e.key) && options[Number(e.key) - 1]) pick(options[Number(e.key) - 1]);
     };
     window.addEventListener('keydown', onKey);
@@ -60,7 +73,7 @@ export default function LetterQuestion({ letter, quiz, word, met, onAnswer }: Pr
   });
 
   const label = (value: string) => (quiz === 'sound' ? soundOf(value) : value);
-  const aside = (value: string) => (quiz === 'sound' ? (done ? value : RUSSIAN_LETTERS[value].ipa) : quiz === 'ear' && done ? soundOf(value) : '');
+  const aside = (value: string) => (quiz === 'sound' ? (done ? value : alphabet.letters[value].ipa) : quiz === 'ear' && done ? soundOf(value) : '');
 
   return (
     <View style={{ gap: 12 }}>
@@ -88,7 +101,7 @@ export default function LetterQuestion({ letter, quiz, word, met, onAnswer }: Pr
         <>
           <Text style={styles.ask}>Which letter did you hear?</Text>
           <View style={styles.center}>
-            <LetterSpeaker text={russianSyllable(letter)} size={76} label="Play" />
+            <LetterSpeaker text={alphabet.say(letter)} code={code} size={76} label="Play" />
             <Text style={styles.hint}>Tap to hear it again</Text>
           </View>
         </>
@@ -103,9 +116,9 @@ export default function LetterQuestion({ letter, quiz, word, met, onAnswer }: Pr
         <>
           {!done && (
             <>
-              <Text style={styles.ask}>{hasRussianVoice() ? 'Type what you hear' : 'Type it in Russian'}</Text>
+              <Text style={styles.ask}>{voice ? 'Type what you hear' : `Type it in ${alphabet.language}`}</Text>
               <View style={styles.typeHead}>
-                {hasRussianVoice() && <LetterSpeaker text={word.word} size={56} label="Play" />}
+                {voice && <LetterSpeaker text={word.word} code={code} size={56} label="Play" />}
                 <View style={{ flexShrink: 1 }}>
                   <Text style={styles.roman}>{latinReading(word.word)}</Text>
                   {word.meaning ? <Text style={styles.hint}>{word.meaning}</Text> : null}
@@ -114,9 +127,11 @@ export default function LetterQuestion({ letter, quiz, word, met, onAnswer }: Pr
             </>
           )}
           <View style={styles.slots}>
-            {[...word.word].map((c, i) => {
-              const shown = (picked ?? typed)[i];
-              const tone = done ? (shown === c ? Colors.success : Colors.danger) : i === typed.length ? Colors.primary : Colors.border;
+            {Array.from({ length: Math.max(word.word.length, typed.length) }, (_, i) => {
+              const shown = [...(picked ?? typed)][i];
+              // A Korean block stays the one being typed until the next begins
+              const current = alphabet.blocks ? Math.max(0, typed.length - 1) : typed.length;
+              const tone = done ? (shown === word.word[i] ? Colors.success : Colors.danger) : i === current ? Colors.primary : Colors.border;
               return (
                 <View key={i} style={[styles.slot, { borderColor: tone }]}>
                   <Text style={[styles.slotText, done && { color: tone }]}>{shown ?? ''}</Text>
@@ -126,17 +141,23 @@ export default function LetterQuestion({ letter, quiz, word, met, onAnswer }: Pr
           </View>
           {!done && (
             <View style={{ gap: 6 }}>
-              {RUSSIAN_KEYS.map((row, r) => (
+              {alphabet.keys.map((row, r) => (
                 <View key={row} style={styles.keys}>
-                  {[...row].map((c) => {
-                    const on = met.has(c) || word.word.includes(c);
+                  {alphabet.shift && r === alphabet.keys.length - 1 && (
+                    <TouchableOpacity style={[styles.key, styles.keyWide, shift && styles.keyOn]} onPress={() => setShift(!shift)} accessibilityRole="button" accessibilityState={{ selected: shift }} accessibilityLabel="Shift">
+                      <Ionicons name={shift ? 'arrow-up-circle' : 'arrow-up'} size={18} color={Colors.text} />
+                    </TouchableOpacity>
+                  )}
+                  {[...row].map((plain) => {
+                    const c = (shift && alphabet.shift?.[plain]) || plain;
+                    const on = usable.has(c);
                     return (
-                      <TouchableOpacity key={c} style={[styles.key, !on && styles.keyOff]} disabled={!on} onPress={() => type(c)} accessibilityRole="button" accessibilityLabel={c}>
+                      <TouchableOpacity key={plain} style={[styles.key, !on && styles.keyOff]} disabled={!on} onPress={() => type(c)} accessibilityRole="button" accessibilityLabel={c}>
                         <Text style={[styles.keyText, !on && { color: Colors.textMuted }]}>{c}</Text>
                       </TouchableOpacity>
                     );
                   })}
-                  {r === RUSSIAN_KEYS.length - 1 && (
+                  {r === alphabet.keys.length - 1 && (
                     <TouchableOpacity style={[styles.key, styles.keyWide]} onPress={() => type('')} accessibilityRole="button" accessibilityLabel="Delete">
                       <Ionicons name="backspace-outline" size={18} color={Colors.text} />
                     </TouchableOpacity>
@@ -196,5 +217,6 @@ const styles = StyleSheet.create({
   key: { flexGrow: 0, flexShrink: 1, flexBasis: 34, height: 44, borderRadius: 7, alignItems: 'center', justifyContent: 'center', backgroundColor: '#3A3A58' },
   keyOff: { backgroundColor: Colors.surface },
   keyWide: { flexBasis: 46, backgroundColor: Colors.surfaceLight },
+  keyOn: { backgroundColor: Colors.primary },
   keyText: { fontSize: 18, color: Colors.text },
 });

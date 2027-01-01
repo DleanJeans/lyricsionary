@@ -115,7 +115,8 @@ import { lockedSongFor, setQuizLockedSong, songButtonLocked, songOpenedMidReview
 import { endReview, getHostedReview, reviewSourceOf, startReview, updateReview, useHostedReview } from '../navigation/reviewHost';
 import { learnAddressParams } from '../navigation/wordUrl';
 import { dueReviewSetup, dueTotal } from '../utils/dueReviewSetup';
-import { hasRussianVoice, useLetters, useShowsLetters } from '../hooks/useLetters';
+import { hasAlphabetVoice, useLetters, useShowsLetters } from '../hooks/useLetters';
+import { KOREAN, RUSSIAN } from '../languages/alphabets';
 import { dueLetters, typedInWords } from '../utils/letters';
 import LineDrill from '../components/LineDrill';
 import LineQuizMode from '../components/LineQuizMode';
@@ -2072,19 +2073,26 @@ export default function LearnScreen() {
   const [noSongDue, setNoSongDue] = useState<number | null>(null);
   // The alphabet course's due letters are Review's too (LYR-611)
   const letters = useLetters();
-  const [showsLetters] = useShowsLetters(letters);
+  const [showsRussian] = useShowsLetters(RUSSIAN, letters);
+  const [showsKorean] = useShowsLetters(KOREAN, letters);
+  const showsLetters = showsRussian || showsKorean;
   useEffect(() => {
     if (song || !learnFocused) return;
     let live = true;
     void afterPaint(() => {
       if (!live) return;
       const state = useStore.getState();
-      setNoSongDue(dueTotal(dueReviewSetup(state, (l) => isLanguageExcluded(state.excludedLanguages, l))) + (showsLetters ? dueLetters(letters, Date.now(), { ear: hasRussianVoice(), fresh: typedInWords(state.words) }).length : 0));
+      const fresh = typedInWords(state.words);
+      const lettersDue = [...(showsRussian ? [RUSSIAN] : []), ...(showsKorean ? [KOREAN] : [])].reduce(
+        (sum, alphabet) => sum + dueLetters(letters, Date.now(), { alphabet, ear: hasAlphabetVoice(alphabet), fresh }).length,
+        0
+      );
+      setNoSongDue(dueTotal(dueReviewSetup(state, (l) => isLanguageExcluded(state.excludedLanguages, l))) + lettersDue);
     });
     return () => {
       live = false;
     };
-  }, [!!song, learnFocused, words, excludedLanguages, letters, showsLetters]);
+  }, [!!song, learnFocused, words, excludedLanguages, letters, showsRussian, showsKorean]);
   const [noSongIdle, setNoSongIdle] = useState(false);
   useEffect(() => {
     setNoSongIdle(false);

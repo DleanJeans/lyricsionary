@@ -5,7 +5,7 @@ import ProfileSetup from './src/components/ProfileSetup';
 import LaunchLoading from './src/components/LaunchLoading';
 import { profileSetupNeeded, type SetupStart } from './src/services/profileSetup';
 import { watchLearningLanguages } from './src/utils/learningLanguages';
-import { watchRussianAlphabet } from './src/utils/russianAlphabet';
+import { watchAlphabetSettings } from './src/utils/alphabetSetting';
 import LevelUpHost from './src/components/LevelUpHost';
 import LoadTimerPopup from './src/components/LoadTimerPopup';
 void initLoadTimer();
@@ -368,7 +368,7 @@ function AppContent() {
         track('Learn from', watchLearnFrom),
         track('learning languages', watchLearningLanguages),
         track('known languages', () => watchKnownLanguages(() => useStore.getState().refreshIgnoredWords())),
-        track('Russian alphabet', watchRussianAlphabet),
+        track('alphabets', watchAlphabetSettings),
         track('activity', loadActivity),
         track('books', () => useBooks.getState().loadBooks()),
         track('snippets', () => useSnippets.getState().loadSnippets()),

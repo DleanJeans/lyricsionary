@@ -2,26 +2,28 @@ import { Ionicons } from '@expo/vector-icons';
 import React, { useState } from 'react';
 import { StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Colors, Tint } from '../constants/theme';
-import { hasRussianVoice, useLetters } from '../hooks/useLetters';
-import { RUSSIAN_LESSONS } from '../languages/russianAlphabet';
-import { ALPHABET, knownLetters, nextLesson } from '../utils/letters';
+import { hasAlphabetVoice, useLetters } from '../hooks/useLetters';
+import type { Alphabet } from '../languages/alphabets';
+import { knownLetters, nextLesson } from '../utils/letters';
 import AlphabetModal from './AlphabetModal';
 import ProgressRing from './ProgressRing';
 import { Text } from './Text';
 
 /** Review setup's row for the letters, with its own due count and tick, and the next lesson's button (LYR-611) */
-export default function LettersReviewRow({ due, on, onToggle, divider }: { due: number; on: boolean; onToggle: () => void; divider: boolean }) {
+export default function LettersReviewRow({ alphabet, due, on, onToggle, divider }: { alphabet: Alphabet; due: number; on: boolean; onToggle: () => void; divider: boolean }) {
   const progress = useLetters();
   const [open, setOpen] = useState<'grid' | 'lesson' | null>(null);
-  const known = knownLetters(progress, hasRussianVoice());
-  const lesson = nextLesson(progress);
+  const total = alphabet.all.length;
+  const known = knownLetters(alphabet, progress, hasAlphabetVoice(alphabet));
+  const lesson = nextLesson(alphabet, progress);
+  const name = `${alphabet.language} letters`;
   const checked = on && due > 0;
   return (
     <View style={[divider && styles.divider, checked && { backgroundColor: Tint.selected }]}>
       <View style={styles.row}>
-        <TouchableOpacity onPress={() => setOpen('grid')} accessibilityRole="button" accessibilityLabel="All Russian letters">
-          <ProgressRing size={36} thickness={3} percent={(known / ALPHABET.length) * 100} accessibilityLabel={`${known} of ${ALPHABET.length} letters known`}>
-            <Text style={styles.mark}>Я</Text>
+        <TouchableOpacity onPress={() => setOpen('grid')} accessibilityRole="button" accessibilityLabel={`All ${name}`}>
+          <ProgressRing size={36} thickness={3} percent={(known / total) * 100} accessibilityLabel={`${known} of ${total} letters known`}>
+            <Text style={styles.mark}>{alphabet.mark}</Text>
           </ProgressRing>
         </TouchableOpacity>
         <TouchableOpacity
@@ -29,11 +31,11 @@ export default function LettersReviewRow({ due, on, onToggle, divider }: { due: 
           onPress={due ? onToggle : () => setOpen('grid')}
           accessibilityRole={due ? 'checkbox' : 'button'}
           accessibilityState={due ? { checked } : undefined}
-          accessibilityLabel={`Russian letters, ${due} due`}
+          accessibilityLabel={`${name}, ${due} due`}
         >
           <View style={{ flex: 1, minWidth: 0 }}>
-            <Text style={styles.name}>Russian letters</Text>
-            <Text style={styles.sub}>{`${known} of ${ALPHABET.length} known`}</Text>
+            <Text style={styles.name}>{name}</Text>
+            <Text style={styles.sub}>{`${known} of ${total} known`}</Text>
           </View>
           <Text style={styles.due}>
             {checked && <Text style={styles.count}>{`${due} / `}</Text>}
@@ -45,11 +47,11 @@ export default function LettersReviewRow({ due, on, onToggle, divider }: { due: 
       {lesson >= 0 && (
         <TouchableOpacity style={styles.lesson} onPress={() => setOpen('lesson')} accessibilityRole="button" accessibilityLabel={`Lesson ${lesson + 1}`}>
           <Text style={styles.lessonText}>{`Lesson ${lesson + 1}`}</Text>
-          <Text style={styles.lessonLetters}>{[...RUSSIAN_LESSONS[lesson].letters].join(' ')}</Text>
+          <Text style={styles.lessonLetters}>{[...alphabet.lessons[lesson].letters].join(' ')}</Text>
           <Ionicons name="chevron-forward" size={16} color={Colors.primaryLight} />
         </TouchableOpacity>
       )}
-      <AlphabetModal visible={!!open} startLesson={open === 'lesson'} onClose={() => setOpen(null)} />
+      <AlphabetModal alphabet={alphabet} visible={!!open} startLesson={open === 'lesson'} onClose={() => setOpen(null)} />
     </View>
   );
 }

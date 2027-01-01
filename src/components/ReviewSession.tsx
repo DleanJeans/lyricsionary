@@ -105,8 +105,9 @@ import { GoalButton, GoalLine } from './ReviewGoal';
 import LetterRound from './LetterRound';
 import LetterResults, { type LetterResult } from './LetterResults';
 import LettersReviewRow from './LettersReviewRow';
-import { hasRussianVoice, useLetters, useShowsLetters } from '../hooks/useLetters';
-import { dueLetters, knownLetters, letterStreakWords, typedInWords, type DueLetter } from '../utils/letters';
+import { hasAlphabetVoice, useLetters, useShowsLetters } from '../hooks/useLetters';
+import { alphabetOf, KOREAN, RUSSIAN, type Alphabet, type AlphabetId } from '../languages/alphabets';
+import { dueLetters, letterStreakWords, typedInWords, type DueLetter } from '../utils/letters';
 import { usePersistedState } from '../hooks/usePersistedState';
 import { hasVocabTest } from '../utils/vocabTest';
 import { sliderPositionOf, sliderValueAt } from '../utils/sliderScale';
@@ -452,12 +453,15 @@ export default function ReviewSession(props: ReviewSessionProps) {
   // A setup with no quiz built yet (Books', every due word in Songs' Learn) always asks, even for one
   // language: its quizzes are built for the count picked, not for every due word (LYR-290)
   const setupFirst = setupOnly({ byLanguage, builtItems: props.dueItems.length });
-  // The alphabet course's letters have a row of their own, ticked apart from the words (LYR-611), unless switched off (LYR-636)
+  // Each alphabet course's letters have a row of their own, ticked apart from the words (LYR-611), unless switched off (LYR-636)
   const letters = useLetters();
-  const [lettersShown] = useShowsLetters(letters);
-  const showLetters = !props.wordFilter && lettersShown;
-  // Russian asks too, even alone: the letters have their row in the setup (LYR-611)
-  const forLetters = showLetters && !props.startSize && languages.some((l) => languageKey(l) === 'russian');
+  const [russianShown] = useShowsLetters(RUSSIAN, letters);
+  const [koreanShown] = useShowsLetters(KOREAN, letters);
+  const courses = props.wordFilter ? [] : [...(russianShown ? [RUSSIAN] : []), ...(koreanShown ? [KOREAN] : [])];
+  const showLetters = courses.length > 0;
+  const courseFor = (language: string) => courses.find((c) => c.id === languageKey(language));
+  // Their languages ask too, even alone: the letters have their row in the setup (LYR-611)
+  const forLetters = !props.startSize && languages.some((l) => courseFor(l));
   // A setup with one language starts with it ticked
   const pickedSel = ticked ?? ((setupFirst || forLetters) && languages.length === 1 ? languages : []);
   const [sizePick, setSizePick] = useState<number>(10);
@@ -473,7 +477,7 @@ export default function ReviewSession(props: ReviewSessionProps) {
   const [skillsPicked, setSkillsPicked] = usePersistedState('@lyricsionary_review_skills', DEFAULT_REVIEW_SKILLS, isReviewSkills);
   const skills = skillFilter(skillsPicked);
   const [started, setStarted] = useState<{ items: ReviewItem[]; size: number; building?: { done: number; total: number } } | null>(null);
-  const [lettersTicked, setLettersTicked] = useState(false);
+  const [lettersTicked, setLettersTicked] = useState<AlphabetId[]>([]);
   // The letters' round, asked before the words; and how the last one went, shown on the words' Review done
   const [letterRound, setLetterRound] = useState<{ due: DueLetter[]; words: boolean } | null>(null);
   const [lettersDone, setLettersDone] = useState<{ results: LetterResult[]; startedAt: number } | null>(null);
@@ -589,8 +593,13 @@ export default function ReviewSession(props: ReviewSessionProps) {
   );
   // A language with nothing due can't be ticked, counted or started (LYR-199)
   const picked = pickedSel.filter((l) => counts[l] > 0);
-  const due = showLetters && skillsPicked.length ? dueLetters(letters, Date.now(), { skills, ear: hasRussianVoice(), fresh: typedInWords(allWords) }) : [];
-  const lettersOn = lettersTicked && due.length > 0;
+  const fresh = showLetters && skillsPicked.length ? typedInWords(allWords) : {};
+  const dueBy = Object.fromEntries(
+    courses.map((alphabet) => [alphabet.id, skillsPicked.length ? dueLetters(letters, Date.now(), { alphabet, skills, ear: hasAlphabetVoice(alphabet), fresh }) : []])
+  ) as Partial<Record<AlphabetId, DueLetter[]>>;
+  // The ticked courses' due letters, one course after another
+  const due = courses.flatMap((c) => (lettersTicked.includes(c.id) ? dueBy[c.id]! : []));
+  const lettersOn = due.length > 0;
   // No ticked skill means nothing to ask, so Start review is off
   const canStart = (picked.length > 0 || lettersOn) && skillsPicked.length > 0;
   const total = picked.reduce((sum, l) => sum + counts[l], 0);
@@ -735,6 +744,15 @@ export default function ReviewSession(props: ReviewSessionProps) {
   const optionsLabel = setupOptionsLabel(skillsPicked, most, priority.saved);
   // Wide enough: the languages on the left and everything else beside them, with nothing folded or docked (LYR-652)
   const columns = setupWidth >= SETUP_COLUMNS_MIN;
+  const lettersRow = (alphabet: Alphabet, divider: boolean) => (
+    <LettersReviewRow
+      alphabet={alphabet}
+      due={dueBy[alphabet.id]?.length ?? 0}
+      on={lettersTicked.includes(alphabet.id)}
+      onToggle={() => setLettersTicked((ids) => (ids.includes(alphabet.id) ? ids.filter((id) => id !== alphabet.id) : [...ids, alphabet.id]))}
+      divider={divider}
+    />
+  );
   const languageList = (
     <>
       {!languages.length && !showLetters && !!props.emptyText && (
@@ -795,13 +813,13 @@ export default function ReviewSession(props: ReviewSessionProps) {
                 </Collapse>
               )}
             </TouchableOpacity>
-            {showLetters && languageKey(lang) === 'russian' && <LettersReviewRow due={due.length} on={lettersTicked} onToggle={() => setLettersTicked(!lettersTicked)} divider />}
+            {courseFor(lang) && lettersRow(courseFor(lang)!, true)}
             </React.Fragment>
           );
         })}
-        {showLetters && !languages.some((l) => languageKey(l) === 'russian') && (
-          <LettersReviewRow due={due.length} on={lettersTicked} onToggle={() => setLettersTicked(!lettersTicked)} divider={languages.length > 0} />
-        )}
+        {courses
+          .filter((c) => !languages.some((l) => languageKey(l) === c.id))
+          .map((c, i) => <React.Fragment key={c.id}>{lettersRow(c, languages.length > 0 || i > 0)}</React.Fragment>)}
       </View>
     </>
   );
@@ -1510,7 +1528,7 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
         ? goalsMetBy(
             [...roundStartWords.current, ...letterStreakWords(letters, letterRound?.startedAt)],
             [...words, ...letterStreakWords(letters)],
-            [...new Set([...firstTries.map((it) => it.entry.language), ...(letterRound ? ['Russian'] : [])])],
+            [...new Set([...firstTries.map((it) => it.entry.language), ...(letterRound?.results.map((r) => alphabetOf(r.letter).language) ?? [])])],
             streakGoals,
             hiddenStreaks,
             Date.now()
@@ -1776,7 +1794,7 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
             ) : finished && onDone ? null : finished ? (
               <View style={[styles.summary, { paddingBottom: 8 }]}>
                 {until && toStep && untilEnd && <ReachEnd target={until} progress={untilEnd.progress} left={toStep} asked={firstTries.length + doneBefore} next={untilEnd.next} />}
-                {letterRound && <LetterResults results={letterRound.results} known={knownLetters(letters, hasRussianVoice())} />}
+                {letterRound && <LetterResults results={letterRound.results} />}
                 <ReviewDoneView
                   right={right}
                   total={firstTries.length}

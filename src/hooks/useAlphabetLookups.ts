@@ -1,14 +1,14 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { dictionarySpelling } from '../languages/russianAlphabet';
+import type { Alphabet } from '../languages/alphabets';
 import { useStore } from '../store/useStore';
 import { getPreloadedWord, hasPreloadedIpa, isPreloadedIpaLoaded, loadPreloadedIpa, preloadedIpaKey } from '../utils/preloadedIpa';
-import { russianLookup, savedRussianWords } from '../utils/russianLookup';
+import { alphabetLookup, savedAlphabetWords } from '../utils/alphabetLookup';
 import { useBookPreload } from './useBookPreload';
 
-const RUSSIAN = ['Russian'];
+const LANGUAGES = { russian: ['Russian'], korean: ['Korean'] };
 const NOBODY = () => false;
 
-export interface RussianLookup {
+export interface AlphabetLookup {
   ipa?: string;
   meaning?: string;
   /** Still being looked up */
@@ -16,14 +16,14 @@ export interface RussianLookup {
 }
 
 /**
- * IPA and meanings of Russian words in the alphabet course: the saved word's, else read from Wiktionary for the
+ * IPA and meanings of words in an alphabet course: the saved word's, else read from Wiktionary for the
  * ones on screen and kept, as Learn does for a song's words. `paragraphs` has each row's words, as dictionaries
  * spell them; `stamp` changes whenever a lookup may answer differently
  */
-export function useRussianLookups(paragraphs: string[][], visible: { from: number; to: number } | null) {
+export function useAlphabetLookups(alphabet: Alphabet, paragraphs: string[][], visible: { from: number; to: number } | null) {
   const showIpaBrackets = useStore((s) => s.showIpaBrackets);
   const words = useStore((s) => s.words);
-  const saved = useMemo(() => savedRussianWords(words), [words]);
+  const saved = useMemo(() => savedAlphabetWords(alphabet, words), [alphabet, words]);
 
   const [cacheLoaded, setCacheLoaded] = useState(isPreloadedIpaLoaded);
   useEffect(() => {
@@ -32,13 +32,13 @@ export function useRussianLookups(paragraphs: string[][], visible: { from: numbe
     return () => { open = false; };
   }, [cacheLoaded]);
   const isSaved = useCallback((word: string) => { const s = saved.get(word); return !!s?.ipa && !!s.meaning; }, [saved]);
-  const { version } = useBookPreload({ paragraphs, visible, languages: RUSSIAN, enabled: cacheLoaded, isSaved, isQuiet: NOBODY, isKnown: NOBODY });
+  const { version } = useBookPreload({ paragraphs, visible, languages: LANGUAGES[alphabet.id], enabled: cacheLoaded, isSaved, isQuiet: NOBODY, isKnown: NOBODY });
 
-  const lookUp = (word: string): RussianLookup => {
-    const spelled = dictionarySpelling(word);
+  const lookUp = (word: string): AlphabetLookup => {
+    const spelled = alphabet.spelling(word);
     return {
-      ...russianLookup(saved, spelled, getPreloadedWord('Russian', spelled), showIpaBrackets),
-      loading: !hasPreloadedIpa(preloadedIpaKey('Russian', spelled)),
+      ...alphabetLookup(saved, spelled, getPreloadedWord(alphabet.language, spelled), showIpaBrackets),
+      loading: !hasPreloadedIpa(preloadedIpaKey(alphabet.language, spelled)),
     };
   };
   return { lookUp, stamp: `${version}|${cacheLoaded}|${showIpaBrackets}` };

@@ -1,8 +1,8 @@
 import { readFileSync } from 'fs';
+import { RUSSIAN } from '../src/languages/alphabets';
 import { dictionarySpelling, RUSSIAN_LESSONS, RUSSIAN_LETTERS } from '../src/languages/russianAlphabet';
 import { goalStreak, dailyWordCounts } from '../src/utils/languageStreaks';
 import {
-  ALPHABET,
   answerLetter,
   dueLetters,
   introduceLetters,
@@ -23,10 +23,11 @@ import {
   type LetterProgress,
 } from '../src/utils/letters';
 import { wordsToPreload } from '../src/hooks/useBookPreload';
-import { russianLookup, savedRussianWords } from '../src/utils/russianLookup';
+import { alphabetLookup, savedAlphabetWords } from '../src/utils/alphabetLookup';
 import { SYNCED_KEYS } from '../src/services/sync/records';
 import type { WordEntry } from '../src/types';
 
+const ALPHABET = RUSSIAN.all;
 const common: string[] = require('../src/data/vocabTest/ru.json').words;
 const NOW = new Date(2026, 11, 28, 12).getTime();
 
@@ -51,7 +52,7 @@ describe('Russian alphabet course', () => {
   it('counts readable words among the 1,000 most common only, as the course says', () => {
     // The hook reads storage and stores, so its list is checked in the text
     const source = readFileSync('src/hooks/useLetters.ts', 'utf8');
-    expect(source).toContain('commonRussianWords = COMMON.slice(0, 1000)');
+    expect(source).toContain('COMMON[alphabet.id]().slice(0, 1000)');
     expect(readableCount(common.slice(0, 1000), new Set('акмот'))).toBe(13);
   });
 
@@ -85,35 +86,35 @@ describe('Russian alphabet course', () => {
 
   it('asks a letter its four quizzes, 4 hours apart, then checks it after 30 days', () => {
     let p: LetterProgress = introduceLetters({}, ['р'], NOW);
-    expect(dueLetters(p, NOW, { ear: true })).toEqual([]);
+    expect(dueLetters(p, NOW, { alphabet: RUSSIAN, ear: true })).toEqual([]);
     let at = NOW;
     for (const quiz of ['sound', 'ear', 'word', 'typed'] as const) {
       at += LETTER_WAIT_MS;
-      expect(dueLetters(p, at, { ear: true })).toEqual([{ letter: 'р', quiz }]);
+      expect(dueLetters(p, at, { alphabet: RUSSIAN, ear: true })).toEqual([{ letter: 'р', quiz }]);
       p = answerLetter(p, 'р', quiz, true, at);
     }
     expect(isKnownLetter(p.р, true)).toBe(true);
-    expect(dueLetters(p, at + LETTER_CHECK_MS - 1, { ear: true })).toEqual([]);
-    expect(dueLetters(p, at + LETTER_CHECK_MS, { ear: true })).toEqual([{ letter: 'р', quiz: 'typed' }]);
+    expect(dueLetters(p, at + LETTER_CHECK_MS - 1, { alphabet: RUSSIAN, ear: true })).toEqual([]);
+    expect(dueLetters(p, at + LETTER_CHECK_MS, { alphabet: RUSSIAN, ear: true })).toEqual([{ letter: 'р', quiz: 'typed' }]);
     // Typed right in a word meanwhile: no check needed yet
-    expect(dueLetters(p, at + LETTER_CHECK_MS, { ear: true, fresh: { р: at + 1000 } })).toEqual([]);
+    expect(dueLetters(p, at + LETTER_CHECK_MS, { alphabet: RUSSIAN, ear: true, fresh: { р: at + 1000 } })).toEqual([]);
     // A miss is asked again at once
     const missed = answerLetter(p, 'р', 'typed', false, at + LETTER_CHECK_MS);
-    expect(dueLetters(missed, at + LETTER_CHECK_MS, { ear: true })).toEqual([{ letter: 'р', quiz: 'typed' }]);
+    expect(dueLetters(missed, at + LETTER_CHECK_MS, { alphabet: RUSSIAN, ear: true })).toEqual([{ letter: 'р', quiz: 'typed' }]);
   });
 
   it('skips By ear without a voice and follows the ticked skills', () => {
     const p = answerLetter({}, 'а', 'sound', true, NOW);
     const later = NOW + LETTER_WAIT_MS;
-    expect(dueLetters(p, later, { ear: false })[0].quiz).toBe('word');
-    expect(dueLetters(p, later, { ear: true, skills: ['writing'] })[0].quiz).toBe('typed');
-    expect(dueLetters(p, later, { ear: true, skills: ['speaking'] })).toEqual([]);
+    expect(dueLetters(p, later, { alphabet: RUSSIAN, ear: false })[0].quiz).toBe('word');
+    expect(dueLetters(p, later, { alphabet: RUSSIAN, ear: true, skills: ['writing'] })[0].quiz).toBe('typed');
+    expect(dueLetters(p, later, { alphabet: RUSSIAN, ear: true, skills: ['speaking'] })).toEqual([]);
   });
 
   it('marks letters already known, to be checked once by typing', () => {
     const p = markKnownLetters({}, ['а', 'к'], NOW);
-    expect(dueLetters(p, NOW, { ear: true }).map((d) => d.quiz)).toEqual(['typed', 'typed']);
-    expect(nextLesson(p)).toBe(0);
+    expect(dueLetters(p, NOW, { alphabet: RUSSIAN, ear: true }).map((d) => d.quiz)).toEqual(['typed', 'typed']);
+    expect(nextLesson(RUSSIAN, p)).toBe(0);
   });
 
   it('counts a letter like a word for the goal and streak', () => {
@@ -165,11 +166,11 @@ describe('IPA on a letter card and in the word list', () => {
   });
 
   it('shows the saved word\'s IPA, else the one from Wiktionary, with or without brackets', () => {
-    const saved = savedRussianWords([{ word: 'Сон', language: 'Russian', pronunciation: '[son]' } as WordEntry]);
-    expect(russianLookup(saved, 'сон', { ipa: '[other]', definition: 'sleep' }, true)).toEqual({ ipa: '[son]', meaning: 'sleep' });
-    expect(russianLookup(saved, 'сон', undefined, false).ipa).toBe('son');
-    expect(russianLookup(saved, 'дом', { ipa: 'dom' }, true).ipa).toBe('/dom/');
-    expect(russianLookup(saved, 'дом', { ipa: '' }, true).ipa).toBeUndefined();
+    const saved = savedAlphabetWords(RUSSIAN, [{ word: 'Сон', language: 'Russian', pronunciation: '[son]' } as WordEntry]);
+    expect(alphabetLookup(saved, 'сон', { ipa: '[other]', definition: 'sleep' }, true)).toEqual({ ipa: '[son]', meaning: 'sleep' });
+    expect(alphabetLookup(saved, 'сон', undefined, false).ipa).toBe('son');
+    expect(alphabetLookup(saved, 'дом', { ipa: 'dom' }, true).ipa).toBe('/dom/');
+    expect(alphabetLookup(saved, 'дом', { ipa: '' }, true).ipa).toBeUndefined();
   });
 });
 

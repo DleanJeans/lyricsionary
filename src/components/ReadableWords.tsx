@@ -1,10 +1,10 @@
 import React, { memo, useMemo, useRef, useState } from 'react';
 import { StyleSheet, View, type ViewToken } from 'react-native';
 import { Colors } from '../constants/theme';
-import { commonRussianWords, hasRussianVoice } from '../hooks/useLetters';
-import { useRussianLookups } from '../hooks/useRussianLookups';
-import { dictionarySpelling } from '../languages/russianAlphabet';
-import { ALPHABET, letterStage, metLetters, splitByLetters, type LetterProgress, type LetterStage } from '../utils/letters';
+import { useAlphabetLookups } from '../hooks/useAlphabetLookups';
+import { commonWords, hasAlphabetVoice } from '../hooks/useLetters';
+import type { Alphabet } from '../languages/alphabets';
+import { letterStage, metLetters, splitByLetters, type LetterProgress, type LetterStage } from '../utils/letters';
 import Bone from './Bone';
 import LetterSpeaker from './LetterSpeaker';
 import PageList from './PageList';
@@ -18,12 +18,15 @@ const STAGES: LetterStage[] = ['known', 'learning', 'new'];
 type Item = { word: string } | { title: string; count: number };
 type Tab = 'readable' | 'partly';
 
+const weakest = (stages: LetterStage[]): LetterStage => (stages.includes('new') ? 'new' : stages.includes('learning') ? 'learning' : 'known');
+
 const plural = (n: number) => `${n} ${n === 1 ? 'word' : 'words'}`;
 const partTitle = (missing: 1 | 2 | 3) => (missing === 3 ? '3 or more letters to go' : missing === 1 ? '1 letter to go' : '2 letters to go');
 const keyOf = (item: Item) => ('word' in item ? item.word : item.title);
 
 /** One word: its letters colored by how well they're known, its IPA and meaning, and its sound */
-const WordRow = memo(function WordRow({ word, ipa, meaning, loading, stages, speaker }: {
+const WordRow = memo(function WordRow({ alphabet, word, ipa, meaning, loading, stages, speaker }: {
+  alphabet: Alphabet;
   word: string;
   ipa?: string;
   meaning?: string;
@@ -38,14 +41,15 @@ const WordRow = memo(function WordRow({ word, ipa, meaning, loading, stages, spe
         <View style={styles.top}>
           <Text style={styles.word} accessibilityLabel={word}>
             {[...word].map((c, i) => (
-              <Text key={i} style={[styles.word, { color: STAGE_COLOR[stages.get(c) ?? 'new'] }]}>{c}</Text>
+              // A Korean block takes the color of its weakest letter
+              <Text key={i} style={[styles.word, { color: STAGE_COLOR[weakest(alphabet.lettersOf(c).map((l) => stages.get(l) ?? 'new'))] }]}>{c}</Text>
             ))}
           </Text>
           {ipa ? <Text style={styles.ipa}>{ipa}</Text> : loading ? <Bone style={styles.ipaBone} /> : null}
         </View>
         {meaning ? <Text style={styles.meaning}>{meaning}</Text> : loading ? <Bone style={styles.meaningBone} /> : <Text style={styles.meaning}>No meaning to show</Text>}
       </View>
-      {speaker && <LetterSpeaker text={dictionarySpelling(word)} size={44} label={`Hear ${word}`} plain />}
+      {speaker && <LetterSpeaker text={alphabet.spelling(word)} code={alphabet.code} size={44} label={`Hear ${word}`} plain />}
     </View>
   );
 });
@@ -55,11 +59,11 @@ const WordRow = memo(function WordRow({ word, ipa, meaning, loading, stages, spe
  * by how many letters they still need. IPA and meanings are the saved word's, else read from Wiktionary for the rows
  * on screen and kept, as Learn does for a song's words
  */
-export default function ReadableWords({ progress }: { progress: LetterProgress }) {
-  const ear = hasRussianVoice();
+export default function ReadableWords({ alphabet, progress }: { alphabet: Alphabet; progress: LetterProgress }) {
+  const ear = hasAlphabetVoice(alphabet);
   const [tab, setTab] = useState<Tab>('readable');
-  const parts = useMemo(() => splitByLetters(commonRussianWords, metLetters(progress)), [progress]);
-  const stages = useMemo(() => new Map(ALPHABET.map((c) => [c, letterStage(progress[c], ear)])), [progress, ear]);
+  const parts = useMemo(() => splitByLetters(commonWords(alphabet), metLetters(progress)), [alphabet, progress]);
+  const stages = useMemo(() => new Map(alphabet.all.map((c) => [c, letterStage(progress[c], ear)])), [alphabet, progress, ear]);
   const items = useMemo<Item[]>(
     () => (tab === 'readable' ? parts.readable.map((word) => ({ word })) : parts.partly.flatMap((p) => [{ title: partTitle(p.missing), count: p.words.length }, ...p.words.map((word) => ({ word }))])),
     [parts, tab]
@@ -72,8 +76,8 @@ export default function ReadableWords({ progress }: { progress: LetterProgress }
     const at = viewableItems.flatMap((v) => (v.index === null || v.index === undefined ? [] : [v.index]));
     if (at.length) setVisible({ from: Math.min(...at), to: Math.max(...at) });
   }).current;
-  const paragraphs = useMemo(() => items.map((item) => ('word' in item ? [dictionarySpelling(item.word)] : [])), [items]);
-  const { lookUp, stamp } = useRussianLookups(paragraphs, visible);
+  const paragraphs = useMemo(() => items.map((item) => ('word' in item ? [alphabet.spelling(item.word)] : [])), [alphabet, items]);
+  const { lookUp, stamp } = useAlphabetLookups(alphabet, paragraphs, visible);
 
   const renderItem = ({ item }: { item: Item }) => {
     if ('title' in item) {
@@ -87,6 +91,7 @@ export default function ReadableWords({ progress }: { progress: LetterProgress }
     const { ipa, meaning, loading } = lookUp(item.word);
     return (
       <WordRow
+        alphabet={alphabet}
         word={item.word}
         ipa={ipa}
         meaning={meaning}
@@ -112,7 +117,7 @@ export default function ReadableWords({ progress }: { progress: LetterProgress }
         <View style={styles.legend}>
           {STAGES.map((stage) => (
             <Text key={stage} style={styles.legendText}>
-              <Text style={[styles.legendLetter, { color: STAGE_COLOR[stage] }]}>а</Text>
+              <Text style={[styles.legendLetter, { color: STAGE_COLOR[stage] }]}>{alphabet.sample}</Text>
               {` ${STAGE_NAME[stage]}`}
             </Text>
           ))}

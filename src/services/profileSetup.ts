@@ -7,7 +7,7 @@ import { currentLearnFrom, LEARN_FROM_KEY } from '../utils/learnFrom';
 import { currentLearningLanguages, LEARNING_LANGUAGES_KEY } from '../utils/learningLanguages';
 import { isNativeLanguageList, NATIVE_LANGUAGES_KEY } from '../utils/nativeLanguages';
 import { deviceLanguage, isEmptyProfile, PROFILE_SETUP_KEY } from '../utils/profileSetup';
-import { RUSSIAN_ALPHABET_KEY } from '../utils/russianAlphabet';
+import { ALPHABET_KEYS } from '../utils/alphabetSetting';
 import { setProfileNative } from './profiles/list';
 import { openProfile } from './profiles/openProfile';
 import { MAIN_PROFILE } from './profiles/types';
@@ -68,6 +68,7 @@ export interface SetupAnswers {
   native: string;
   learning: string[];
   russianAlphabet: boolean;
+  koreanAlphabet: boolean;
 }
 
 /** Saves the setup's answers, or only that it was asked when it's skipped or a sync brought everything */
@@ -76,14 +77,15 @@ export async function finishProfileSetup(answers?: SetupAnswers): Promise<void> 
   const before = answers ? await savedNative() : [];
   const saves = [setPersistedState(PROFILE_SETUP_KEY, true)];
   if (answers) {
-    const { native, learning, russianAlphabet } = answers;
+    const { native, learning, russianAlphabet, koreanAlphabet } = answers;
     saves.push(
       setPersistedState(NATIVE_LANGUAGES_KEY, [native, ...before.filter((l) => l !== native)]),
       setPersistedState(LEARN_FROM_KEY, { ...currentLearnFrom(), default: native }),
       setPersistedState(LEARNING_LANGUAGES_KEY, learning),
       setProfileNative(native).catch((e) => console.warn("The profile's language wasn't saved in the list", e)),
     );
-    if (learning.includes('Russian')) saves.push(setPersistedState(RUSSIAN_ALPHABET_KEY, russianAlphabet));
+    if (learning.includes('Russian')) saves.push(setPersistedState(ALPHABET_KEYS.russian, russianAlphabet));
+    if (learning.includes('Korean')) saves.push(setPersistedState(ALPHABET_KEYS.korean, koreanAlphabet));
   }
   void flushWrites();
   await Promise.all(saves);

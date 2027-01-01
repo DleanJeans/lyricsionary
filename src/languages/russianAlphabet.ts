@@ -1,4 +1,4 @@
-// The Russian alphabet course (LYR-611): its letters, lessons and sounds. Another alphabet would be a file like this one.
+// The Russian alphabet course (LYR-611): its letters, lessons and sounds. alphabets.ts has what tells it from the others.
 
 export interface Letter {
   /** As Learn's romanized line writes it */
@@ -14,6 +14,13 @@ export interface Letter {
   meaning: string;
   /** The options it's asked against */
   near: string;
+  /** The answer to "What sound is this?" and the letter grid's label, where `latin` isn't it */
+  says?: string;
+  tile?: string;
+  /** Said after `ipa` on the letter's card */
+  ipaMore?: string;
+  /** Hangul consonants: the sound at the bottom of a block */
+  last?: string;
 }
 
 const L = (latin: string, ipa: string, like: string, word: string, meaning: string, near: string, note?: string): Letter => ({ latin, ipa, like, word, meaning, near, note });
@@ -50,8 +57,8 @@ export const RUSSIAN_LETTERS: Record<string, Letter> = {
   щ: L('shch', '/ɕː/', 'a long, soft sh', 'ещё', 'still, more', 'шчц', 'ш with a tail, and softer'),
   ц: L('ts', '/t͡s/', 'ts in sits', 'улица', 'street', 'чсщ'),
   ы: L('y', '/ɨ/', 'i, further back', 'ты', 'you', 'иьу', 'No English twin: i with the tongue pulled back'),
-  ь: L('soft', '/ʲ/', 'no sound', 'ночь', 'night', 'ъыб', 'Softens the consonant before it'),
-  ъ: L('break', '', 'no sound', 'объект', 'object', 'ьыб', 'A tiny break before е, ё, ю or я'),
+  ь: { ...L('soft', '/ʲ/', 'no sound', 'ночь', 'night', 'ъыб', 'Softens the consonant before it'), says: 'softens', tile: 'soft' },
+  ъ: { ...L('break', '', 'no sound', 'объект', 'object', 'ьыб', 'A tiny break before е, ё, ю or я'), says: 'a tiny break', tile: 'break' },
 };
 
 /** Look-alikes first, so the letters that can already be read come before the ones that fool */

@@ -1,15 +1,13 @@
 // The alphabet course's progress and quizzes (LYR-611). Letters are never words: they're saved apart, in each
 // profile, and never touch Words, the CEFR level, word counts, word scores or Anki. They only count, like a word,
 // for the day's goal and the streak.
-import { RUSSIAN_LESSONS, RUSSIAN_LETTERS, russianSyllable } from '../languages/russianAlphabet';
+import { ALPHABETS, alphabetOf, alphabetOfWord, type Alphabet } from '../languages/alphabets';
 import { languageKey } from '../constants/languages';
 import type { WordEntry } from '../types';
 import { shuffle } from './shuffle';
 import { skillType, type Skill } from './skills';
 
 export const LETTERS_KEY = '@lyricsionary_letters';
-
-export const ALPHABET = RUSSIAN_LESSONS.flatMap((l) => [...l.letters]);
 
 export type LetterQuiz = 'sound' | 'ear' | 'word' | 'typed';
 /** The four steps to a known letter, easiest first */
@@ -41,21 +39,24 @@ export const isLetterProgress = (value: unknown): value is LetterProgress =>
   !Array.isArray(value) &&
   Object.values(value).every((s: any) => !!s && Array.isArray(s.got) && typeof s.due === 'number' && typeof s.at === 'number');
 
-/** `ear`: the device has a Russian voice. Without one By ear is skipped */
+/** `ear`: the device has the language's voice. Without one By ear is skipped */
 export const isKnownLetter = (state: LetterState | undefined, ear: boolean) =>
   !!state && LETTER_QUIZZES.every((q) => state.got.includes(q) || (q === 'ear' && !ear));
 
-export const knownLetters = (progress: LetterProgress, ear: boolean) => ALPHABET.filter((c) => isKnownLetter(progress[c], ear)).length;
+export const knownLetters = (alphabet: Alphabet, progress: LetterProgress, ear: boolean) => alphabet.all.filter((c) => isKnownLetter(progress[c], ear)).length;
 
 /** The next lesson to take: the first with a letter not met yet; -1 once all are */
-export const nextLesson = (progress: LetterProgress) => RUSSIAN_LESSONS.findIndex((l) => [...l.letters].some((c) => !progress[c]));
+export const nextLesson = (alphabet: Alphabet, progress: LetterProgress) => alphabet.lessons.findIndex((l) => [...l.letters].some((c) => !progress[c]));
 
 /** Lessons met: letters are met in order, so what can be read grows with them */
-export const metLetters = (progress: LetterProgress) => new Set(ALPHABET.filter((c) => progress[c]));
+export const metLetters = (progress: LetterProgress) => new Set(Object.keys(progress));
 
-/** How many of the common words (two letters or more) can be read with these letters */
+/** How many of the common words (two letters or more in Russian) can be read with these letters */
 export const readableCount = (words: readonly string[], letters: Set<string>) =>
-  words.filter((w) => w.length > 1 && [...w].every((c) => letters.has(c))).length;
+  words.filter((w) => {
+    const alphabet = alphabetOfWord(w);
+    return w.length >= alphabet.shortest && alphabet.lettersOf(w).every((c) => letters.has(c));
+  }).length;
 
 /** A letter's color in the word list: known, met but not known yet, or not met */
 export type LetterStage = 'known' | 'learning' | 'new';
@@ -71,8 +72,9 @@ export interface WordsByLetters {
 export function splitByLetters(words: readonly string[], letters: Set<string>): WordsByLetters {
   const parts: string[][] = [[], [], [], []];
   for (const w of words) {
-    if (w.length < 2) continue;
-    parts[Math.min(3, new Set([...w].filter((c) => !letters.has(c))).size)].push(w);
+    const alphabet = alphabetOfWord(w);
+    if (w.length < alphabet.shortest) continue;
+    parts[Math.min(3, new Set(alphabet.lettersOf(w).filter((c) => !letters.has(c))).size)].push(w);
   }
   return { readable: parts[0], partly: ([1, 2, 3] as const).filter((n) => parts[n].length).map((n) => ({ missing: n, words: parts[n] })) };
 }
@@ -101,24 +103,25 @@ export function answerLetter(progress: LetterProgress, letter: string, quiz: Let
 /** Reading a word right counts for every letter met in it */
 export function readRight(progress: LetterProgress, word: string, now: number): LetterProgress {
   const next = { ...progress };
-  for (const c of new Set(word)) {
+  for (const c of new Set(alphabetOfWord(word).lettersOf(word))) {
     const state = next[c];
     if (state) next[c] = { ...state, got: [...new Set<LetterQuiz>([...state.got, 'word'])], at: now };
   }
   return next;
 }
 
-/** When each letter was last typed right inside a Russian word in Review, which keeps a known letter fresh */
+/** When each letter was last typed right inside a word of its language in Review, which keeps a known letter fresh */
 export function typedInWords(words: readonly WordEntry[]): Record<string, number> {
   const at: Record<string, number> = {};
   for (const w of words) {
-    if (!w.history?.length || languageKey(w.language) !== 'russian') continue;
+    const alphabet = w.history?.length ? ALPHABETS.find((a) => a.id === languageKey(w.language)) : undefined;
+    if (!alphabet) continue;
     let last = 0;
-    for (const e of w.history) {
+    for (const e of w.history!) {
       if (e.correct && e.type && e.at > last && skillType(e.type)?.skills.includes('writing')) last = e.at;
     }
     if (!last) continue;
-    for (const c of w.word.toLowerCase()) if (!(at[c] >= last)) at[c] = last;
+    for (const c of alphabet.lettersOf(w.word.toLowerCase())) if (!(at[c] >= last)) at[c] = last;
   }
   return at;
 }
@@ -129,6 +132,7 @@ export interface DueLetter {
 }
 
 export interface LetterAsk {
+  alphabet: Alphabet;
   /** The ticked skills; all when left out */
   skills?: readonly Skill[];
   ear: boolean;
@@ -136,9 +140,9 @@ export interface LetterAsk {
 }
 
 /** The letters due now, in the lessons' order, each with the quiz it's asked */
-export function dueLetters(progress: LetterProgress, now: number, { skills, ear, fresh = {} }: LetterAsk): DueLetter[] {
+export function dueLetters(progress: LetterProgress, now: number, { alphabet, skills, ear, fresh = {} }: LetterAsk): DueLetter[] {
   const asked = (q: LetterQuiz) => (ear || q !== 'ear') && (!skills || skills.includes(LETTER_QUIZ_SKILL[q]));
-  return ALPHABET.flatMap((letter) => {
+  return alphabet.all.flatMap((letter) => {
     const state = progress[letter];
     if (!state) return [];
     let quiz: LetterQuiz | undefined;
@@ -155,7 +159,7 @@ export function dueLetters(progress: LetterProgress, now: number, { skills, ear,
 export function letterStreakWords(progress: LetterProgress, before = Infinity): WordEntry[] {
   return Object.entries(progress).flatMap(([letter, state]) => {
     const history = (state.log ?? []).filter((e) => e.at < before).map((e) => ({ at: e.at, kind: 'meaning' as const, correct: e.right }));
-    return history.length ? [{ id: `letter:${letter}`, word: letter, language: 'Russian', pronunciation: '', contexts: [], lastLookedUp: 0, history }] : [];
+    return history.length ? [{ id: `letter:${letter}`, word: letter, language: alphabetOf(letter).language, pronunciation: '', contexts: [], lastLookedUp: 0, history }] : [];
   });
 }
 
@@ -183,64 +187,55 @@ export function mergeLetters(local: LetterProgress, remote: LetterProgress): Let
 export interface PracticeWord {
   word: string;
   meaning?: string;
-  /** Where it came from: the user's own words or lines, or the common Russian words */
+  /** Where it came from: the user's own words or lines, or the language's common words */
   own: boolean;
 }
 
 export interface WordSources {
-  /** Saved Russian words, with their meaning */
+  /** Saved words of the language, with their meaning */
   saved: { word: string; meaning?: string }[];
-  /** Russian lines from songs and snippets */
+  /** Its lines from songs and snippets */
   lines: string[];
   common: readonly string[];
 }
 
-const RUSSIAN_WORD = /^[а-яё]+$/;
-
-export const lineTokens = (line: string) => line.toLowerCase().split(/[^а-яё]+/).filter(Boolean);
+export const lineTokens = (line: string, alphabet: Alphabet) => line.toLowerCase().split(alphabet.between).filter(Boolean);
 
 /** A word to practise the letter in, made only of letters met (and it); the letter's own when none fits */
 export function practiceWord(letter: string, met: Set<string>, sources: WordSources, random = Math.random): PracticeWord {
-  const fits = (w: string) => w.length > 2 && w.length <= 8 && RUSSIAN_WORD.test(w) && w.includes(letter) && [...w].every((c) => c === letter || met.has(c));
+  const alphabet = alphabetOf(letter);
+  const fits = (w: string) => {
+    if (!alphabet.suits(w)) return false;
+    const letters = alphabet.lettersOf(w);
+    return letters.includes(letter) && letters.every((c) => c === letter || met.has(c));
+  };
   const pick = <T,>(list: T[]) => list[Math.floor(random() * list.length)];
   const saved = sources.saved.map((s) => ({ ...s, word: s.word.toLowerCase() })).filter((s) => fits(s.word));
   if (saved.length) return { ...pick(saved), own: true };
-  const sung = [...new Set(sources.lines.flatMap(lineTokens))].filter(fits);
+  const sung = [...new Set(sources.lines.flatMap((line) => lineTokens(line, alphabet)))].filter(fits);
   if (sung.length) return { word: pick(sung), own: true };
   const common = sources.common.filter(fits).slice(0, 12);
   if (common.length) return { word: pick(common), own: false };
-  return { word: RUSSIAN_LETTERS[letter].word, meaning: RUSSIAN_LETTERS[letter].meaning, own: false };
+  return { word: alphabet.letters[letter].word, meaning: alphabet.letters[letter].meaning, own: false };
 }
 
+/** A letter's sound, as an answer to pick */
 export const soundOf = (letter: string) => {
-  const { latin } = RUSSIAN_LETTERS[letter];
-  return latin === 'soft' ? 'softens' : latin === 'break' ? 'a tiny break' : latin;
+  const { latin, says } = alphabetOf(letter).letters[letter];
+  return says ?? latin;
 };
-
-const latinOf = (word: string) => [...word].map((c) => (c === 'ь' || c === 'ъ' ? '' : (RUSSIAN_LETTERS[c]?.latin ?? c))).join('');
-
-/** How a Latin reader misreads a look-alike */
-const LOOKS: Record<string, string> = { в: 'b', р: 'p', с: 'c', н: 'h', у: 'y', х: 'x', и: 'n', п: 'n', з: '3', я: 'r' };
 
 /** The word's romanization and three wrong ones */
 export function readOptions(word: string, random = Math.random): string[] {
-  const right = latinOf(word);
-  const wrong = new Set<string>();
-  const letters = [...word];
-  const swap = (at: number, to: string) => {
-    const read = letters.map((c, i) => (i === at ? to : latinOf(c))).join('');
-    if (read !== right) wrong.add(read);
-  };
-  letters.forEach((c, i) => LOOKS[c] && swap(i, LOOKS[c]));
-  letters.forEach((c, i) => {
-    for (const near of RUSSIAN_LETTERS[c]?.near ?? '') swap(i, latinOf(near));
-  });
+  const alphabet = alphabetOfWord(word);
+  const right = alphabet.latin(word);
+  const wrong = new Set(alphabet.misread(word).filter((read) => read !== right));
   return shuffle([right, ...shuffle([...wrong], random).slice(0, 3)], random);
 }
 
-export const letterOptions = (letter: string, random = Math.random) => shuffle([letter, ...RUSSIAN_LETTERS[letter].near], random);
+export const letterOptions = (letter: string, random = Math.random) => shuffle([letter, ...alphabetOf(letter).letters[letter].near], random);
 
-export const latinReading = latinOf;
+export const latinReading = (word: string) => alphabetOfWord(word).latin(word);
 
 /** What the voice says once a letter is picked for another: a wrong pick's sound first, then the right one */
-export const pickedSounds = (letter: string, picked: string): string[] => (picked === letter ? [letter] : [picked, letter]).map(russianSyllable);
+export const pickedSounds = (letter: string, picked: string): string[] => (picked === letter ? [letter] : [picked, letter]).map(alphabetOf(letter).say);

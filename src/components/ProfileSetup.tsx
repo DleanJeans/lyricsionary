@@ -8,14 +8,13 @@ import { Colors, ui } from '../constants/theme';
 import { useIsWide } from '../hooks/useLayout';
 import { useKeyboardUp } from '../hooks/useKeyboardUp';
 import { isLanguage } from '../languages';
-import { RUSSIAN_LESSONS } from '../languages/russianAlphabet';
+import { KOREAN, RUSSIAN, type AlphabetId } from '../languages/alphabets';
 import { canSignIn } from '../services/cloudAuth';
 import { finishProfileSetup, profileHasContent, syncedNative, type SetupStart } from '../services/profileSetup';
 import { signIn, useSyncStatus } from '../services/sync/cloudSync';
 import { appBack } from '../utils/appBack';
-import { ALPHABET } from '../utils/letters';
 import { fitScale, setupLanguages, startLabel } from '../utils/profileSetup';
-import { readsCyrillic } from '../utils/russianAlphabet';
+import { readsCyrillic } from '../utils/alphabetSetting';
 import { setupLines } from '../utils/setupLines';
 import { describeSyncProgress } from '../utils/syncProgress';
 import Collapse from './Collapse';
@@ -157,8 +156,11 @@ export default function ProfileSetup({ start, onDone }: { start: SetupStart; onD
   const [came, setCame] = useState<'first' | 'on' | 'back'>('first');
   const [native, setNative] = useState(start.native);
   const [learning, setLearning] = useState<string[]>([]);
-  const [alphabetPick, setAlphabetPick] = useState<boolean | null>(null);
-  const alphabet = alphabetPick ?? !readsCyrillic(native);
+  const [alphabetPicks, setAlphabetPicks] = useState<Partial<Record<AlphabetId, boolean>>>({});
+  const teaches = {
+    russian: alphabetPicks.russian ?? !readsCyrillic(native),
+    korean: alphabetPicks.korean ?? native !== 'Korean',
+  };
   const [query, setQuery] = useState('');
   const [searching, setSearching] = useState(false);
   const keyboardUp = useKeyboardUp();
@@ -239,20 +241,23 @@ export default function ProfileSetup({ start, onDone }: { start: SetupStart; onD
   );
 
   const languages = useMemo(() => setupLanguages(step, native, query), [step, native, query]);
-  const row = (language: (typeof languages)[number]) => (
-    <Row key={language.code} language={language} on={picks ? native === language.name : learning.includes(language.name)} several={!picks} half={columns} onPress={pick}>
-      {!picks && isLanguage(language.name, 'Russian') ? (
-        <View style={styles.alphabet}>
-          <SwitchRow
-            label="Teach me the alphabet"
-            hint={`${ALPHABET.length} letters in ${RUSSIAN_LESSONS.length} short lessons, asked in Review`}
-            value={alphabet}
-            onValueChange={setAlphabetPick}
-          />
-        </View>
-      ) : undefined}
-    </Row>
-  );
+  const row = (language: (typeof languages)[number]) => {
+    const course = picks ? undefined : [RUSSIAN, KOREAN].find((c) => isLanguage(language.name, c.language));
+    return (
+      <Row key={language.code} language={language} on={picks ? native === language.name : learning.includes(language.name)} several={!picks} half={columns} onPress={pick}>
+        {course ? (
+          <View style={styles.alphabet}>
+            <SwitchRow
+              label="Teach me the alphabet"
+              hint={`${course.all.length} letters in ${course.lessons.length} short lessons, asked in Review`}
+              value={teaches[course.id]}
+              onValueChange={(on) => setAlphabetPicks((p) => ({ ...p, [course.id]: on }))}
+            />
+          </View>
+        ) : undefined}
+      </Row>
+    );
+  };
 
   if (syncing) {
     const shown = describeSyncProgress(progress);
@@ -331,7 +336,7 @@ export default function ProfileSetup({ start, onDone }: { start: SetupStart; onD
             <TouchableOpacity
               style={[ui.button, wide && styles.nextWide, !picks && !learning.length && ui.disabled]}
               disabled={!picks && !learning.length}
-              onPress={() => (picks ? go('learn') : leave({ native, learning, russianAlphabet: alphabet }))}
+              onPress={() => (picks ? go('learn') : leave({ native, learning, russianAlphabet: teaches.russian, koreanAlphabet: teaches.korean }))}
               accessibilityRole="button"
               accessibilityState={{ disabled: !picks && !learning.length }}
             >

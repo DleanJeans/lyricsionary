@@ -3,11 +3,12 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Colors, ui } from '../constants/theme';
-import { hasRussianVoice, saveLetters, useLetters, useWordSources } from '../hooks/useLetters';
+import { hasAlphabetVoice, saveLetters, useLetters, useWordSources } from '../hooks/useLetters';
 import { usePersistedState } from '../hooks/usePersistedState';
+import { alphabetOf } from '../languages/alphabets';
 import { useStore } from '../store/useStore';
 import { HIDDEN_STREAKS_KEY, isHiddenStreaks, isStreakGoals, STREAK_GOALS_KEY } from '../utils/languageStreaks';
-import { answerLetter, isKnownLetter, knownLetters, LETTER_QUIZ_NAME, LETTER_QUIZZES, letterStreakWords, metLetters, practiceWord, readRight, type DueLetter } from '../utils/letters';
+import { answerLetter, isKnownLetter, LETTER_QUIZ_NAME, LETTER_QUIZZES, letterStreakWords, metLetters, practiceWord, readRight, type DueLetter } from '../utils/letters';
 import { goalsMetBy } from '../utils/reviewGoal';
 import LetterQuestion from './LetterQuestion';
 import LetterResults, { type LetterResult } from './LetterResults';
@@ -41,7 +42,7 @@ export default function LetterRound({ due, wordsAfter, onFinish, onClose, onStat
   const answered = answers.length > at;
   const met = metLetters(progress);
   // Picked once for each quiz, not again as the answer changes the letters
-  const word = useMemo(() => (item ? practiceWord(item.letter, metLetters(progress), sources()) : undefined), [at, !!progress[item?.letter ?? '']]); // eslint-disable-line react-hooks/exhaustive-deps
+  const word = useMemo(() => (item ? practiceWord(item.letter, metLetters(progress), sources(alphabetOf(item.letter))) : undefined), [at, !!progress[item?.letter ?? '']]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (item) onStatus?.(at, queue.length);
   }, [at, queue.length]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -49,7 +50,7 @@ export default function LetterRound({ due, wordsAfter, onFinish, onClose, onStat
   const answer = (right: boolean) => {
     const { letter, quiz } = item;
     const now = Date.now();
-    const ear = hasRussianVoice();
+    const ear = hasAlphabetVoice(alphabetOf(letter));
     const change = (p: typeof progress) => {
       const next = answerLetter(p, letter, quiz, right, now);
       return right && quiz === 'word' && word ? readRight(next, word.word, now) : next;
@@ -115,13 +116,13 @@ function RoundDone({ results, startedAt }: { results: LetterResult[]; startedAt:
   const words = useStore((s) => s.words);
   const [goals] = usePersistedState<Record<string, number>>(STREAK_GOALS_KEY, NO_GOALS, isStreakGoals);
   const [hidden] = usePersistedState<string[]>(HIDDEN_STREAKS_KEY, NO_HIDDEN, isHiddenStreaks);
-  const met = goalsMetBy([...words, ...letterStreakWords(progress, startedAt)], [...words, ...letterStreakWords(progress)], ['Russian'], goals, hidden, Date.now());
+  const met = goalsMetBy([...words, ...letterStreakWords(progress, startedAt)], [...words, ...letterStreakWords(progress)], [...new Set(results.map((r) => alphabetOf(r.letter).language))], goals, hidden, Date.now());
   return (
     <View style={{ alignItems: 'center', gap: 12 }}>
       <Ionicons name="trophy-outline" size={40} color={Colors.primaryLight} />
       <Text style={styles.score}>{`${results.filter((r) => r.right).length} of ${results.length} right`}</Text>
       {met.map((g) => <GoalMetCard key={g.language} met={g} />)}
-      <LetterResults results={results} known={knownLetters(progress, hasRussianVoice())} />
+      <LetterResults results={results} />
     </View>
   );
 }

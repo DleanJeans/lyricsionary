@@ -25,6 +25,9 @@ export function readsVietnamese(language: string | undefined, setting: LearnFrom
   return !!from && isSameLanguage(from, 'Vietnamese') && !!vietnameseSections(language!);
 }
 
+/** The language a word's meanings are written in, for the flag before one asked alone (LYR-657) */
+export const meaningLanguage = (language: string): string => (readsVietnamese(language) ? 'Vietnamese' : 'English');
+
 const VIETNAMESE = '<vi';
 
 /**

@@ -24,6 +24,7 @@ import { answerChanges, dueLabel, localDay, nextDueAt } from '../utils/wordQuiz'
 import Bone from './Bone';
 import DueLabel from './DueLabel';
 import { LevelStepRow, useCountAhead } from './LevelStep';
+import MeaningFlag from './MeaningFlag';
 import { Text } from './Text';
 import { ListenAudio } from './WordQuiz';
 
@@ -313,7 +314,10 @@ export default function QuickQuiz({ onLeave }: { onLeave?: () => void }) {
           </View>
         ) : wordPick ? (
           <View>
-            <Text style={styles.word}>{item.target?.answer}</Text>
+            <View style={styles.meaningRow}>
+              <MeaningFlag language={entry.language} />
+              <Text style={[styles.word, styles.meaning]}>{item.target?.answer}</Text>
+            </View>
             <Text style={styles.hint}>Which word means this?</Text>
           </View>
         ) : gap ? (
@@ -463,6 +467,8 @@ const styles = StyleSheet.create({
   languageText: { fontSize: 12, color: Colors.textSecondary },
   languageTextOn: { color: Colors.text },
   word: { fontSize: 18, fontWeight: '700', color: Colors.text },
+  meaningRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
+  meaning: { flexShrink: 1, lineHeight: 24 },
   hint: { fontSize: 13, color: Colors.textSecondary },
   hintMatch: { fontWeight: '700', color: Colors.text },
   // Nested Text resets its font size, so each piece of the line repeats it

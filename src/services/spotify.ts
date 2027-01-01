@@ -254,6 +254,16 @@ export async function pauseSpotify(): Promise<void> {
 }
 
 export async function resumeSpotify(): Promise<void> {
+  // Paused on a computer: the phone app takes it over to the phone, where it stopped
+  if (Platform.OS !== 'web') {
+    const devices = await getSpotifyDevices().catch(() => []);
+    const active = devices.find((d) => d.isActive);
+    const phone = active && !isComputer(active) ? undefined : phoneAppDevice(devices);
+    if (phone) {
+      await api('/me/player', { method: 'PUT', body: JSON.stringify({ device_ids: [phone.id], play: true }) });
+      return;
+    }
+  }
   await api('/me/player/play', { method: 'PUT' });
 }
 
@@ -320,20 +330,50 @@ export async function getSpotifyDevices(): Promise<SpotifyDevice[]> {
     .map((d: any) => ({ id: d.id, isActive: !!d.is_active, type: d.type ?? '' }));
 }
 
-/** Plays a track; with no active device, on the device Spotify is open on (this phone first) */
+const isComputer = (d: SpotifyDevice) => d.type.toLowerCase() === 'computer';
+const ofType = (devices: SpotifyDevice[], type: string) => devices.find((d) => d.type.toLowerCase() === type);
+
+/**
+ * Where the phone app starts a song: a speaker, car, TV or phone Spotify is already on, else this phone.
+ * Never a computer, so one left open doesn't take the song from the phone (LYR-664).
+ */
+function phoneAppDevice(devices: SpotifyDevice[]): SpotifyDevice | undefined {
+  return (
+    devices.find((d) => d.isActive && !isComputer(d)) ??
+    ofType(devices, 'smartphone') ??
+    ofType(devices, 'tablet') ??
+    devices.find((d) => !isComputer(d))
+  );
+}
+
+/** Whether the phone app has to name the device to start a song, as Spotify would start it on a computer */
+async function spotifyOnComputer(): Promise<boolean> {
+  if (Platform.OS === 'web') return false;
+  const active = (await getSpotifyDevices()).find((d) => d.isActive);
+  return !active || isComputer(active);
+}
+
+/**
+ * Plays a track. The phone app picks the device (see phoneAppDevice); the web plays where Spotify is
+ * active, else on a computer.
+ */
 export async function playSpotifyTrack(uri: string, positionMs = 0): Promise<void> {
   const body = JSON.stringify({ uris: [uri], position_ms: Math.round(positionMs) });
+  const playOn = (device: SpotifyDevice) => api(`/me/player/play?device_id=${encodeURIComponent(device.id)}`, { method: 'PUT', body });
+  if (Platform.OS !== 'web') {
+    const device = phoneAppDevice(await getSpotifyDevices());
+    if (!device) throw new SpotifyError('no-device', 'Open Spotify on your phone first.');
+    await playOn(device);
+    return;
+  }
   try {
     await api('/me/player/play', { method: 'PUT', body });
   } catch (e) {
     if (!(e instanceof SpotifyError) || e.kind !== 'no-device') throw e;
     const devices = await getSpotifyDevices();
-    const device =
-      devices.find((d) => d.isActive) ??
-      devices.find((d) => d.type.toLowerCase() === (Platform.OS === 'web' ? 'computer' : 'smartphone')) ??
-      devices[0];
+    const device = devices.find((d) => d.isActive) ?? ofType(devices, 'computer') ?? devices[0];
     if (!device) throw e;
-    await api(`/me/player/play?device_id=${encodeURIComponent(device.id)}`, { method: 'PUT', body });
+    await playOn(device);
   }
 }
 
@@ -360,10 +400,12 @@ export async function playQueuedTrackNow(uri: string): Promise<void> {
 const quizSongUris = new Set<string>();
 
 /** Plays a quiz song, staying in the playlist or album Spotify is on (see playQuizTrackVia) */
-export const playQuizTrack = (uri: string, startMs: number, playback: SpotifyPlayback | null, beforeSwitch?: Promise<unknown>) => {
+export const playQuizTrack = async (uri: string, startMs: number, playback: SpotifyPlayback | null, beforeSwitch?: Promise<unknown>) => {
   // Only a playlist's own song is queued back, not an earlier quiz song
   const current = playback?.trackUri && !quizSongUris.has(playback.trackUri) ? playback.trackUri : undefined;
   quizSongUris.add(uri);
+  // Queueing and skipping act on the active device, so off a computer the song is played directly
+  const contextType = playback?.contextType && !(await spotifyOnComputer()) ? playback.contextType : null;
   return playQuizTrackVia(
     {
       play: playSpotifyTrack,
@@ -375,7 +417,7 @@ export const playQuizTrack = (uri: string, startMs: number, playback: SpotifyPla
     },
     uri,
     startMs,
-    playback?.contextType ?? null,
+    contextType,
     current,
     beforeSwitch,
   );
@@ -690,7 +732,8 @@ export async function openSpotifyAndPlayQuizSong(): Promise<boolean> {
     for (let i = 0; i < 4; i++) {
       try {
         // Opening the song in Spotify already starts it: don't restart it
-        if (!isQuizSongPlaying(await getSpotifyPlayback().catch(() => null), songName, artistName)) await playSpotifyTrack(uri, 0);
+        const playing = isQuizSongPlaying(await getSpotifyPlayback().catch(() => null), songName, artistName);
+        if (!playing || (await spotifyOnComputer())) await playSpotifyTrack(uri, 0);
         setQuizSongStatus({ songName, artistName, uri, state: 'playing' });
         return true;
       } catch (e) {

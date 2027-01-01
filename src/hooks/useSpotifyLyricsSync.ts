@@ -3,7 +3,6 @@ import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'r
 import { getPlayback, musicErrorMessage, pauseMusic, playSong as playSongFrom, resumeMusic, seekMusic, setMusicRepeat } from '../services/music';
 import {
   findSpotifyTrackUri,
-  getSpotifyDevices,
   isFoundTrack,
   openSpotifyTrack,
   playQueuedTrackNow,
@@ -261,13 +260,18 @@ export function useSpotifyLyricsSync(song: Song | undefined, lines: string[], en
       setError(null);
     } catch (e) {
       if (uri && e instanceof SpotifyError && e.kind === 'no-device') {
-        // Spotify isn't open anywhere: open it on the track, then play there once it shows up
+        // Spotify isn't open here: open it on the track, then play once the device shows up
         await openSpotifyTrack(uri);
         try {
           for (let i = 0; i < 15; i++) {
             await new Promise((resolve) => setTimeout(resolve, 1000));
-            if (!(await getSpotifyDevices()).length) continue;
-            await playSpotifyTrack(uri);
+            try {
+              await playSpotifyTrack(uri);
+            } catch (retry) {
+              // A computer left open doesn't count: keep waiting for this phone
+              if (retry instanceof SpotifyError && retry.kind === 'no-device' && i < 14) continue;
+              throw retry;
+            }
             setError(null);
             break;
           }

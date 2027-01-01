@@ -73,5 +73,8 @@ The Plane workflow (issues, status, push comments, commit format) is in [plane-w
 ## Project phase
 - The project is in its prototype phase, so pushing straight to main is the default (no feature branches or PRs).
 
+## Result reports
+- When a change is done, put the report in an artifact (what changed, screenshots, checks, links) and reply with its link in a line or two. The Plane push comment stays as it is. Made-up data only in screenshots.
+
 ## Design mockups
 - Show HTML designs and mockups as an artifact first; upload to GitHub Pages only after "build it" or "go ahead" (see [plane-workflow.md](plane-workflow.md), Screenshots and mockups).

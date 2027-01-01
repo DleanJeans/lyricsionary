@@ -171,7 +171,9 @@ def main(art: Path, portugal: Path) -> None:
     glyf = fb.font['glyf']
     fb.setupHorizontalMetrics({name: (advances[name], getattr(glyf[name], 'xMin', 0)) for name in order})
     fb.setupHorizontalHeader(ascent=ASCENT, descent=DESCENT)
-    fb.setupNameTable({'familyName': 'Lyricsionary Flags', 'styleName': 'Regular'})
+    # The PostScript name too: iPhones refuse a font without one, and every flag there was a ? in a box (LYR-665)
+    fb.setupNameTable({'familyName': 'Lyricsionary Flags', 'styleName': 'Regular',
+                       'fullName': 'Lyricsionary Flags', 'psName': 'LyricsionaryFlags'})
     fb.setupOS2(sTypoAscender=ASCENT, sTypoDescender=DESCENT, usWinAscent=ASCENT, usWinDescent=-DESCENT)
     fb.setupPost(keepGlyphNames=False)
     fb.setupCOLR(color_glyphs, version=0)

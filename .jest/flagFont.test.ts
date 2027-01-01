@@ -8,10 +8,15 @@ function readFlagFont(file: string) {
   const data = readFileSync(file);
   const tables: string[] = [];
   const mapped: [number, number][] = [];
+  const nameIds: number[] = [];
   for (let i = 0; i < data.readUInt16BE(4); i++) {
     const at = 12 + i * 16;
     const tag = data.toString('latin1', at, at + 4);
     tables.push(tag);
+    if (tag === 'name') {
+      const name = data.readUInt32BE(at + 8);
+      for (let j = 0; j < data.readUInt16BE(name + 2); j++) nameIds.push(data.readUInt16BE(name + 6 + j * 12 + 6));
+    }
     if (tag !== 'cmap') continue;
     const cmap = data.readUInt32BE(at + 8);
     for (let j = 0; j < data.readUInt16BE(cmap + 2); j++) {
@@ -21,7 +26,7 @@ function readFlagFont(file: string) {
       for (let g = 0; g < data.readUInt32BE(sub + 12); g++) mapped.push([data.readUInt32BE(sub + 16 + g * 12), data.readUInt32BE(sub + 20 + g * 12)]);
     }
   }
-  return { tables, has: (code: number) => mapped.some(([from, to]) => code >= from && code <= to) };
+  return { tables, nameIds, has: (code: number) => mapped.some(([from, to]) => code >= from && code <= to) };
 }
 
 describe('flag font (one set of flags on every platform)', () => {
@@ -56,6 +61,11 @@ describe('flag font (one set of flags on every platform)', () => {
   });
   it('is registered as the flag font by App.tsx, on every platform', () => {
     expect(readFileSync('App.tsx', 'utf8')).toContain(`'${FLAG_FONT}': require('./assets/fonts/Flags.ttf')`);
+  });
+  it('names every font for iPhones, which refuse one without a PostScript name (LYR-665)', () => {
+    const files = [...readFileSync('App.tsx', 'utf8').matchAll(/require\('\.\/(assets\/fonts\/[^']+)'\)/g)].map((m) => m[1]);
+    expect(files).toContain('assets/fonts/Flags.ttf');
+    for (const file of files) expect(readFlagFont(file).nameIds, file).toContain(6);
   });
   it('IPA fallback font keeps Basic Latin too (a lone subset of marks leaves a box after t)', () => {
     // 115 KB with Basic Latin + IPA; the marks-only subset was 76 KB

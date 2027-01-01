@@ -183,6 +183,9 @@ const PRELOAD_STAGGER_MS = 150;
 const PRELOAD_FLUSH_MIN_MS = 120;
 
 const NO_LINES: LearnLine[] = [];
+/** The song title's place among the lines when it's drawn as one: it's none of the lyrics' */
+const TITLE_LINE = -1;
+const TITLE_FONT_SIZE = 18;
 
 export default function LearnScreen() {
   usePerfRender('Learn screen');
@@ -678,6 +681,8 @@ export default function LearnScreen() {
   const setFramePadding = useStore((s) => s.setFramePadding);
   const cycleAnnotationGap = useStore((s) => s.cycleAnnotationGap);
   const highlightNewWords = useStore((s) => s.highlightNewWords);
+  const titleAsLyrics = useStore((s) => s.titleAsLyrics);
+  const toggleTitleAsLyrics = useStore((s) => s.toggleTitleAsLyrics);
   const toggleHighlightNewWords = useStore((s) => s.toggleHighlightNewWords);
   const quietKnownWords = useStore((s) => s.quietKnownWords);
   const toggleQuietKnownWords = useStore((s) => s.toggleQuietKnownWords);
@@ -1217,7 +1222,7 @@ export default function LearnScreen() {
       setSelectedLineIndex(lineIndex);
       setSelectedOccurrence(occurrence);
       // The word card opening above the lyrics pushes the line down, so it's brought back to the middle
-      setScrollToLine({ index: lineIndex, key: Date.now(), center: true });
+      if (lineIndex !== TITLE_LINE) setScrollToLine({ index: lineIndex, key: Date.now(), center: true });
     }
   };
 
@@ -1758,28 +1763,30 @@ export default function LearnScreen() {
     const candidates = new Map<string, { key: string; word: string; lines: number[]; translation?: string; languages: string[] }>();
     // Top to bottom, and left to right within a line
     const order = lines.map((_, i) => i).filter((i) => i >= visibleRange.from && i <= visibleRange.to);
+    if (titleAsLyrics) order.unshift(TITLE_LINE);
     for (const lineIndex of order) {
-      if (isLineIgnored(song, lines[lineIndex].original)) continue;
+      const text = lineIndex === TITLE_LINE ? song.songName : lines[lineIndex].original;
+      if (isLineIgnored(song, text)) continue;
       // A line set to another language looks its words up in that one
-      const lineLangs = lineLanguagesOf(lines[lineIndex].original);
+      const lineLangs = lineLanguagesOf(text);
       const lineCtx = ctxFor(lineLangs);
-      for (const token of splitLyricTokens(lines[lineIndex].original)) {
+      for (const token of splitLyricTokens(text)) {
         if (!token.trim()) continue;
         const word = cleanLyricWord(token);
         // A word in another of the song's languages than the rest of its line, e.g. spaghetti in a French line
-        const wordLangs = wordLanguagesOf(lines[lineIndex].original, word) ?? lineLangs;
+        const wordLangs = wordLanguagesOf(text, word) ?? lineLangs;
         const lineLanguage = wordLangs?.[0] ?? language;
         if (!word || !isLyricWord(word) || /\p{N}/u.test(word) || word.includes(' ') || isCjkWord(word)) continue;
         // Native-language words aren't looked up on their own (Settings), only when tapped
         if (isNativeLanguage(lineLanguage, nativeLanguages)) continue;
         // Nor are English words in German lyrics, which German Wiktionary entries aren't about (LYR-641)
-        if (isKnownLanguageWord(word, lineLanguage) || isKnownLanguageLine(lines[lineIndex].original, lineLangs)) continue;
+        if (isKnownLanguageWord(word, lineLanguage) || isKnownLanguageLine(text, lineLangs)) continue;
         // Elided words, e.g. l'essence, show their parts' IPA instead
         if ((lineCtx.hasFrenchLanguage || lineCtx.hasItalianLanguage) && hasContractedPrefix(word)) continue;
         if (lineCtx.findSavedEntry(word)) continue;
         // A known-list word shows no IPA while known words go quiet, so it needn't be looked up
         // and while its line is off screen it waits (LYR-467)
-        if ((quietKnownWords || !isShownLine(visibleRange, lineIndex)) && isListedWord(word, lineLanguage)) continue;
+        if ((quietKnownWords || (lineIndex !== TITLE_LINE && !isShownLine(visibleRange, lineIndex))) && isListedWord(word, lineLanguage)) continue;
         const key = preloadKey(lineLanguage, word);
         if (hasPreloadedIpa(key) || preloadRequestedRef.current.has(key)) continue;
         const known = candidates.get(key);
@@ -1787,7 +1794,7 @@ export default function LearnScreen() {
           if (!known.lines.includes(lineIndex)) known.lines.push(lineIndex);
         } else {
           // The line's translation, to pick the meaning it's about
-          const translation = lines[lineIndex].translations
+          const translation = (lines[lineIndex]?.translations ?? [])
             .filter((tl) => !isRomanized(tl.language) && tl.text)
             .map((tl) => tl.text)
             .join(' / ');
@@ -1897,7 +1904,7 @@ export default function LearnScreen() {
     pump();
     // Unsaved words, ignored words and settings are read when the lines come into view or any of them changes
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [songShown, learnFocusCount, preloadCacheLoaded, visibleRange, lines, showIpa, showMeaning, preloadSongLanguage, ignoredWords, words, quietKnownWords, isListedWord, song?.lineLanguages, wordLanguagesOf, nativeLanguages, learnFrom]);
+  }, [songShown, learnFocusCount, preloadCacheLoaded, visibleRange, lines, showIpa, showMeaning, preloadSongLanguage, ignoredWords, words, quietKnownWords, isListedWord, song?.lineLanguages, wordLanguagesOf, nativeLanguages, learnFrom, titleAsLyrics]);
 
   // A saved word tapped without any IPA, e.g. saved before IPA was fetched, gets it from Wiktionary
   // (including IPA put together from its etymology or inflected form). Only an empty IPA is filled
@@ -2457,7 +2464,7 @@ export default function LearnScreen() {
           setRemovedWord({ entry: item });
         }}
         onLowercased={(kept) => setSelectedWord(kept.word)}
-        stepper={!isWide && wordSpots.length > 1 ? (
+        stepper={!isWide && wordSpots.length > 1 && selectedLineIndex !== TITLE_LINE ? (
           <WordSpotStepper count={wordSpots.length} index={wordSpotIndex} onStep={goToWordSpot} compact />
         ) : undefined}
         quiz={meaningGuess ?? (selectedWordEntry ? meaningQuiz(selectedWordEntry) : undefined)}
@@ -2636,6 +2643,35 @@ export default function LearnScreen() {
   // The language and count picker also shows no names, whichever song is open behind it
   const reviewPicking = !reviewStatus || (reviewStatus.label === 'Review' && !reviewStatus.counting);
   const namesHidden = !!hostedReview && (placeholderSong === song?.id ? !reviewStatus?.item : inQuiz && reviewPicking);
+  // Lyrics Display Settings' Title as lyrics: the header's title in level colors with meanings and IPA, its
+  // words tappable like a lyric line's. Not in Quiz or Write, where a tap has no word card
+  const titleLine = titleAsLyrics && !inQuiz && !writing && !namesHidden ? (() => {
+    const text = song.songName;
+    const lineLanguages = lineLanguagesOf(text);
+    return renderLyricLine({
+      text,
+      lineIndex: TITLE_LINE,
+      lineLanguages,
+      wordLanguagesOf: (line, word) => wordLanguagesOf(line, word),
+      ctx: ctxFor(lineLanguages),
+      lookups: drawnLookupsFor(lineLanguages, text),
+      findWordContext,
+      fittingMeaning: (entry, ctx) => fittingMeaning(entry, ctx, TITLE_LINE),
+      // The words sit as close as in a plain title, with no gap beside their meanings or wide spacing
+      settings: { fontSize: TITLE_FONT_SIZE, showIpa, showIpaBrackets, showEmoji, showMeaning, showMasteryLevelColors, quietKnownWords, highlightNewWords, wideWordSpacing: false, annotationGap: 0, framePadding },
+      bold: true,
+      flagsOn: false,
+      selectedWord,
+      selectedLineIndex,
+      selectedOccurrence,
+      hideMeaningOf: guessHidden,
+      under: lyricLevels,
+      picks,
+      onWordPress: (word, occurrence, single) => handleWordPress(word, text, TITLE_LINE, occurrence, single),
+      isLoadingWord: (word, occurrence) => loadingWords.has(loadingWordKey(word, TITLE_LINE, occurrence)),
+      isPreloadPending: (language, word) => preloadPendingRef.current.has(preloadKey(language, word)),
+    });
+  })() : undefined;
   // A line-by-line quiz is a review under way too
   const reviewStarted = hostedReview ? isReviewStarted(reviewStatus, !!(hostedReview.resume || hostedReview.startSize)) : !!quizMode;
   const reviewPosition = reviewBadgePosition(reviewStatus);
@@ -3062,7 +3098,7 @@ export default function LearnScreen() {
             </Collapse>
           )}
           <Animated.View style={styles.headerNamesFull} layout={headerMove}>
-            {headerCompact && !inQuiz && !showSwitch && headerButtonsSize ? (
+            {headerCompact && !inQuiz && !showSwitch && headerButtonsSize && !titleLine ? (
               // The names flow around the buttons: beside them first, then under them at the whole width
               <WrapAroundNames
                 songName={song.songName}
@@ -3072,9 +3108,15 @@ export default function LearnScreen() {
                 artistStyle={styles.headerArtist}
               />
             ) : (
-              <View style={[styles.headerNamesRow, quizHeaderRowWidth(isWide && inQuiz, leftWidth) != null && { maxWidth: quizHeaderRowWidth(isWide && inQuiz, leftWidth) }]}>
+              <View style={[
+                styles.headerNamesRow,
+                quizHeaderRowWidth(isWide && inQuiz, leftWidth) != null && { maxWidth: quizHeaderRowWidth(isWide && inQuiz, leftWidth) },
+                // The lyric title doesn't flow around the compact header's buttons, so it keeps left of them
+                !!titleLine && headerCompact && !showSwitch && !!headerButtonsSize && { paddingRight: headerButtonsSize.width + 12 },
+              ]}>
                 <View style={styles.headerNamesFlex}>
                   <SongMetadataHeader
+                    title={titleLine}
                     songName={namesHidden ? '' : song.songName}
                     artistName={namesHidden ? '' : song.artistName}
                     originalLanguages={song.originalLanguages ?? []}
@@ -3181,6 +3223,8 @@ export default function LearnScreen() {
       onToggleWideWordSpacing={toggleWideWordSpacing}
       highlightNewWords={highlightNewWords}
       onToggleHighlightNewWords={toggleHighlightNewWords}
+      titleAsLyrics={titleAsLyrics}
+      onToggleTitleAsLyrics={toggleTitleAsLyrics}
       quietKnownWords={quietKnownWords}
       onToggleQuietKnownWords={toggleQuietKnownWords}
       autoLineByLine={autoLineByLineSetting}

@@ -23,6 +23,7 @@ describe('Learn settings', () => {
     store.toggleShowSections();
     store.toggleReverseLyrics();
     store.toggleAutoSave();
+    store.toggleTitleAsLyrics();
     await flush();
 
     expect(JSON.parse((await AsyncStorage.getItem(KEY)) ?? '{}')).toEqual({
@@ -45,11 +46,12 @@ describe('Learn settings', () => {
       autoSave: false,
       portugueseVariant: 'br',
       showMeaning: false,
+      titleAsLyrics: true,
     });
 
-    useStore.setState({ fontSize: 18, blurTranslations: true, showIpa: true, showSections: true, reverseLyrics: false });
+    useStore.setState({ fontSize: 18, blurTranslations: true, showIpa: true, showSections: true, reverseLyrics: false, titleAsLyrics: false });
     await useStore.getState().loadLearnSettings();
-    expect(useStore.getState()).toMatchObject({ fontSize: 22, blurTranslations: false, showIpa: false, showSections: false, reverseLyrics: true });
+    expect(useStore.getState()).toMatchObject({ fontSize: 22, blurTranslations: false, showIpa: false, showSections: false, reverseLyrics: true, titleAsLyrics: true });
   });
 
   it('keeps defaults for missing or malformed values', async () => {

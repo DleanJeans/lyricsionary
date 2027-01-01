@@ -135,7 +135,7 @@ export function makeIgnoredWordChecker(ignoredWords: IgnoredWord[]): IgnoredWord
 
 // Learn display settings kept across app restarts. Not showTranslations, which follows the
 // current song's selected translation languages.
-const LEARN_SETTINGS = ['fontSize', 'blurTranslations', 'showMasteryLevelColors', 'showIpa', 'showIpaBrackets', 'showEmoji', 'showLineFlags', 'showMeaning', 'showSections', 'reverseLyrics', 'wideWordSpacing', 'annotationGap', 'framePadding', 'highlightNewWords', 'quietKnownWords', 'autoLineByLine', 'autoPlayAudio', 'autoSave', 'portugueseVariant'] as const;
+const LEARN_SETTINGS = ['fontSize', 'blurTranslations', 'showMasteryLevelColors', 'showIpa', 'showIpaBrackets', 'showEmoji', 'showLineFlags', 'showMeaning', 'showSections', 'reverseLyrics', 'wideWordSpacing', 'annotationGap', 'framePadding', 'highlightNewWords', 'quietKnownWords', 'autoLineByLine', 'autoPlayAudio', 'autoSave', 'portugueseVariant', 'titleAsLyrics'] as const;
 export type LearnSettings = Pick<AppState, (typeof LEARN_SETTINGS)[number]>;
 
 interface AppState {
@@ -185,6 +185,8 @@ interface AppState {
   setFramePadding: (framePadding: number) => void;
   /** Learn dims saved words and shows the new ones bright, instead of level colors */
   highlightNewWords: boolean;
+  /** Learn's header draws the song title as a lyric line: level colors, meanings, IPA, tappable words */
+  titleAsLyrics: boolean;
   /** Known words drop their IPA and emoji, which they no longer need */
   quietKnownWords: boolean;
   autoLineByLine: boolean;
@@ -235,6 +237,7 @@ interface AppState {
   cycleAnnotationGap: () => void;
   toggleWideWordSpacing: () => void;
   toggleHighlightNewWords: () => void;
+  toggleTitleAsLyrics: () => void;
   toggleQuietKnownWords: () => void;
   toggleAutoLineByLine: () => void;
   setPortugueseVariant: (variant: PortugueseVariant) => void;
@@ -424,6 +427,7 @@ export const useStore = create<AppState>((set, get) => ({
   annotationGap: 1.5,
   framePadding: FRAME_PADDING_DEFAULT,
   highlightNewWords: false,
+  titleAsLyrics: false,
   quietKnownWords: true,
   autoLineByLine: true,
   autoPlayAudio: false,
@@ -586,6 +590,7 @@ export const useStore = create<AppState>((set, get) => ({
   },
   toggleWideWordSpacing: () => setLearnSettings({ wideWordSpacing: !get().wideWordSpacing }),
   toggleHighlightNewWords: () => setLearnSettings({ highlightNewWords: !get().highlightNewWords }),
+  toggleTitleAsLyrics: () => setLearnSettings({ titleAsLyrics: !get().titleAsLyrics }),
   toggleQuietKnownWords: () => setLearnSettings({ quietKnownWords: !get().quietKnownWords }),
 
   toggleAutoLineByLine: () => setLearnSettings({ autoLineByLine: !get().autoLineByLine }),

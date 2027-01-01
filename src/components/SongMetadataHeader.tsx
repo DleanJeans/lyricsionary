@@ -19,6 +19,8 @@ interface SongMetadataHeaderProps {
   showLanguageSelect?: boolean;
   /** Names wrap to show in full, and the flags are left to the screen to show elsewhere */
   fullNames?: boolean;
+  /** Drawn in place of the song's name, e.g. Learn's title as a lyric line */
+  title?: React.ReactNode;
   /** Editing: the boxes sit side by side in a row instead of stacked */
   inline?: boolean;
 }
@@ -57,6 +59,7 @@ export default function SongMetadataHeader({
   showLanguageSelect = false,
   fullNames = false,
   inline = false,
+  title,
 }: SongMetadataHeaderProps) {
   const rowStyle = inline ? [styles.inputRow, styles.inputRowInline] : styles.inputRow;
   if (isEditing) {
@@ -111,9 +114,11 @@ export default function SongMetadataHeader({
     <TouchableOpacity onPress={onPress} activeOpacity={onPress ? 0.7 : 1}>
       <View style={styles.displayContainer}>
         <View style={styles.songNameRow}>
-          <Text style={styles.songName} numberOfLines={fullNames || inline ? undefined : 1}>
-            {songName}
-          </Text>
+          {title ?? (
+            <Text style={styles.songName} numberOfLines={fullNames || inline ? undefined : 1}>
+              {songName}
+            </Text>
+          )}
           {!fullNames && <View style={styles.headerFlags}>
             {(originalLanguages ?? []).map((lang) => (
               <Text key={`orig-${lang}`} style={styles.flag}>

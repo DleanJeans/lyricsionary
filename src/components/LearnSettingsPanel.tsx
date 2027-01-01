@@ -50,6 +50,8 @@ interface LearnSettingsPanelProps {
   framePadding: number;
   onFramePaddingChange: (padding: number) => void;
   onToggleWideWordSpacing: () => void;
+  titleAsLyrics: boolean;
+  onToggleTitleAsLyrics: () => void;
   highlightNewWords: boolean;
   onToggleHighlightNewWords: () => void;
   quietKnownWords: boolean;
@@ -127,6 +129,8 @@ export default function LearnSettingsPanel({
   framePadding,
   onFramePaddingChange,
   onToggleWideWordSpacing,
+  titleAsLyrics,
+  onToggleTitleAsLyrics,
   highlightNewWords,
   onToggleHighlightNewWords,
   quietKnownWords,
@@ -270,6 +274,13 @@ export default function LearnSettingsPanel({
 
             <Text style={styles.section}>Lyrics</Text>
             <View style={styles.chips}>
+              {/* The header's song title with colors, meanings and IPA like a lyric line, its words tappable */}
+              <Chip
+                label="Title as lyrics"
+                icon={<Ionicons name="text-outline" size={18} color={chipIconColor(titleAsLyrics)} />}
+                on={titleAsLyrics}
+                onPress={onToggleTitleAsLyrics}
+              />
               <Chip
                 label="Song sections"
                 icon={<Ionicons name="albums-outline" size={18} color={chipIconColor(showSections)} />}

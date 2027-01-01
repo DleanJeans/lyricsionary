@@ -482,7 +482,8 @@ def test_quizscroll():
         chips = require('due')
         if chips[1] > top:
             drag(chips[1] - top)
-        before = require('due')
+        # The card's title, which must not move. Not a chip: which of the chips is read differs between screenshots
+        before = require('QUICK')
         # Tesseract doesn't read the white "Next word" on its button, only "Next quiz in ..." above it: tapped from
         # the "Look up" link right under the button
         look = require('Look')
@@ -498,8 +499,8 @@ def test_quizscroll():
         device.adb('pull', f'/sdcard/quizscroll-{turn}.mp4', os.path.join(device.OUT, f'quizscroll-{turn}.mp4'))
         device.screenshot(f'71-quizscroll-{turn}-next')
         assert spot('remember', 20), 'Next word did not ask a new question'
-        after = require('due')
-        note(f'Next word {turn + 1}: the language chips at y {before[1]} -> {after[1]}')
+        after = require('QUICK')
+        note(f'Next word {turn + 1}: the card title at y {before[1]} -> {after[1]}')
         assert abs(after[1] - before[1]) <= 12, f'the sidebar moved by {after[1] - before[1]} px on Next word'
     alive('the Quick quiz moving on')
     device.stop()

@@ -9,7 +9,7 @@ import {
   Platform,
 } from 'react-native';
 import { markTouched } from '../utils/inUse';
-import { FLAG_FONT, injectFlagFont, splitFlags, withFlagFont } from '../utils/flagFont';
+import { FLAG_FONT, injectFlagFont, phoneFlag, splitFlags, withFlagFont } from '../utils/flagFont';
 
 const DEFAULT_FONT_SIZE = 14;
 const BOLD_WEIGHTS = ['700', '800', '900', 'bold'];
@@ -37,13 +37,13 @@ function defaultFont(flatStyle: TextStyle | undefined) {
 }
 
 /**
- * The children with each flag emoji in a span of the flag font. The same children when there's no
- * flag in them, which is nearly always.
+ * For phones: the children with each flag emoji drawn by the flag font. The same children when
+ * there's no flag in them, which is nearly always.
  */
 function withFlags(children: React.ReactNode): React.ReactNode {
   if (typeof children === 'string') {
     const parts = splitFlags(children);
-    return parts ? parts.map((part, i) => (i % 2 ? <RNText key={i} style={flagStyle.flag}>{part}</RNText> : part)) : children;
+    return parts ? parts.map((part, i) => (i % 2 ? <RNText key={i} style={flagStyle.flag}>{phoneFlag(part)}</RNText> : part)) : children;
   }
   if (Array.isArray(children)) {
     const done = children.map(withFlags);

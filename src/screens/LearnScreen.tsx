@@ -137,7 +137,9 @@ import { hostLookupWhile, onLookupDismissed, openWordDetails, useEmbeddedLookup 
 import { fixedSplitWidth, headerButtonsBesideSwitch, headerButtonsCollapse, HEADER_BUTTON_GAP, HEADER_SWITCH_GAP, lookupEffectAction, opensLookupDirectly, quizHeaderRowWidth } from '../utils/splitWidth';
 import { useSpotifyLyricsSync } from '../hooks/useSpotifyLyricsSync';
 import { useFollowPlayer } from '../hooks/useFollowPlayer';
-import { canFollowPlayer, FOLLOW_PLAYER_KEY } from '../utils/followPlayer';
+import { AUTO_GET_LYRICS_KEY, canFollowPlayer, FOLLOW_PLAYER_KEY, followLabel, shouldAutoGet, trackKeyOf } from '../utils/followPlayer';
+import { FollowOfferHeader, GetLyricsButton } from '../components/FollowOffer';
+import { HAS_WEB_TAB } from '../utils/webTab';
 import { normalizePartOfSpeech, type PartOfSpeech } from '../utils/partOfSpeech';
 import { clippedFormIpa } from '../languages/german/ipa';
 import { getWiktionaryDefinitions, getWiktionaryPronunciation, peekWiktionaryDefinitions } from '../utils/wiktionary';
@@ -186,6 +188,9 @@ const NO_LINES: LearnLine[] = [];
 /** The song title's place among the lines when it's drawn as one: it's none of the lyrics' */
 const TITLE_LINE = -1;
 const TITLE_FONT_SIZE = 18;
+
+// The tracks whose lyrics were asked for since the app opened: auto get asks for each only once
+const autoGotTracks = new Set<string>();
 
 export default function LearnScreen() {
   usePerfRender('Learn screen');
@@ -694,7 +699,7 @@ export default function LearnScreen() {
   const toggleWideWordSpacing = useStore((s) => s.toggleWideWordSpacing);
   const originalLines = useMemo(() => lines.map((line) => line.original), [lines]);
   // Follow Spotify (LYR-612): Learn opens each song as the player moves to it
-  const [followSet] = usePersistedState(FOLLOW_PLAYER_KEY, false, (v): v is boolean => typeof v === 'boolean');
+  const [followSet, setFollowSet] = usePersistedState(FOLLOW_PLAYER_KEY, false, (v): v is boolean => typeof v === 'boolean');
   const following = followSet && musicOn && canFollowPlayer(musicSource);
   const spotify = useSpotifyLyricsSync(song, originalLines, musicOn, following);
   const [followSpotify, setFollowSpotify] = usePersistedState('@lyricsionary_follow_spotify', true, (v): v is boolean => typeof v === 'boolean');
@@ -1098,6 +1103,22 @@ export default function LearnScreen() {
       navigation.setParams({ songId: next.id, focus: undefined, fillIn: false, byReview: undefined } as any);
     },
   });
+  // A followed track with no saved song takes the open song's place in Song mode, with its lyrics to get (LYR-667)
+  const offer = following && !inQuiz && !writing && !lyricQuiz && !(hostedReview && placeholderSong === song?.id) ? unsavedTrack : null;
+  // The search needs one artist; the player lists them all
+  const getOfferedLyrics = () => {
+    if (!offer) return;
+    autoGotTracks.add(trackKeyOf(offer));
+    navigation.navigate('Editor', { autoFetchSong: { songName: offer.trackName, artistName: offer.artists.split(', ')[0] ?? '' } });
+  };
+  const [autoGet] = usePersistedState(AUTO_GET_LYRICS_KEY, false, (v): v is boolean => typeof v === 'boolean');
+  const autoFetchStep = useStore((s) => s.autoFetch?.step);
+  useEffect(() => {
+    if (!learnFocusedRef.current) return;
+    if (shouldAutoGet({ on: autoGet && HAS_WEB_TAB, offer, playing: spotify.track, tried: autoGotTracks, step: autoFetchStep, busy: followBusy })) getOfferedLyrics();
+    // getOfferedLyrics is new each draw
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoGet, offer?.trackName, offer?.artists, spotify.track?.trackName, spotify.track?.artists, autoFetchStep, followBusy, learnFocusCount]);
   // Kept out of the screen's state, so a tap draws only the word it picks (LYR-330)
   const [picks] = useState(() => createWordPicks<{ word: string; line: string; lineIndex: number; occurrence: number }>());
   const [markedToast, setMarkedToast] = useState<string | null>(null);
@@ -2135,7 +2156,7 @@ export default function LearnScreen() {
   // iPhone and Android: the lyrics run behind the header's glass or solid bar (LYR-566). The rows under the glass stay while something in
   // the header is in use, over a video, and with a single line shown
   const glass = useGlassHeader('learn', {
-    on: !!song && !isWide && showSwitch && !inQuiz && !writing && !(hostedReview && placeholderSong === song.id && !reviewStatus?.item),
+    on: !!song && !isWide && showSwitch && !offer && !inQuiz && !writing && !(hostedReview && placeholderSong === song.id && !reviewStatus?.item),
     pinned: searchOpen || markMode || settingsOpen || videoOpen || (lineByLine !== null && heldLine === null),
     resetKey: song?.id,
   });
@@ -2190,6 +2211,16 @@ export default function LearnScreen() {
       return (
         <ScreenWrapper noPadding>
           <WriteMode modeSwitch={noSongSwitch} lookupPanel={<WordLookupScreen embedded />} />
+          {launchCover}
+        </ScreenWrapper>
+      );
+    }
+    // Followed to a track that isn't saved, with no song open yet
+    if (offer && !preparingReview) {
+      return (
+        <ScreenWrapper noPadding>
+          <FollowOfferHeader offer={offer} modeSwitch={noSongSwitch} followLabel={followLabel(musicSource)} onStopFollowing={() => setFollowSet(false)} />
+          <GetLyricsButton onPress={getOfferedLyrics} />
           {launchCover}
         </ScreenWrapper>
       );
@@ -2762,22 +2793,12 @@ export default function LearnScreen() {
           />
         </View>
       )}
-      {following && !!unsavedTrack && !namesHidden && !inQuiz && !(Platform.OS === 'web' && isWide) && (
-        // Followed to a track that isn't saved: its lyrics to get. The wide web layout offers it in the sidebar
-        <View style={styles.nowPlayingWrap}>
-          <SpotifyNowPlaying
-            key={unsavedTrack}
-            onOpen={(opened) => navigation.setParams({ songId: opened.id, focus: undefined, fillIn: false, openKey: Date.now() } as any)}
-            onFetch={(songName, artistName) => navigation.navigate('Editor', { autoFetchSong: { songName, artistName } })}
-          />
-        </View>
-      )}
-      {videoShown && !isWide && (
+      {videoShown && !isWide && !offer && (
         <View style={styles.videoWrap}>
           <YouTubeVideo song={song} note={videoNote} />
         </View>
       )}
-      {musicOn && !namesHidden && !inQuiz && showsSpotifyBar(spotify) && (
+      {musicOn && !offer && !namesHidden && !inQuiz && showsSpotifyBar(spotify) && (
         <SpotifyBar
           hidden={spotifyBarHidden}
           onHiddenChange={setSpotifyBarHidden}
@@ -2830,7 +2851,7 @@ export default function LearnScreen() {
         </QuizAwayContext.Provider>
         </View>
       )}
-      {inQuiz && hostedReview ? null : inQuiz && !quizMode ? (
+      {offer ? <GetLyricsButton onPress={getOfferedLyrics} /> : inQuiz && hostedReview ? null : inQuiz && !quizMode ? (
         <View style={styles.quizEmpty}>
           <Ionicons name="school-outline" size={36} color={Colors.textMuted} />
           <Text style={styles.quizEmptyText}>Nothing to quiz in this song yet. Save some of its words first.</Text>
@@ -3048,6 +3069,13 @@ export default function LearnScreen() {
             <LearnModeSwitch mode="quiz" disabledModes={placeholderSong === song.id || songLocked ? ['song'] : []} quizBadge={quizBadge} quizTotal={quizTotal} onModeChange={changeMode} />
           </ReviewSwitches>
         </ReviewHeader>
+      ) : offer ? (
+        <FollowOfferHeader
+          offer={offer}
+          modeSwitch={<LearnModeSwitch mode="song" disabledModes={songLocked ? ['song'] : []} quizBadge={quizBadge} quizTotal={quizTotal} onModeChange={changeMode} short={!isWide} />}
+          followLabel={followLabel(musicSource)}
+          onStopFollowing={() => setFollowSet(false)}
+        />
       ) : (
       <View style={[styles.header, (headerCompact || inQuiz || showSwitch) && styles.headerCompactPad, headerShowsInfo && styles.headerInfoPad, glassOn && styles.headerGlass]} pointerEvents={glassOn ? 'box-none' : 'auto'} {...(glassOn ? {} : headerSwipe.panHandlers)}>
         <GlassRows glass={glass} first>
@@ -3270,11 +3298,11 @@ export default function LearnScreen() {
         <View style={isWide ? learnSplitStyles.left : styles.narrowLeft} onLayout={isWide ? (e) => setLeftWidth(Math.round(e.nativeEvent.layout.width)) : undefined}>
           {isWide && <View onLayout={(e) => setWideHeaderHeight(e.nativeEvent.layout.height)}>{learnHeader}</View>}
           <GlassRows glass={glass}>
-            {inQuiz ? null : markMode ? markBar : actionBar}
-            {levelBar}
+            {inQuiz || offer ? null : markMode ? markBar : actionBar}
+            {offer ? null : levelBar}
           </GlassRows>
           {lyricsView}
-          {warmUp.due !== null && <WarmUpCard due={warmUp.due} where="song" onSkip={warmUp.dismiss} onStart={startWarmUp} />}
+          {warmUp.due !== null && !offer && <WarmUpCard due={warmUp.due} where="song" onSkip={warmUp.dismiss} onStart={startWarmUp} />}
         </View>
         {isWide && (
           /* ── Wide: right word/controls panel beside the lyrics ── */

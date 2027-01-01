@@ -2,7 +2,7 @@ import { readFileSync } from 'fs';
 import { join } from 'path';
 import { describe, expect, it } from 'vitest';
 import type { Song } from '../src/types';
-import { canFollowPlayer, followLabel, followTrack } from '../src/utils/followPlayer';
+import { canFollowPlayer, followLabel, followTrack, shouldAutoGet, trackKeyOf } from '../src/utils/followPlayer';
 
 const song = (id: string, songName: string, artistName: string) => ({ id, songName, artistName }) as Song;
 const papaoutai = song('a', 'Papaoutai', 'Stromae');
@@ -34,6 +34,13 @@ describe('following the player (LYR-612)', () => {
     expect(followTrack(first.seen, unknown, [...songs, formidable], papaoutai, false).open).toBe(formidable);
   });
 
+  it('drops the offer once a song is picked by hand (LYR-667)', () => {
+    const first = followTrack(null, unknown, songs, papaoutai, false);
+    const picked = followTrack(first.seen, unknown, songs, alors, true);
+    expect(picked.unsaved).toBe(false);
+    expect(followTrack(picked.seen, unknown, songs, alors, false).unsaved).toBe(false);
+  });
+
   it('goes back to a song when the player returns to it after an unsaved track', () => {
     const first = followTrack(null, playing(papaoutai), songs, undefined, false);
     const missing = followTrack(first.seen, unknown, songs, papaoutai, false);
@@ -55,5 +62,28 @@ describe('following the player (LYR-612)', () => {
     const read = (f: string) => readFileSync(join(__dirname, '..', 'src', f), 'utf8');
     expect(read('components/MusicToggles.tsx')).toContain('usePersistedState(FOLLOW_PLAYER_KEY, false');
     expect(read('screens/LearnScreen.tsx')).toContain('useFollowPlayer({');
+  });
+});
+
+describe('auto get lyrics (LYR-667)', () => {
+  const ready = { on: true, offer: unknown, playing: unknown, tried: new Set<string>(), step: undefined, busy: false };
+
+  it('gets a followed unsaved track once', () => {
+    expect(shouldAutoGet(ready)).toBe(true);
+    expect(shouldAutoGet({ ...ready, tried: new Set([trackKeyOf(unknown)]) })).toBe(false);
+  });
+
+  it('waits when off, paused, moved on, busy or while a translation is on its way', () => {
+    expect(shouldAutoGet({ ...ready, on: false })).toBe(false);
+    expect(shouldAutoGet({ ...ready, playing: null })).toBe(false);
+    expect(shouldAutoGet({ ...ready, playing: playing(alors) })).toBe(false);
+    expect(shouldAutoGet({ ...ready, busy: true })).toBe(false);
+    expect(shouldAutoGet({ ...ready, step: 'translating' })).toBe(false);
+  });
+
+  it('has its switch on phones and replaces the bar in Learn', () => {
+    const read = (f: string) => readFileSync(join(__dirname, '..', 'src', f), 'utf8');
+    expect(read('components/MusicToggles.tsx')).toMatch(/HAS_WEB_TAB && \(\s*<Toggle icon="download"/);
+    expect(read('screens/LearnScreen.tsx')).toContain('<GetLyricsButton onPress={getOfferedLyrics} />');
   });
 });

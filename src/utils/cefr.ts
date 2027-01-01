@@ -1,7 +1,7 @@
 import { languageKey } from '../constants/languages';
 import type { WordEntry } from '../types';
 import { knownListCount, type KnownLists } from './knownList';
-import { countsSkill, isSpeakingOn, meaningKeys, SKILLS, skillPoints, type Skill } from './skills';
+import { countsSkill, isSpeakingOn, meaningKeys, SKILLS, skillPoints, type Skill, TYPE_POINTS } from './skills';
 
 export const CEFR_LEVELS = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'] as const;
 export type CefrLevel = (typeof CEFR_LEVELS)[number];
@@ -183,24 +183,22 @@ export interface CefrProgress {
   step: CefrStep;
   /** Meanings a saved word has past its first, on average: each is 100 Meaning points more */
   extraMeanings: number;
-  /** Roughly the quiz points the next step takes (LYR-590), to the nearest 50; null at C2 */
-  pointsLeft: number | null;
+  /** Roughly the quizzes the next step takes, each answered right (LYR-660); null at C2 */
+  quizzesLeft: number | null;
 }
 
 /** Points that make a whole word in one skill, or one meaning of it */
 const FULL_POINTS = 100;
-const POINTS_ROUND = 50;
 
 /**
- * Roughly the points from here to the next step. A word takes 100 in each skill the level counts, so 400 for the
- * average of four, and 100 for each meaning past its first. Counted from the unrounded words, so it goes down with
- * every point a word gains.
+ * Roughly the right answers from `known` words to the step at `goal`, at a quiz's 25 points each (LYR-660). A word
+ * takes 100 points in each skill the level counts, so 16 quizzes for the average of four, and 4 for each meaning past
+ * its first. Counted from the unrounded words, so it goes down with every point a word gains.
  */
-function pointsToStep(known: number, step: CefrStep, skills: number, extraMeanings: number): number | null {
-  if (!step.goalLabel) return null;
+export function quizzesTo(known: number, goal: number, skills: number, extraMeanings = 0): number {
   // Words are rounded, so the step comes half a word before its goal
-  const words = step.goal - 0.5 - known;
-  return Math.max(1, Math.round((words * FULL_POINTS * (skills + extraMeanings)) / POINTS_ROUND)) * POINTS_ROUND;
+  const words = goal - 0.5 - known;
+  return Math.max(1, Math.ceil((words * FULL_POINTS * (skills + extraMeanings)) / TYPE_POINTS - 1e-9));
 }
 
 // Kept for each word, since the store makes a new object of one that changes
@@ -222,8 +220,8 @@ function levelFor(language: string, skill: Skill | 'average', parts: Record<Cefr
   const to = next ? scale.words[reached] : from;
   const fraction = next ? (mastered - from) / (to - from) : 1;
   const step = cefrStep(scale, mastered);
-  const pointsLeft = pointsToStep(parts.whole + parts.partial, step, skills.length, extraMeanings);
-  return { language, skill, skills, mastered, parts, level, next, from, to, fraction, scale, step, extraMeanings, pointsLeft };
+  const quizzesLeft = step.goalLabel ? quizzesTo(parts.whole + parts.partial, step.goal, skills.length, extraMeanings) : null;
+  return { language, skill, skills, mastered, parts, level, next, from, to, fraction, scale, step, extraMeanings, quizzesLeft };
 }
 
 /**
@@ -313,8 +311,11 @@ export function cefrByLanguage(words: WordEntry[], lists?: KnownLists, skipLangu
     .map((m) => (skill === 'meaning' ? m : skill === 'average' ? cefrSkills(words, m.language, lists).average : cefrProgress(words, m.language, skill, lists)));
 }
 
-/** "\u224815,800 points", or nothing at the top level or for a past review, which didn't keep it */
-export const pointsLabel = (p: { pointsLeft?: number | null }): string | null => (p.pointsLeft ? `\u2248${p.pointsLeft.toLocaleString('en-US')} points` : null);
+/** "180 quizzes": the right answers a step takes, said the same everywhere they're counted */
+export const quizzesLabel = (n: number) => `${n.toLocaleString('en-US')} ${n === 1 ? 'quiz' : 'quizzes'}`;
+
+/** "\u2248632 quizzes", or nothing at the top level or for a past review, which didn't keep it */
+export const quizzesLeftLabel = (p: { quizzesLeft?: number | null }): string | null => (p.quizzesLeft ? `\u2248${quizzesLabel(p.quizzesLeft)}` : null);
 
 /** A language's row among cefrByLanguage's, matched by name or code; none when it's left out of the level */
 export function cefrFor(levels: CefrProgress[], language: string): CefrProgress | undefined {

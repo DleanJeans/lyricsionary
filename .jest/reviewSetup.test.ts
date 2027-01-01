@@ -1,6 +1,5 @@
 import { levelDetails, setupOptionsLabel, startCountLabel } from '../src/utils/reviewSetup';
-import { quizzesLabel } from '../src/utils/levelReview';
-import type { CefrProgress } from '../src/utils/cefr';
+import { quizzesLabel, quizzesTo, type CefrProgress } from '../src/utils/cefr';
 
 declare const require: (path: string) => any;
 declare const __dirname: string;
@@ -9,7 +8,7 @@ const { join } = require('path');
 const session: string = readFileSync(join(__dirname, '../src/components/ReviewSession.tsx'), 'utf8');
 
 const level = (mastered: number, goal: number, goalLabel: string | null, fraction = 0.999, next: string | null = 'C2') =>
-  ({ language: 'French', mastered, fraction, next, skills: ['meaning'], parts: { whole: mastered, partial: 0 }, step: { label: 'C1.7', goal, goalLabel } }) as unknown as CefrProgress;
+  ({ language: 'French', mastered, fraction, next, skills: ['meaning'], parts: { whole: mastered, partial: 0 }, step: { label: 'C1.7', goal, goalLabel }, quizzesLeft: goalLabel ? quizzesTo(mastered, goal, 1) : null }) as unknown as CefrProgress;
 
 describe('Review setup (LYR-652)', () => {
   it('counts quizzes on the Reach card, as the rows do', () => {

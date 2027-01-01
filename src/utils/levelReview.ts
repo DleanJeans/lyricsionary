@@ -1,6 +1,6 @@
 import { languageKey } from '../constants/languages';
 import type { WordEntry } from '../types';
-import { cefrOfSkills, cefrScale, cefrStep, levelSkills, skillWeight, type CefrProgress } from './cefr';
+import { cefrOfSkills, cefrScale, cefrStep, levelSkills, quizzesTo, skillWeight, type CefrProgress } from './cefr';
 import type { KnownLists } from './knownList';
 import { startOfDay } from './days';
 import { asksWord, canReview, dueWords } from './reviewQuiz';
@@ -9,8 +9,6 @@ import { dueTypes, skillDueAt } from './wordQuiz';
 
 /** At this many right answers or fewer the step is close and its button is filled (LYR-591) */
 export const CLOSE_ANSWERS = 20;
-/** What a right answer adds to a skill's words: its 25 points are a quarter of a word */
-const ANSWER_WORDS = TYPE_POINTS / 100;
 const EPSILON = 1e-9;
 /** The points that make a whole word in one skill */
 const TYPE_POINTS_PER_WORD = 100;
@@ -54,12 +52,6 @@ export const targetSkills = (target: Pick<LevelTarget, 'skill' | 'skills'>): Ski
 
 /** Words still to count for the step, summed over the skills it's for. Words are rounded, so it comes half a word before its goal */
 const wordsNeeded = (p: CefrProgress, goal = p.step.goal) => (goal - 0.5 - (p.parts.whole + p.parts.partial)) * p.skills.length;
-
-/** The right answers the next step takes, at a quarter of a word each, or null at the top level */
-export const answersToStep = (p: CefrProgress): number | null => (p.step.goalLabel ? Math.max(1, Math.ceil(wordsNeeded(p) / ANSWER_WORDS - EPSILON)) : null);
-
-/** "180 quizzes": the right answers a step takes, said the same on the Reach card and Review setup's rows (LYR-652) */
-export const quizzesLabel = (n: number) => `${n.toLocaleString('en-US')} ${n === 1 ? 'quiz' : 'quizzes'}`;
 
 /** Whether the due words reach the step, each answered right once; quick answers may get there with fewer */
 export const nextLevelKind = (n: Pick<NextLevel, 'wordIds' | 'reaches'>): NextLevelKind => (!n.wordIds.length ? 'rest' : n.reaches ? 'reach' : 'closer');
@@ -145,7 +137,7 @@ export function nextLevel(p: CefrProgress, words: WordEntry[], now: number, pool
     goalWords: p.step.goal,
     from: knownWords(p),
     wordsLeft: p.step.goal - p.mastered,
-    answers: answersToStep(p)!,
+    answers: p.quizzesLeft!,
     wordIds: [...wordIds, ...quickIds],
     closer: gained / skills.length,
     reaches: gained >= wordsNeeded(p) - EPSILON,
@@ -267,7 +259,7 @@ export function targetProgress(
   const start = target.from ?? Math.max(0, cefrStep(cefrScale(target.language), target.goalWords - 1).start - 0.5);
   const fraction = Math.max(0, Math.min(1, (known - start) / (target.goalWords - 0.5 - start)));
   const points = Math.max(1, Math.ceil(needed * TYPE_POINTS_PER_WORD - EPSILON));
-  return { reached: false, wordsLeft, answers: Math.max(1, Math.ceil(needed / ANSWER_WORDS - EPSILON)), known, points, fraction };
+  return { reached: false, wordsLeft, answers: quizzesTo(known, target.goalWords, p.skills.length, p.extraMeanings), known, points, fraction };
 }
 
 /** A target as it was kept with a review left half way, or undefined when it can't be read */

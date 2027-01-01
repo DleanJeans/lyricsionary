@@ -8,7 +8,7 @@ import { getFlagForLanguage, getLanguageNameFromCode, languageKey } from '../con
 import { Colors, getMasteryLevelColor, Radius } from '../constants/theme';
 import { usePersistedState } from '../hooks/usePersistedState';
 import { useStore } from '../store/useStore';
-import { CEFR_LEVELS, cefrColor, cefrFill, cefrSkills, pointsLabel, PRE_A1, type CefrPart, type CefrProgress } from '../utils/cefr';
+import { CEFR_LEVELS, cefrColor, cefrFill, cefrSkills, quizzesLabel, quizzesLeftLabel, PRE_A1, type CefrPart, type CefrProgress } from '../utils/cefr';
 import { isMarkedKnown, isSpeakingOn, SKILL_ICONS, SKILL_NAMES, type Skill } from '../utils/skills';
 import { knownListCount } from '../utils/knownList';
 import { hasVocabTest } from '../utils/vocabTest';
@@ -28,10 +28,10 @@ export const toNextLabel = (p: CefrProgress) => (p.step.goalLabel ? `${n(p.step.
 export const reachText = (p: CefrProgress) =>
   !p.step.goalLabel ? 'The top level' : `${n(p.step.goal - p.mastered)} more to reach ${p.step.goalLabel}${p.next && p.step.goalLabel !== p.next ? `, ${n(p.to - p.mastered)} to ${p.next}` : ''}`;
 
-/** "\u224815,800 points to B1.9", beside the words left (LYR-590); nothing at the top level */
-export const pointsToNextLabel = (p: CefrProgress) => (pointsLabel(p) ? `${pointsLabel(p)} to ${p.step.goalLabel}` : null);
+/** "\u2248632 quizzes to B1.9", beside the words left (LYR-660); nothing at the top level */
+export const quizzesToNextLabel = (p: CefrProgress) => (quizzesLeftLabel(p) ? `${quizzesLeftLabel(p)} to ${p.step.goalLabel}` : null);
 /** What a screen reader hears after the words left */
-const pointsHeard = (p: CefrProgress) => (p.pointsLeft ? `, about ${n(p.pointsLeft)} points` : '');
+const quizzesHeard = (p: CefrProgress) => (p.quizzesLeft ? `, about ${quizzesLabel(p.quizzesLeft)}` : '');
 
 const MOVE_MS = 350;
 
@@ -82,7 +82,7 @@ export function CefrFlagRing({ progress, size = 36, badge = true }: { progress: 
         size={size}
         thickness={3}
         color={cefrColor(progress.level)}
-        accessibilityLabel={`${languageName(progress.language)} vocabulary ${progress.step.label}, ${toNextLabel(progress)}${pointsHeard(progress)}`}
+        accessibilityLabel={`${languageName(progress.language)} vocabulary ${progress.step.label}, ${toNextLabel(progress)}${quizzesHeard(progress)}`}
       >
         <Text style={{ fontSize: size * 0.5 }}>{getFlagForLanguage(progress.language)}</Text>
       </ProgressRing>
@@ -130,7 +130,7 @@ export function CefrCard({ progress, onOpen }: { progress: CefrProgress; onOpen:
       style={styles.card}
       onPress={() => setCompact(!compact)}
       accessibilityRole="button"
-      accessibilityLabel={`Vocabulary level ${progress.step.label}, ${n(progress.mastered)} words known, ${toNextLabel(progress)}${pointsHeard(progress)}. Tap to ${compact ? 'show the ladder' : 'make it smaller'}`}
+      accessibilityLabel={`Vocabulary level ${progress.step.label}, ${n(progress.mastered)} words known, ${toNextLabel(progress)}${quizzesHeard(progress)}. Tap to ${compact ? 'show the ladder' : 'make it smaller'}`}
     >
       <View style={styles.cardRow}>
         {compact ? (
@@ -177,13 +177,13 @@ export function CefrCard({ progress, onOpen }: { progress: CefrProgress; onOpen:
           })}
         </View>
       )}
-      {progress.pointsLeft ? <Text style={styles.cardPoints}>{pointsToNextLabel(progress)}</Text> : null}
+      {progress.quizzesLeft ? <Text style={styles.cardQuizzes}>{quizzesToNextLabel(progress)}</Text> : null}
     </Pressable>
   );
 }
 
 /** Each language's level in a row: flag, level, bar to the next level; tapping one picks it */
-export function CefrLanguageRows({ all, onPress, action }: { all: CefrProgress[]; onPress: (p: CefrProgress) => void; /** Beside a row's points, e.g. the button that reaches the next step (LYR-591) */ action?: (p: CefrProgress) => React.ReactNode }) {
+export function CefrLanguageRows({ all, onPress, action }: { all: CefrProgress[]; onPress: (p: CefrProgress) => void; /** Beside a row's quizzes, e.g. the button that reaches the next step (LYR-591) */ action?: (p: CefrProgress) => React.ReactNode }) {
   return (
     <>
       {all.map((p, i) => (
@@ -192,7 +192,7 @@ export function CefrLanguageRows({ all, onPress, action }: { all: CefrProgress[]
           style={[styles.langRow, i === all.length - 1 && { borderBottomWidth: 0 }]}
           onPress={() => onPress(p)}
           accessibilityRole="button"
-          accessibilityLabel={`${languageName(p.language)} vocabulary ${p.step.label}, ${n(p.mastered)} words, ${toNextLabel(p)}${pointsHeard(p)}`}
+          accessibilityLabel={`${languageName(p.language)} vocabulary ${p.step.label}, ${n(p.mastered)} words, ${toNextLabel(p)}${quizzesHeard(p)}`}
         >
           <Text style={styles.langFlag}>{getFlagForLanguage(p.language)}</Text>
           <View style={{ flex: 1 }}>
@@ -207,7 +207,7 @@ export function CefrLanguageRows({ all, onPress, action }: { all: CefrProgress[]
               <Text style={[styles.langSub, styles.langWords]}>
                 {n(p.mastered)} words · {toNextLabel(p)}
               </Text>
-              {p.pointsLeft ? <Text style={styles.langSub}>{pointsLabel(p)}{action ? '' : ' to go'}</Text> : null}
+              {p.quizzesLeft ? <Text style={styles.langSub}>{quizzesLeftLabel(p)}{action ? '' : ' to go'}</Text> : null}
               {action?.(p)}
             </View>
           </View>
@@ -271,7 +271,7 @@ function CefrSheetBody({ progress: opened, onClose, bottom }: { progress: CefrPr
               <Text style={styles.bigText}>
                 <Text style={styles.cardStrong}>{n(mastered)}</Text> words known by meaning{'\n'}
                 {reachText(progress)}
-                {progress.pointsLeft ? `\n${pointsToNextLabel(progress)}` : ''}
+                {progress.quizzesLeft ? `\n${quizzesToNextLabel(progress)}` : ''}
               </Text>
             </View>
             <View style={styles.sheetBar}>
@@ -301,7 +301,7 @@ function CefrSheetBody({ progress: opened, onClose, bottom }: { progress: CefrPr
               </View>
               <View style={styles.skillBar}>
                 <CefrMiniBar progress={p} />
-                <Text style={styles.skillNext}>{[toNextLabel(p), pointsLabel(p)].filter(Boolean).join(' · ')}</Text>
+                <Text style={styles.skillNext}>{[toNextLabel(p), quizzesLeftLabel(p)].filter(Boolean).join(' · ')}</Text>
               </View>
               </TouchableOpacity>
             ))}
@@ -429,7 +429,7 @@ const styles = StyleSheet.create({
   pillText: { color: Colors.primaryLight, fontWeight: '700' },
   pillTextPre: { color: Colors.textSecondary },
   skillNext: { marginTop: 4, fontSize: 12, color: Colors.textSecondary },
-  cardPoints: { marginTop: 8, fontSize: 12, color: Colors.textSecondary },
+  cardQuizzes: { marginTop: 8, fontSize: 12, color: Colors.textSecondary },
   skillBar: { marginLeft: 26, marginBottom: 6 },
   miniTrack: { backgroundColor: 'rgba(255,255,255,0.1)', overflow: 'hidden' },
   miniFill: { height: '100%', backgroundColor: Colors.primaryLight },

@@ -1,7 +1,7 @@
 import { readFileSync } from 'fs';
 import { join } from 'path';
 import { cefrOfSkills, cefrProgress, cefrSkills } from '../src/utils/cefr';
-import { answersToStep, closerLabel, nextLevel, nextLevelKind, offeredLevel, reachEndText, readyLabel, savedTarget, levelSkillLabel, targetProgress, targetSkills, withUnsaved, wordsLeftLabel, type NextLevel } from '../src/utils/levelReview';
+import { closerLabel, nextLevel, nextLevelKind, offeredLevel, reachEndText, readyLabel, savedTarget, levelSkillLabel, targetProgress, targetSkills, withUnsaved, wordsLeftLabel, type NextLevel } from '../src/utils/levelReview';
 import { afterTypeAnswer, answerGain, easyChanges, type Skill } from '../src/utils/skills';
 import { reviewSnapshot } from '../src/utils/reviewProgress';
 import { dueTypes, QUIZ_RULES } from '../src/utils/wordQuiz';
@@ -37,8 +37,8 @@ const answeredAt = (at: number, skill = 'speaking') => ({ quiz: { streak: 0, cor
 describe('Reach the next level (LYR-591)', () => {
   it('counts right answers, a quarter of a word each, to the rounded step', () => {
     // German reaches A0.1 at 65 words
-    expect(answersToStep(speaking(known(64)))).toBe(2);
-    expect(answersToStep(speaking(known(62)))).toBe(10);
+    expect(speaking(known(64)).quizzesLeft).toBe(2);
+    expect(speaking(known(62)).quizzesLeft).toBe(10);
   });
 
   it('asks every due word that can count', () => {
@@ -211,7 +211,7 @@ describe('Reach the next level (LYR-591)', () => {
     const all = { meaning: full, listening: full, writing: full, speaking: full };
     const words = [...many(64, 'known', all, heard), ...many(10, 'next', {}, heard)];
     const { average, skills } = cefrSkills(words, 'de');
-    expect(answersToStep(average)).toBe(2 * skills.length);
+    expect(average.quizzesLeft).toBe(2 * skills.length);
     const { wordIds } = nextLevel(average, words, now)!;
     const answered = words.map((w) => (wordIds.includes(w.id) ? { ...w, ...afterTypeAnswer(w, dueTypes(w, now)[0].id, true, false, now) } : w));
     expect(cefrSkills(answered, 'de').average.step.label).toBe('A0.1');

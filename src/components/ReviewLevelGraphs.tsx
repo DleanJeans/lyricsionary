@@ -4,7 +4,7 @@ import { StyleSheet, TouchableOpacity, View } from 'react-native';
 import Animated, { FadeIn, useReducedMotion } from 'react-native-reanimated';
 import { getFlagForLanguage, getLanguageNameFromCode, languageKey } from '../constants/languages';
 import { Colors } from '../constants/theme';
-import { cefrScale, cefrStep, pointsLabel } from '../utils/cefr';
+import { cefrScale, cefrStep, quizzesLeftLabel } from '../utils/cefr';
 import { useLevelSeries } from '../hooks/useLevelSeries';
 import { fillsScreen, levelUpsOfReview, loadReachedLevels, reachedLevels, reviewReached, showLevelUps, stepsOfReview, useLevelUps } from '../services/levelUps';
 import { holdLevelsForReviewDone } from '../utils/earnedPoints';
@@ -285,7 +285,7 @@ function LanguageLevel({ pillRef, style, gain, name, rows, row, up, phase, step,
   const dim = useMemo(() => (phase === 'playing' ? track(GRAPH_UP.total, GRAPH_DIM) : null), [phase]);
   const moved = knownGained(row);
   const { goal, goalLabel } = cefrStep(cefrScale(gain.language), knownIn(row.after));
-  const points = pointsLabel(row.after);
+  const quizzes = quizzesLeftLabel(row.after);
   return (
     <View style={[styles.language, style]}>
       <View style={styles.languageRow}>
@@ -317,7 +317,7 @@ function LanguageLevel({ pillRef, style, gain, name, rows, row, up, phase, step,
         </Animated.View>
       </View>
       {/* Told once the badge has got there; its room is kept from the start. A past review didn't keep it */}
-      {points ? <Text style={[styles.note, !isNew && styles.unseen]}>{`${(goal - Math.round(knownIn(row.after))).toLocaleString('en-US')} to ${goalLabel} · ${points}`}</Text> : null}
+      {quizzes ? <Text style={[styles.note, !isNew && styles.unseen]}>{`${(goal - Math.round(knownIn(row.after))).toLocaleString('en-US')} to ${goalLabel} · ${quizzes}`}</Text> : null}
       {up && phase === 'playing' ? <GraphLevelUp up={up} graph={box} line={line} pill={pill} /> : null}
     </View>
   );

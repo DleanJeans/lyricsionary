@@ -1,5 +1,5 @@
 import type { WordEntry } from '../types';
-import { cefrScale, cefrStep, pointsLabel, skillWeight, type CefrProgress } from './cefr';
+import { cefrScale, cefrStep, quizzesLeftLabel, skillWeight, type CefrProgress } from './cefr';
 import { languageKey } from '../constants/languages';
 import { levelNumber, reachedKey, type ReachedLevels } from './levelUps';
 import { knownIn, type LanguageLevelRows, type LevelPoint } from './reviewLevels';
@@ -12,7 +12,7 @@ export interface StepUpRow {
   from: string;
   /** The steps passed, the one it's at now last */
   passed: string[];
-  /** "65 to A0.4 · ≈26,000 points" */
+  /** "65 to A0.4 · ≈1,040 quizzes" */
   next: string;
 }
 
@@ -47,12 +47,12 @@ export function newSteps(language: string, moves: LevelMove[], reached: ReachedL
     const now = stepNumber(language, after);
     if (now <= was || before.level !== after.level || now <= (reached[stepKey(language, skill)] ?? 0)) continue;
     const step = at(language, after);
-    const points = pointsLabel(after);
+    const quizzes = quizzesLeftLabel(after);
     rows.push({
       skill,
       from: stepLabel(language, before),
       passed: Array.from({ length: now - was }, (_, i) => `${after.level}.${(was % 10) + i + 1}`),
-      next: `${(step.goal - Math.round(knownIn(after))).toLocaleString('en-US')} to ${step.goalLabel}${points ? ` · ${points}` : ''}`,
+      next: `${(step.goal - Math.round(knownIn(after))).toLocaleString('en-US')} to ${step.goalLabel}${quizzes ? ` · ${quizzes}` : ''}`,
     });
   }
   return rows.length ? { language, rows } : null;

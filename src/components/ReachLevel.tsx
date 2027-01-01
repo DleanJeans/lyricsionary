@@ -5,8 +5,8 @@ import { getFlagForLanguage } from '../constants/languages';
 import { Colors, Radius, Tint } from '../constants/theme';
 import { startLevelReview } from '../navigation/levelReview';
 import type { TextSource } from '../types';
-import type { CefrProgress } from '../utils/cefr';
-import { CLOSE_ANSWERS, closerLabel, levelSkillName, nextLevelKind, quizzesLabel, readyLabel, reachEndText, shownStep, wordsLeftLabel, type LevelTarget, type NextLevel, type ShownStep } from '../utils/levelReview';
+import { quizzesLabel, type CefrProgress } from '../utils/cefr';
+import { CLOSE_ANSWERS, closerLabel, levelSkillName, nextLevelKind, readyLabel, reachEndText, shownStep, wordsLeftLabel, type LevelTarget, type NextLevel, type ShownStep } from '../utils/levelReview';
 import { nameOfLanguage } from '../utils/reviewGoal';
 import BusyTouchable from './BusyTouchable';
 import { CefrMiniBar } from './CefrLevel';
@@ -55,7 +55,7 @@ function ReachButton({ next, named, source, onStart }: { next: NextLevel; /** Na
   );
 }
 
-/** In a language's row of the vocabulary level, beside its points; its room is kept while it's worked out */
+/** In a language's row of the vocabulary level, beside its quizzes left; its room is kept while it's worked out */
 export function NextLevelAction({ next, onStart }: { next: NextLevel | undefined; onStart?: () => void }) {
   return next ? <ReachButton next={next} onStart={onStart} /> : <View style={styles.room} />;
 }

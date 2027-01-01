@@ -19,6 +19,8 @@ export interface TabSwitchOption<K extends string> {
   warning?: boolean;
   /** With underline: a yellow dot, for a tab with unsaved edits (LYR-332) */
   dot?: boolean;
+  /** A red dot on the tab's corner for something new there, said as this to a screen reader (LYR-668) */
+  newDot?: string;
   accessibilityLabel?: string;
   /** Web: Alt and this key pick the tab (LYR-474) */
   shortcut?: string;
@@ -69,12 +71,13 @@ export function TabSwitch<K extends string>({ options, selected, onSelect, fill 
               disabled={o.disabled}
               accessibilityRole="tab"
               accessibilityState={{ selected: on, disabled: !!o.disabled }}
-              accessibilityLabel={`${o.accessibilityLabel ?? o.label}${o.dot ? ', unsaved edits' : ''}`}
+              accessibilityLabel={`${o.accessibilityLabel ?? o.label}${o.dot ? ', unsaved edits' : ''}${o.newDot ? `, ${o.newDot}` : ''}`}
             >
               {o.icon ? <Ionicons name={o.icon} size={stacked ? 20 : 15} color={on ? (stacked ? Colors.primaryLight : Colors.white) : Colors.textSecondary} /> : null}
               {/* Large system text shrinks to fit rather than being cut */}
               <Text style={[styles.lineText, stacked && styles.lineTextStacked, on && styles.textOn]} {...(stacked && { numberOfLines: 1, adjustsFontSizeToFit: true, minimumFontScale: 0.7 })}>{o.label}</Text>
               {o.dot ? <View style={styles.dot} /> : null}
+              {o.newDot ? <View style={[styles.newDot, stacked && styles.newDotStacked]} /> : null}
               {o.badge && o.badge > 0 ? (
                 <View style={styles.lineBadge}>
                   <Text style={styles.lineBadgeText}>{quizBadgeText(o.badge, o.badgeTotal)}</Text>
@@ -101,10 +104,11 @@ export function TabSwitch<K extends string>({ options, selected, onSelect, fill 
             hitSlop={4}
             accessibilityRole="tab"
             accessibilityState={{ selected: on, disabled: !!o.disabled }}
-            accessibilityLabel={o.accessibilityLabel ?? o.label}
+            accessibilityLabel={o.newDot ? `${o.accessibilityLabel ?? o.label}, ${o.newDot}` : o.accessibilityLabel ?? o.label}
           >
             {o.icon ? <Ionicons name={o.icon} size={glass ? (iconOnly ? 18 : 16) : 14} color={on ? Colors.white : glass ? GLASS_ICON : Colors.textSecondary} /> : null}
             {iconOnly ? null : <Text style={[styles.text, compact && styles.textCompact, glass && styles.textGlass, on && styles.textOn]} numberOfLines={1}>{o.label}</Text>}
+            {o.newDot ? <View style={styles.newDot} /> : null}
             {o.warning ? <Ionicons name="warning" size={12} color={Colors.orange} /> : null}
             {o.badge && o.badge > 0 ? (
               <View style={[styles.badge, on && styles.badgeOn]}>
@@ -172,6 +176,9 @@ const styles = StyleSheet.create({
   lineTabOn: { borderBottomColor: Colors.primary },
   lineText: { fontSize: 14, fontWeight: '600', color: Colors.textSecondary },
   dot: { width: 7, height: 7, borderRadius: 4, backgroundColor: Colors.warning },
+  newDot: { position: 'absolute', top: 3, right: 3, width: 9, height: 9, borderRadius: 5, backgroundColor: Colors.danger },
+  // Over the icon's corner, which is in the middle of the tab
+  newDotStacked: { right: undefined, left: '50%', marginLeft: 8 },
   lineBadge: { backgroundColor: Colors.primary, borderRadius: 7, paddingHorizontal: 5, minWidth: 18, alignItems: 'center' },
   lineBadgeText: { fontSize: 11, fontWeight: '700', color: Colors.white },
 });

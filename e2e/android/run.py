@@ -469,16 +469,23 @@ def test_quizscroll():
         time.sleep(4)
 
     # The card's title near the top of what scrolls
-    title = require('QUICK')
     top = height * 22 // 100
+    title = require('QUICK')
     if title[1] > top:
         drag(min(title[1] - top, height * 4 // 10))
     for turn in range(3):
         tap_word = require('remember')
         device.tap_at(*tap_word)
         time.sleep(6)
+        # The answered card is the taller one: its chips near the top again, as far down as it scrolls
+        chips = require('due')
+        if chips[1] > top:
+            drag(chips[1] - top)
         before = require('due')
-        next_at = require('Next')
+        # "Next quiz in ..." is above the button: the lowest "Next" is the button
+        nexts = [(y, x) for word, x, y in device.words_on_screen() if word.startswith('Next')]
+        assert nexts, '"Next word" is not on screen'
+        next_at = max(nexts)[::-1]
         device.screenshot(f'70-quizscroll-{turn}-answered')
         film = subprocess.Popen(['adb', 'shell', 'screenrecord', '--bit-rate', '8000000', f'/sdcard/quizscroll-{turn}.mp4'])
         time.sleep(3)
@@ -489,6 +496,7 @@ def test_quizscroll():
         time.sleep(2)
         device.adb('pull', f'/sdcard/quizscroll-{turn}.mp4', os.path.join(device.OUT, f'quizscroll-{turn}.mp4'))
         device.screenshot(f'71-quizscroll-{turn}-next')
+        assert spot('remember', 20), 'Next word did not ask a new question'
         after = require('due')
         note(f'Next word {turn + 1}: the language chips at y {before[1]} -> {after[1]}')
         assert abs(after[1] - before[1]) <= 12, f'the sidebar moved by {after[1] - before[1]} px on Next word'

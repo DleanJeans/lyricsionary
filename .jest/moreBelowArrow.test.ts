@@ -91,7 +91,7 @@ describe('following the bottom cards', () => {
   });
 
   it('follows the bonus Speaking quiz and what comes after it', () => {
-    expect(read('ReviewSession.tsx')).toMatch(/bottom: correct && sayIt \? \(\s*<FollowedCards[^>]*>[\s\S]*<SayItRow[\s\S]*<SayMore[\s\S]*<\/FollowedCards>/);
+    expect(read('ReviewSession.tsx')).toMatch(/bottom: correct && sayIt && \(sayIt\.said \|\| !noSayBonus\) \? \(\s*<FollowedCards[^>]*>[\s\S]*<SayItRow[\s\S]*<SayMore[\s\S]*<\/FollowedCards>/);
   });
 });
 

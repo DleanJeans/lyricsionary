@@ -1,10 +1,19 @@
-// Chrome on Windows/Linux has no flag emoji glyphs, so 🇩🇪 shows as "DE".
-// On web, load a flag-only font (Twemoji Country Flags) and put it after the
-// app font so flags render as flags. Other glyphs are untouched (unicode-range).
-export const FLAG_FONT = 'Twemoji Country Flags';
-const FLAG_FONT_URL =
-  'https://cdn.jsdelivr.net/npm/country-flag-emoji-polyfill@0.1/dist/TwemojiCountryFlags.woff2';
-const FLAG_RANGE = 'U+1F1E6-1F1FF, U+1F3F4, U+E0062-E007F';
+// Flags are drawn by the app's own color font (assets/fonts/Flags.ttf, made by scripts/flag-font.py:
+// circle flags, LYR-657), so they look the same on Android, iOS and web; Chrome on Windows has none
+// of its own. On web it's after the app font in the stack. Phones give a flag's letters to the
+// system's emoji font unless the text names the flag font, so Text puts each flag in a span of it.
+export const FLAG_FONT = 'Lyricsionary Flags';
+
+/** A flag emoji: two regional letters, or a black flag spelled out with tags (Wales) */
+const FLAG = /(\p{Regional_Indicator}{2}|\u{1F3F4}[\u{E0061}-\u{E007A}]+\u{E007F})/u;
+
+/** The text cut at its flags, each flag on its own at an odd place: ['', '🇫🇷', ' French']; null without one */
+export function splitFlags(text: string): string[] | null {
+  // Tried first on the flags' first UTF-16 half: nearly every text has neither
+  if (text.indexOf('\uD83C') < 0) return null;
+  const parts = text.split(new RegExp(FLAG, 'gu'));
+  return parts.length > 1 ? parts : null;
+}
 
 // GoogleSans has no IPA extensions or combining marks (ˈ, t͡ʃ tie bar), and the
 // browser's own fallback can be missing them too, so they show as boxes. Ship a
@@ -17,16 +26,12 @@ export function withFlagFont(family: string | undefined): string {
   return base.includes(FLAG_FONT) ? base : `${base}, "${IPA_FONT}", "${FLAG_FONT}"`;
 }
 
-export function flagFontCss(): string {
-  return `@font-face{font-family:"${FLAG_FONT}";unicode-range:${FLAG_RANGE};src:url("${FLAG_FONT_URL}") format("woff2");font-display:swap}`;
-}
-
 let injected = false;
 export function injectFlagFont(): void {
   if (injected || typeof document === 'undefined') return;
   injected = true;
   const style = document.createElement('style');
-  style.textContent = flagFontCss() + scrollbarCss() + noFocusOutlineCss();
+  style.textContent = scrollbarCss() + noFocusOutlineCss();
   document.head.appendChild(style);
 }
 

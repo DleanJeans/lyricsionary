@@ -17,10 +17,8 @@ describe('the flag before a meaning', () => {
     expect(meaningLanguage('Portuguese')).toBe('Vietnamese');
   });
 
-  it("shows before the Quick quiz's Pick the word meaning, with the half US half British picture", () => {
+  it("shows before the Quick quiz's Pick the word meaning", () => {
     expect(readFileSync('src/components/QuickQuiz.tsx', 'utf8')).toContain('<MeaningFlag language={entry.language} />');
-    expect(readFileSync('src/components/MeaningFlag.tsx', 'utf8')).toContain("require('../../assets/flags/english.png')");
-    // PNG, drawn by scripts/english-flag.py
-    expect(readFileSync('assets/flags/english.png').subarray(1, 4).toString()).toBe('PNG');
+    expect(readFileSync('src/components/MeaningFlag.tsx', 'utf8')).toContain('getFlagForLanguage(of)');
   });
 });

@@ -1,4 +1,4 @@
-import { isHandScroll, songFraction, timeScrollY } from '../src/utils/timeScroll';
+import { glideY, isHandScroll, songFraction, timeScrollY } from '../src/utils/timeScroll';
 import { spotifyMenuStatus } from '../src/utils/spotifyMenu';
 
 describe('scrolling lyrics by song time (LYR-662)', () => {
@@ -14,6 +14,19 @@ describe('scrolling lyrics by song time (LYR-662)', () => {
     expect(timeScrollY(1, 2000, 500)).toBe(1500);
     // Lyrics that fit the screen stay put
     expect(timeScrollY(0.5, 400, 500)).toBe(0);
+  });
+
+  it('glides at the song\'s speed and never steps back for a wobbling reading', () => {
+    // On time: 20px a second is a third of a pixel per frame
+    expect(glideY(100, 100, 0.02, 16)).toBeCloseTo(100.32);
+    // A reading a little behind or ahead only changes the pace
+    expect(glideY(100, 90, 0.02, 16)).toBeGreaterThanOrEqual(100);
+    expect(glideY(100, 90, 0.02, 16)).toBeLessThan(100.32);
+    expect(glideY(100, 110, 0.02, 16)).toBeGreaterThan(100.32);
+    expect(glideY(100, 110, 0.02, 16)).toBeLessThan(101);
+    // A seek is eased to, either way
+    expect(glideY(100, 700, 0.02, 30)).toBeCloseTo(160);
+    expect(glideY(700, 100, 0.02, 30)).toBeCloseTo(640);
   });
 
   it('tells a scroll by hand from its own', () => {

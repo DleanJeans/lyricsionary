@@ -14,7 +14,7 @@ import { findDefinitionHighlights, findPickedHighlight } from '../utils/definiti
 import { detectSongSections, type SectionKind, type SongSection } from '../utils/songSections';
 import { getLineNote } from '../utils/lineNotes';
 import { getScrollPosition, setScrollPosition } from '../services/scrollPositions';
-import { HAND_SCROLL_HOLD_MS, TIME_SCROLL_TICK_MS, isHandScroll, timeScrollY } from '../utils/timeScroll';
+import { HAND_SCROLL_HOLD_MS, glideY, isHandScroll, timeScrollY } from '../utils/timeScroll';
 
 export interface LearnLine {
   original: string;
@@ -495,6 +495,8 @@ export default function LearnLyricsView(props: LearnLyricsViewProps) {
 
   useEffect(() => {
     if (!scrollToLine) return;
+    // A jump to a line isn't overruled by the song's time
+    holdTimeScroll();
     if (scrollToLine.center) {
       centeringRef.current = scrollToLine.index;
       centerSoon();
@@ -569,7 +571,8 @@ export default function LearnLyricsView(props: LearnLyricsViewProps) {
           --pending;
         });
       }
-    }, 300);
+      // Less often along with the song: measuring every line holds up the frames that move it
+    }, latest.current.timeScroll ? 1500 : 300);
   };
   useEffect(() => () => {
     if (visibleTimerRef.current) clearTimeout(visibleTimerRef.current);
@@ -593,18 +596,30 @@ export default function LearnLyricsView(props: LearnLyricsViewProps) {
   useEffect(() => {
     if (!timeScrolling) return;
     ownScrollsRef.current = [];
-    const timer = setInterval(() => {
+    // Every frame, by small amounts
+    let y: number | null = null;
+    let last = 0;
+    let frame = requestAnimationFrame(function move(time: number) {
+      frame = requestAnimationFrame(move);
+      const frameMs = last ? Math.min(100, time - last) : 0;
+      last = time;
       const now = Date.now();
-      if (now - handScrollRef.current < HAND_SCROLL_HOLD_MS || latest.current.lineMenu) return;
       const fraction = latest.current.timeScroll?.(now);
-      if (fraction == null || !viewportHeightRef.current) return;
-      const y = timeScrollY(fraction, contentHeightRef.current, viewportHeightRef.current);
+      if (now - handScrollRef.current < HAND_SCROLL_HOLD_MS || latest.current.lineMenu || fraction == null || !viewportHeightRef.current) {
+        // Picked up again from wherever the lyrics are by then
+        y = null;
+        return;
+      }
+      const at = (f: number) => timeScrollY(f, contentHeightRef.current, viewportHeightRef.current);
+      const speed = (at(latest.current.timeScroll?.(now + 1000) ?? fraction) - at(fraction)) / 1000;
+      const from = y ?? scrollYRef.current;
+      y = glideY(from, at(fraction), speed, frameMs);
       const own = ownScrollsRef.current;
-      if (own[own.length - 1] === y) return;
-      ownScrollsRef.current = [...own.slice(-4), y];
+      if (own.length && Math.abs(own[own.length - 1] - y) < 0.3) return;
+      ownScrollsRef.current = [...own.slice(-9), y];
       scrollRef.current?.scrollTo({ y, animated: false });
-    }, TIME_SCROLL_TICK_MS);
-    return () => clearInterval(timer);
+    });
+    return () => cancelAnimationFrame(frame);
   }, [timeScrolling]);
 
   // Goes back to where the song was left, once its lines have laid out
@@ -713,16 +728,17 @@ export default function LearnLyricsView(props: LearnLyricsViewProps) {
       }}
       onScroll={(event) => {
         scrollYRef.current = event.nativeEvent.contentOffset.y;
-        // A mouse wheel on web starts no drag, and neither does a jump to a line
-        if (timeScrolling && isHandScroll(scrollYRef.current, ownScrollsRef.current)) holdTimeScroll();
+        // A mouse wheel on web starts no drag
+        if (Platform.OS === 'web' && timeScrolling && isHandScroll(scrollYRef.current, ownScrollsRef.current)) holdTimeScroll();
         // A finger's throw keeps scrolling after it lifts
         else if (Date.now() - handScrollRef.current < HAND_SCROLL_HOLD_MS) handScrollRef.current = Date.now();
         reportVisibleSoon();
         // Where the held line alone is scrolled to isn't where the song was left
-        if (scrollKey && !props.lineMenu && restoredRef.current === scrollKey) setScrollPosition(scrollKey, event.nativeEvent.contentOffset.y);
+        const songMoves = timeScrolling && Date.now() - handScrollRef.current >= HAND_SCROLL_HOLD_MS;
+        if (scrollKey && !props.lineMenu && !songMoves && restoredRef.current === scrollKey) setScrollPosition(scrollKey, event.nativeEvent.contentOffset.y);
       }}
-      // Told of each movement while scrolling by time, so a wheel isn't overruled
-      scrollEventThrottle={timeScrolling ? 16 : 200}
+      // On web, told of each movement while scrolling by time, so a wheel isn't overruled
+      scrollEventThrottle={Platform.OS === 'web' && timeScrolling ? 16 : 200}
     >
       <View ref={contentRef} collapsable={false}>
         {content}

@@ -3,8 +3,12 @@
  * an estimate: it's never saved and never stands for a line's time.
  */
 
-/** How often the lyrics move along */
-export const TIME_SCROLL_TICK_MS = 100;
+/** Further from the song than this is a seek, or the way back after a scroll by hand */
+const FAR_PX = 120;
+
+/** How quickly a far gap is closed, and a small one */
+const FAR_EASE_MS = 300;
+const NEAR_EASE_MS = 2500;
 
 /** After scrolling by hand the lyrics are left alone this long */
 export const HAND_SCROLL_HOLD_MS = 5000;
@@ -20,6 +24,17 @@ export function songFraction(progressMs: number, durationMs: number): number | n
 /** Where the lyrics are scrolled to at that point of the song: the top at the start, the bottom at the end */
 export function timeScrollY(fraction: number, contentHeight: number, viewportHeight: number): number {
   return Math.round(fraction * Math.max(0, contentHeight - viewportHeight));
+}
+
+/**
+ * Where the lyrics go next, one frame on. They move at the song's own speed, and a small gap to the
+ * player's reading (which wobbles by a few hundred ms) only speeds them up or slows them a little: put
+ * straight at each reading, they jittered back and forth.
+ */
+export function glideY(y: number, target: number, speedPxPerMs: number, frameMs: number): number {
+  const gap = target - y;
+  if (Math.abs(gap) > FAR_PX) return y + gap * Math.min(1, frameMs / FAR_EASE_MS);
+  return y + Math.max(0, speedPxPerMs + gap / NEAR_EASE_MS) * frameMs;
 }
 
 /** Whether a reported scroll isn't one of the last places the lyrics were put */

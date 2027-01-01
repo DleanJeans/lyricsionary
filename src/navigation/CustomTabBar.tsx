@@ -499,7 +499,6 @@ const styles = StyleSheet.create({
   sideFooter: {
     gap: 8,
     paddingTop: 8,
-    paddingHorizontal: 4,
     borderTopWidth: 1,
     borderTopColor: Colors.border,
   },

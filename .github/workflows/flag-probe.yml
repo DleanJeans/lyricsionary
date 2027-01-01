@@ -1,5 +1,5 @@
 name: Flag probe
-# Temporary (LYR-665): runs the app in an iPhone simulator, opens a song and commits screenshots
+# Temporary (LYR-665): looks at the flags in an iPhone simulator and commits what it saw
 on:
   push:
     branches: [claude/project-thread-r45rzq]
@@ -7,7 +7,24 @@ on:
 permissions:
   contents: write
 jobs:
-  probe:
+  restarts:
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          mkdir -p probe/out
+          udid=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key|test("iOS-26")) | .value[] | select(.name|test("iPhone"))][-1].udid')
+          xcrun simctl boot $udid && xcrun simctl bootstatus $udid
+          xcrun -sdk iphonesimulator swiftc -target arm64-apple-ios17.0-simulator probe/stale.swift -o probe/run
+          d=$PWD/probe
+          xcrun simctl spawn $udid $d/run $d/out/fresh $d/v3.ttf > probe/out/fresh.txt 2>&1 || true
+          xcrun simctl spawn $udid $d/run $d/out/old-first $d/v1.ttf $d/v2.ttf $d/v3.ttf $d/v4.ttf > probe/out/old-first.txt 2>&1 || true
+      - if: always()
+        run: |
+          git config user.name github-actions && git config user.email github-actions@github.com
+          git add -f probe/out && git commit -m "Flag probe: restarts" && git pull --rebase && git push
+  app:
     runs-on: macos-26
     timeout-minutes: 60
     env:
@@ -21,7 +38,6 @@ jobs:
         run: |
           pnpm exec expo prebuild --platform ios --no-install
           (cd ios && pod install)
-          set -o pipefail
           xcodebuild -workspace ios/Lyricsionary.xcworkspace -scheme Lyricsionary -configuration Release -sdk iphonesimulator \
             -destination 'generic/platform=iOS Simulator' -derivedDataPath build ARCHS=arm64 CODE_SIGNING_ALLOWED=NO > build.log 2>&1
       - name: Run
@@ -36,11 +52,9 @@ jobs:
           curl -fsSL https://get.maestro.mobile.dev | bash
           ~/.maestro/bin/maestro --device $udid test probe/flow.yaml > probe/out/maestro.txt 2>&1 || echo failed >> probe/out/maestro.txt
           xcrun simctl io $udid screenshot probe/out/99-last.png
-          xcrun simctl spawn $udid log show --last 5m --predicate 'process == "Lyricsionary"' 2>/dev/null | grep -iE "font|flag" | head -100 > probe/out/log.txt || true
       - if: always()
         run: |
           mkdir -p probe/out
-          tail -60 build.log > probe/out/build-tail.txt || true
           find probe/out -name '*.png' -exec sips -Z 1200 {} \; > /dev/null
           git config user.name github-actions && git config user.email github-actions@github.com
-          git add -f probe/out && git commit -m "Flag probe results" && git push
+          git add -f probe/out && git commit -m "Flag probe: app" && git pull --rebase && git push

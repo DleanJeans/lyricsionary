@@ -3,8 +3,15 @@ appId: com.dleanjeans.lyricsionary
 - launchApp:
     stopApp: true
 - extendedWaitUntil:
+    visible: "Skip"
+    timeout: 120000
+- tapOn: "Skip"
+- tapOn:
+    text: "Skip"
+    optional: true
+- extendedWaitUntil:
     visible: ".*Library.*"
-    timeout: 90000
+    timeout: 60000
 - takeScreenshot: probe/out/01-start
 - tapOn: ".*Library.*"
 - tapOn:
@@ -16,3 +23,9 @@ appId: com.dleanjeans.lyricsionary
     visible: ".*Hund.*"
     timeout: 30000
 - takeScreenshot: probe/out/03-learn
+- longPressOn: ".*Der.*Hund.*"
+- takeScreenshot: probe/out/04-held
+- tapOn:
+    text: ".*Edit.*"
+    optional: true
+- takeScreenshot: probe/out/05-editor

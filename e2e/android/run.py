@@ -439,6 +439,64 @@ def test_streaks():
     device.write_storage({'@lyricsionary_words': kept['@lyricsionary_words'], '@lyricsionary_app_mode': 'books'})
 
 
+def test_quizscroll():
+    """LYR-658: the sidebar stays where it's scrolled to as the Quick quiz moves on. Films it. Only runs when named."""
+    device.stop()
+    kept = device.read_storage()
+    device.write_storage(fixtures.quiz_storage())
+    device.launch('lyricsionary://books')
+    tap(r'Open sidebar', 120)
+    time.sleep(8)
+    width, height = device.size()
+
+    # Read off screenshots: something in the sidebar keeps moving, so Android can't list what's on screen
+    def spot(word, timeout=60):
+        end = time.time() + timeout
+        while True:
+            at = device.word_at(word)
+            if at or time.time() > end:
+                return at
+            time.sleep(2)
+
+    def require(word):
+        at = spot(word)
+        assert at, f'"{word}" is not on screen'
+        return at
+
+    def drag(distance):
+        # Slow, so it doesn't fling on
+        device.swipe(width // 2, height * 6 // 10, width // 2, height * 6 // 10 - distance, 1500)
+        time.sleep(4)
+
+    # The card's title near the top of what scrolls
+    title = require('QUICK')
+    top = height * 22 // 100
+    if title[1] > top:
+        drag(min(title[1] - top, height * 4 // 10))
+    for turn in range(3):
+        tap_word = require('remember')
+        device.tap_at(*tap_word)
+        time.sleep(6)
+        before = require('due')
+        next_at = require('Next')
+        device.screenshot(f'70-quizscroll-{turn}-answered')
+        film = subprocess.Popen(['adb', 'shell', 'screenrecord', '--bit-rate', '8000000', f'/sdcard/quizscroll-{turn}.mp4'])
+        time.sleep(3)
+        device.tap_at(*next_at)
+        time.sleep(8)
+        shell('pkill -INT screenrecord', check=False)
+        film.wait(timeout=60)
+        time.sleep(2)
+        device.adb('pull', f'/sdcard/quizscroll-{turn}.mp4', os.path.join(device.OUT, f'quizscroll-{turn}.mp4'))
+        device.screenshot(f'71-quizscroll-{turn}-next')
+        after = require('due')
+        note(f'Next word {turn + 1}: the language chips at y {before[1]} -> {after[1]}')
+        assert abs(after[1] - before[1]) <= 12, f'the sidebar moved by {after[1] - before[1]} px on Next word'
+    alive('the Quick quiz moving on')
+    device.stop()
+    device.write_storage({'@lyricsionary_words': kept.get('@lyricsionary_words', '[]'), '@lyricsionary_songs': kept.get('@lyricsionary_songs', '[]')})
+
+
 def test_press():
     """LYR-578: every button Android can list, pressed. Only runs when named, and nightly."""
     press.run(note)
@@ -1491,13 +1549,13 @@ def main():
     device.adb('logcat', '-G', '16M', check=False)
     device.adb('logcat', '-c', check=False)
     only = os.environ.get('E2E_TESTS', '').split()
-    tests = [('screens', test_screens), ('tabs', test_tabs), ('slides', test_slides), ('library', test_library), ('import', test_import), ('read header', test_read_header), ('phrase', test_phrase), ('frame', test_frame), ('drag', test_drag), ('edge', test_edge), ('bars', test_bars), ('panel', test_panel), ('reimport', test_reimport), ('load', test_load), ('base', test_base), ('suggest', test_suggest), ('shake', test_shake), ('synonyms', test_synonyms), ('streaks', test_streaks), ('linemenu', test_linemenu), ('press', test_press), ('level', test_level), ('step', test_step), ('beginner', test_beginner), ('profiles', test_profiles)]
+    tests = [('screens', test_screens), ('tabs', test_tabs), ('slides', test_slides), ('library', test_library), ('import', test_import), ('read header', test_read_header), ('phrase', test_phrase), ('frame', test_frame), ('drag', test_drag), ('edge', test_edge), ('bars', test_bars), ('panel', test_panel), ('reimport', test_reimport), ('load', test_load), ('base', test_base), ('suggest', test_suggest), ('shake', test_shake), ('synonyms', test_synonyms), ('streaks', test_streaks), ('linemenu', test_linemenu), ('press', test_press), ('level', test_level), ('step', test_step), ('beginner', test_beginner), ('profiles', test_profiles), ('quizscroll', test_quizscroll)]
     results, failed = [], False
     seed()
     for name, test in tests:
         if only and name.split()[-1] not in only and name != 'import':
             continue
-        if name in ('tabs', 'slides', 'library', 'edge', 'bars', 'load', 'base', 'suggest', 'shake', 'synonyms', 'streaks', 'linemenu', 'press', 'level', 'step', 'beginner', 'profiles') and name not in only:
+        if name in ('tabs', 'slides', 'library', 'edge', 'bars', 'load', 'base', 'suggest', 'shake', 'synonyms', 'streaks', 'linemenu', 'press', 'level', 'step', 'beginner', 'profiles', 'quizscroll') and name not in only:
             continue
         notes.clear()
         started = time.time()

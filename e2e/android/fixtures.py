@@ -148,6 +148,24 @@ def synonym_storage():
     return {'@lyricsionary_songs': json.dumps([song]), '@lyricsionary_words': json.dumps(words), '@lyricsionary_word_tab': json.dumps('meanings')}
 
 
+def quiz_storage():
+    """Due words in three languages, each with a translated line, for the sidebar's Quick quiz (LYR-658)."""
+    now = int(time.time() * 1000)
+    sets = {'French': (('porte', 'door'), ('chat', 'cat'), ('chien', 'dog'), ('pomme', 'apple'), ('lune', 'moon'), ('fleur', 'flower')),
+            'German': (('Haus', 'house'), ('Baum', 'tree'), ('Brot', 'bread'), ('Tisch', 'table'), ('Stuhl', 'chair'), ('Buch', 'book')),
+            'Italian': (('casa', 'home'), ('gatto', 'kitten'), ('cane', 'puppy'), ('tavolo', 'desk'), ('pane', 'loaf'), ('libro', 'volume'))}
+    songs, words = [], []
+    for language, pairs in sets.items():
+        lines = [f'{word} stands in this long enough line of the made up {language} song' for word, _ in pairs]
+        songs.append({'id': f'quiz-{language}', 'songName': f'{language} Testlied', 'artistName': 'Die Emulatoren', 'originalLyrics': '\n'.join(lines),
+                      'originalLanguages': [language], 'createdAt': now, 'updatedAt': now,
+                      'translations': [{'language': 'English', 'lyrics': '\n'.join(f'The line about the {meaning}, translated' for _, meaning in pairs)}]})
+        words += [{'id': f'{language}-{word}', 'word': word, 'language': language, 'pronunciation': '', 'savedAt': now - 86_400_000, 'lastLookedUp': now,
+                   'contexts': [{'context': line, 'definition': meaning, 'songId': f'quiz-{language}', 'songName': f'{language} Testlied'}]}
+                  for (word, meaning), line in zip(pairs, lines)]
+    return {'@lyricsionary_songs': json.dumps(songs), '@lyricsionary_words': json.dumps(words), '@lyricsionary_app_mode': 'books'}
+
+
 def streak_storage():
     """12 words quizzed on different days in each of 3 languages, so their calendars share no pattern (LYR-577)."""
     now = int(time.time() * 1000)

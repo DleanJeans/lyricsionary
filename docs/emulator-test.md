@@ -41,6 +41,7 @@ It can't check real touch feel, a phone maker's own quirks, or anything that nee
 | step | Only when named: a tenth of a CEFR level after a guess in a song and at Review done, without and with motion, and the places a level shows, to look at (LYR-583); the button to the next tenth starts its review from Review setup and the sidebar (LYR-591) |
 | beginner | Only when named: below A1, Review asks Pick the meaning with the word's line (LYR-625), then Pick the word, whose line comes with the answer (LYR-592) |
 | profiles | Only when named: a profile added, its languages answered in the setup (LYR-610), used with a book of its own, left and removed: every key and file of the first one stays identical (LYR-602) |
+| quizscroll | Only when named: the sidebar's Quick quiz answered and moved on with Next word: the sidebar must not move; films it (`quizscroll-*.mp4`, LYR-658) |
 | reimport | The book is reimported with 2.5 MB of saved words, the app is closed half way, then it's reimported again (LYR-468, LYR-475) |
 
 Every run fails on a crash, a crash screen or "not responding". A run of everything takes about 15 minutes, one test

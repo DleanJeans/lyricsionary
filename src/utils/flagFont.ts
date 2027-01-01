@@ -5,27 +5,51 @@
 // font's private code point of it.
 export const FLAG_FONT = 'Lyricsionary Flags';
 
-/** A flag emoji: two regional letters, or a black flag spelled out with tags (Wales) */
-const FLAG = /(\p{Regional_Indicator}{2}|\u{1F3F4}[\u{E0061}-\u{E007A}]+\u{E007F})/u;
+// A flag's UTF-16 halves. Matched by hand: on Android, a regex for regional letters found none
+const isLetter = (text: string, i: number) => text.charCodeAt(i) === 0xd83c && text.charCodeAt(i + 1) >= 0xdde6 && text.charCodeAt(i + 1) <= 0xddff;
+const isBlackFlag = (text: string, i: number) => text.charCodeAt(i) === 0xd83c && text.charCodeAt(i + 1) === 0xdff4;
+const isTag = (text: string, i: number) => text.charCodeAt(i) === 0xdb40 && text.charCodeAt(i + 1) >= 0xdc61 && text.charCodeAt(i + 1) <= 0xdc7a;
+const isEndTag = (text: string, i: number) => text.charCodeAt(i) === 0xdb40 && text.charCodeAt(i + 1) === 0xdc7f;
+
+/** How long the flag emoji starting at `i` is: two regional letters, or a black flag spelled out with tags (Wales); 0 without one */
+function flagLength(text: string, i: number): number {
+  if (isLetter(text, i)) return isLetter(text, i + 2) ? 4 : 0;
+  if (!isBlackFlag(text, i)) return 0;
+  let end = i + 2;
+  while (isTag(text, end)) end += 2;
+  return end > i + 2 && isEndTag(text, end) ? end + 2 - i : 0;
+}
 
 /** The text cut at its flags, each flag on its own at an odd place: ['', '🇫🇷', ' French']; null without one */
 export function splitFlags(text: string): string[] | null {
   // Tried first on the flags' first UTF-16 half: nearly every text has neither
   if (text.indexOf('\uD83C') < 0) return null;
-  const parts = text.split(new RegExp(FLAG, 'gu'));
-  return parts.length > 1 ? parts : null;
+  const parts: string[] = [];
+  let from = 0;
+  for (let i = 0; i < text.length; ) {
+    const length = flagLength(text, i);
+    if (!length) {
+      i++;
+      continue;
+    }
+    parts.push(text.slice(from, i), text.slice(i, i + length));
+    from = i += length;
+  }
+  if (!parts.length) return null;
+  parts.push(text.slice(from));
+  return parts;
 }
 
 /** The flag font's own code point for a flag emoji, as scripts/flag-font.py numbers them */
 export function phoneFlag(flag: string): string {
-  const points = [...flag].map((c) => c.codePointAt(0)!);
-  if (points[0] === 0x1f3f4) {
-    // Spelled out in tag letters: gbeng, gbsct or gbwls
-    const tags = points.slice(1, -1).map((p) => String.fromCharCode(p - 0xe0000)).join('');
+  if (isBlackFlag(flag, 0)) {
+    // Spelled out in tag letters, whose second half is 0xdc00 above the letter: gbeng, gbsct or gbwls
+    let tags = '';
+    for (let i = 2; isTag(flag, i); i += 2) tags += String.fromCharCode(flag.charCodeAt(i + 1) - 0xdc00);
     const at = ['gbeng', 'gbsct', 'gbwls'].indexOf(tags);
     return at < 0 ? flag : String.fromCharCode(0xe000 + 26 * 26 + at);
   }
-  return String.fromCharCode(0xe000 + (points[0] - 0x1f1e6) * 26 + points[1] - 0x1f1e6);
+  return String.fromCharCode(0xe000 + (flag.charCodeAt(1) - 0xdde6) * 26 + flag.charCodeAt(3) - 0xdde6);
 }
 
 // GoogleSans has no IPA extensions or combining marks (ˈ, t͡ʃ tie bar), and the

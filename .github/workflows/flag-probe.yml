@@ -1,0 +1,28 @@
+name: Flag probe
+# Temporary (LYR-665): draws the flag font in an iPhone simulator and commits what it saw
+on:
+  push:
+    branches: [claude/project-thread-r45rzq]
+    paths: ['probe/main.swift', '.github/workflows/flag-probe.yml', 'probe/*.ttf']
+permissions:
+  contents: write
+jobs:
+  probe:
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          mkdir -p probe/out
+          udid=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key|test("iOS")) | .value[] | select(.name|test("iPhone"))][-1].udid')
+          xcrun simctl boot $udid
+          xcrun simctl bootstatus $udid
+          xcrun -sdk iphonesimulator swiftc -target arm64-apple-ios17.0-simulator probe/main.swift -o probe/run 2>&1 | tee probe/out/build.txt
+          for f in old new; do
+            xcrun simctl spawn $udid "$PWD/probe/run" "$PWD/probe/$f.ttf" "$PWD/probe/out/$f.png" > probe/out/$f.txt 2>&1 || echo "exit $?" >> probe/out/$f.txt
+          done
+          xcrun simctl list runtimes > probe/out/runtimes.txt
+      - if: always()
+        run: |
+          git config user.name github-actions && git config user.email github-actions@github.com
+          git add -f probe/out && git commit -m "Flag probe results" && git push

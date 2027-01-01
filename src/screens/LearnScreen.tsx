@@ -2855,6 +2855,8 @@ export default function LearnScreen() {
         }}
         onPlayLine={musicOn && spotify.timings === 'ready' ? (lineIndex) => void spotify.playLine(lineIndex) : undefined}
         playingLineIndex={spotify.currentLine}
+        // Held while a word or a line is in use, so it doesn't move away
+        timeScroll={followSpotify && !inQuiz && !writing && selectedWord === null && !dictation && sayLineIndex === null && !searchOpen && !markMode ? spotify.songFractionAt : undefined}
         dictationLineIndex={dictation && !dictation.checked ? dictation.lineIndex : null}
         foundLineIndex={foundLine}
         onlyLines={shownLine !== null ? new Set([shownLine]) : trickyLinesOnly ? trickyLines : null}
@@ -2903,7 +2905,7 @@ export default function LearnScreen() {
   const musicMenu =
     !musicOn || namesHidden || inQuiz ? null
     : musicSource === 'youtube' ? (videoShown && isWide ? null : <PickVideoButton song={song} />)
-    : showsSpotifyMenu(spotify, spotifyBarHidden) ? <SpotifyMenu sync={spotify} onShowControls={showsSpotifyBar(spotify) ? () => setSpotifyBarHidden(false) : undefined} /> : null;
+    : showsSpotifyMenu(spotify, spotifyBarHidden) ? <SpotifyMenu sync={spotify} follow={followSpotify} onToggleFollow={() => setFollowSpotify(!followSpotify)} onShowControls={showsSpotifyBar(spotify) ? () => setSpotifyBarHidden(false) : undefined} /> : null;
   // With the compact header the names flow around the buttons, so the icon joins them
   const menuInButtons = headerCompact && !showSwitch;
   const toggleSettings = () => {

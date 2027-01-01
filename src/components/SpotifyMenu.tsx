@@ -16,11 +16,22 @@ import { Text } from './Text';
  * Play and Queue (or Pause and On repeat once it plays a song with no synced lyrics) and a line
  * saying why the full controls aren't there.
  */
-export default function SpotifyMenu({ sync, onShowControls }: { sync: SpotifyLyricsSync; onShowControls?: () => void }) {
+export default function SpotifyMenu({
+  sync,
+  follow,
+  onToggleFollow,
+  onShowControls,
+}: {
+  sync: SpotifyLyricsSync;
+  /** Auto-scroll is on */
+  follow: boolean;
+  onToggleFollow: () => void;
+  onShowControls?: () => void;
+}) {
   const { ref, anchor, open, close } = usePopover();
   const { source } = sync;
   const accent = musicAccent(source.id);
-  const status = spotifyMenuStatus(sync, playingOn(source, sync.appName));
+  const status = spotifyMenuStatus(sync, playingOn(source, sync.appName), follow && !!sync.songFractionAt);
 
   return (
     <>
@@ -78,6 +89,12 @@ export default function SpotifyMenu({ sync, onShowControls }: { sync: SpotifyLyr
             </>
           )}
         </View>
+        {/* The controls bar has this pill; with no synced lyrics there's no bar (LYR-662) */}
+        {sync.isThisSong && sync.timings === 'none' && (
+          <View style={styles.buttons}>
+            <SpotifyButton outline icon={follow ? 'locate' : 'locate-outline'} label="Auto-scroll" selected={follow} onPress={onToggleFollow} />
+          </View>
+        )}
       </Popover>
     </>
   );

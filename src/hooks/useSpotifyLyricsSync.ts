@@ -16,6 +16,7 @@ import { useYouTubePicker } from '../services/youtubePlayer';
 import { useStore } from '../store/useStore';
 import type { Song } from '../types';
 import { MUSIC_SOURCES, type MusicPlayback, type MusicSourceInfo } from '../utils/musicSources';
+import { songFraction } from '../utils/timeScroll';
 import { isSameTrack, lineAtTime, lineEndTime, lineProgressAt, matchSyncedLines, parseLrc, playbackProgressAt, samePlayback, stepLine } from '../utils/syncedLyrics';
 
 const POLL_MS = 1500;
@@ -45,6 +46,11 @@ export interface SpotifyLyricsSync {
    * several times a second, so the whole of Learn draws again only when the playing line changes.
    */
   lineProgressAt: (at: number) => number;
+  /**
+   * How far through the song the player is at a moment, 0 to 1, for lyrics with no synced timings to
+   * scroll by (LYR-662). Only there while this song plays and has none.
+   */
+  songFractionAt?: (at: number) => number | null;
   error: string | null;
   clearError: () => void;
   seekToLine: (lineIndex: number) => Promise<void>;
@@ -161,6 +167,13 @@ export function useSpotifyLyricsSync(song: Song | undefined, lines: string[], en
   const lineProgress = lineProgressAt(times, currentLine, progress, durationMs);
   const lineProgressAtNow = (at: number) =>
     playback && currentLine !== null ? lineProgressAt(times, currentLine, playbackProgressAt(playback, at), durationMs) : 0;
+
+  // No synced lyrics: the lyrics can still scroll by the song's own time and length
+  const timings = lrc === undefined ? 'loading' : lrc && times.some((t) => t !== null) ? 'ready' : 'none';
+  const songFractionAt =
+    timings === 'none' && isThisSong && playback?.isPlaying && playback.durationMs > 0
+      ? (at: number) => (focusedRef.current ? songFraction(playbackProgressAt(playback, at), playback.durationMs) : null)
+      : undefined;
 
   // Looping a line: back to its start whenever it ends, so it can be sung along to
   const [loopLine, setLoopLine] = useState<number | null>(null);
@@ -308,7 +321,8 @@ export function useSpotifyLyricsSync(song: Song | undefined, lines: string[], en
     track: playback?.isPlaying && playback.trackName ? { trackName: playback.trackName, artists: playback.artists } : null,
     isThisSong,
     isPlaying: isThisSong && !!playback?.isPlaying,
-    timings: lrc === undefined ? 'loading' : lrc && times.some((t) => t !== null) ? 'ready' : 'none',
+    timings,
+    songFractionAt,
     times,
     currentLine,
     lineProgress,

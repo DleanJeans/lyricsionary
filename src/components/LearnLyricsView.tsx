@@ -14,6 +14,7 @@ import { findDefinitionHighlights, findPickedHighlight } from '../utils/definiti
 import { detectSongSections, type SectionKind, type SongSection } from '../utils/songSections';
 import { getLineNote } from '../utils/lineNotes';
 import { getScrollPosition, setScrollPosition } from '../services/scrollPositions';
+import { HAND_SCROLL_HOLD_MS, TIME_SCROLL_TICK_MS, isHandScroll, timeScrollY } from '../utils/timeScroll';
 
 export interface LearnLine {
   original: string;
@@ -95,6 +96,8 @@ interface LearnLyricsViewProps {
   foundLineIndex?: number | null;
   /** The line Spotify is playing */
   playingLineIndex?: number | null;
+  /** How far through the song the player is, to scroll by for lyrics with no synced timings (LYR-662) */
+  timeScroll?: (at: number) => number | null;
   /** Notes on lines, by line text (Song.lineNotes) */
   lineNotes?: Record<string, string>;
   /** Remembers the scroll position under this key, e.g. the song's id, and goes back to it */
@@ -392,6 +395,7 @@ export function sameLine(prev: LineProps, next: LineProps): boolean {
       case 'bottomInset':
       case 'lineMenu':
       case 'onVisibleRange':
+      case 'timeScroll':
         break;
       case 'preloadedLines':
         if (prev.preloadedLines?.[i] !== next.preloadedLines?.[i]) return false;
@@ -525,8 +529,13 @@ export default function LearnLyricsView(props: LearnLyricsViewProps) {
   const visibleRangeRef = useRef('');
   const reportVisibleSoon = () => {
     if (!latest.current.onVisibleRange) return;
-    if (visibleTimerRef.current) clearTimeout(visibleTimerRef.current);
+    // Scrolling along with the song never stops, so there the report isn't put off by each scroll
+    if (visibleTimerRef.current) {
+      if (latest.current.timeScroll) return;
+      clearTimeout(visibleTimerRef.current);
+    }
     visibleTimerRef.current = setTimeout(() => {
+      visibleTimerRef.current = null;
       const content = contentRef.current;
       const viewport = viewportHeightRef.current - covered();
       if (!content || !viewport) return;
@@ -571,6 +580,32 @@ export default function LearnLyricsView(props: LearnLyricsViewProps) {
   useEffect(() => {
     if (props.lineMenu) centeringRef.current = null;
   }, [!!props.lineMenu]);
+
+  // No synced timings: the lyrics move down with the song, and are left alone after a scroll by hand (LYR-662)
+  const contentHeightRef = useRef(0);
+  const handScrollRef = useRef(0);
+  const ownScrollsRef = useRef<number[]>([]);
+  const holdTimeScroll = () => {
+    handScrollRef.current = Date.now();
+    ownScrollsRef.current = [];
+  };
+  const timeScrolling = !!props.timeScroll;
+  useEffect(() => {
+    if (!timeScrolling) return;
+    ownScrollsRef.current = [];
+    const timer = setInterval(() => {
+      const now = Date.now();
+      if (now - handScrollRef.current < HAND_SCROLL_HOLD_MS || latest.current.lineMenu) return;
+      const fraction = latest.current.timeScroll?.(now);
+      if (fraction == null || !viewportHeightRef.current) return;
+      const y = timeScrollY(fraction, contentHeightRef.current, viewportHeightRef.current);
+      const own = ownScrollsRef.current;
+      if (own[own.length - 1] === y) return;
+      ownScrollsRef.current = [...own.slice(-4), y];
+      scrollRef.current?.scrollTo({ y, animated: false });
+    }, TIME_SCROLL_TICK_MS);
+    return () => clearInterval(timer);
+  }, [timeScrolling]);
 
   // Goes back to where the song was left, once its lines have laid out
   const restoredRef = useRef<string | null>(null);
@@ -620,6 +655,7 @@ export default function LearnLyricsView(props: LearnLyricsViewProps) {
         isLineIgnored={undefined}
         // Made anew each time Learn is drawn, which drew every line again (LYR-513)
         footer={undefined}
+        timeScroll={undefined}
         lineMenu={undefined}
         glass={undefined}
         lineIgnored={props.isLineIgnored?.(lines[lineIndex].original)}
@@ -667,19 +703,26 @@ export default function LearnLyricsView(props: LearnLyricsViewProps) {
       onScrollBeginDrag={() => {
         overMenu.dragged();
         centeringRef.current = null;
+        holdTimeScroll();
       }}
       onContentSizeChange={(_w, h) => {
+        contentHeightRef.current = h;
         if (h > 0 && lines.length > 0) restoreScroll();
         overMenu.resized();
         reportVisibleSoon();
       }}
       onScroll={(event) => {
         scrollYRef.current = event.nativeEvent.contentOffset.y;
+        // A mouse wheel on web starts no drag, and neither does a jump to a line
+        if (timeScrolling && isHandScroll(scrollYRef.current, ownScrollsRef.current)) holdTimeScroll();
+        // A finger's throw keeps scrolling after it lifts
+        else if (Date.now() - handScrollRef.current < HAND_SCROLL_HOLD_MS) handScrollRef.current = Date.now();
         reportVisibleSoon();
         // Where the held line alone is scrolled to isn't where the song was left
         if (scrollKey && !props.lineMenu && restoredRef.current === scrollKey) setScrollPosition(scrollKey, event.nativeEvent.contentOffset.y);
       }}
-      scrollEventThrottle={200}
+      // Told of each movement while scrolling by time, so a wheel isn't overruled
+      scrollEventThrottle={timeScrolling ? 16 : 200}
     >
       <View ref={contentRef} collapsable={false}>
         {content}

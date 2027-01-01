@@ -13,12 +13,13 @@ export function showsSpotifyMenu(sync: Pick<SpotifyLyricsSync, 'timings' | 'isTh
 }
 
 /** The line at the top of the music menu, or null when there is nothing to say */
-export function spotifyMenuStatus(sync: SyncState, where = 'Spotify'): string | null {
+export function spotifyMenuStatus(sync: SyncState, where = 'Spotify', autoScrolls = false): string | null {
   if (sync.error) return sync.error;
   if (sync.timings === 'loading') return 'Looking for synced lyrics...';
   if (sync.timings === 'none') {
     if (!sync.isThisSong) return sync.queued ? 'No synced lyrics found for this song. In your queue' : 'No synced lyrics found for this song';
-    return sync.isPlaying ? `Playing on ${where}, no synced lyrics` : `Paused on ${where}, no synced lyrics`;
+    if (!sync.isPlaying) return `Paused on ${where}, no synced lyrics`;
+    return autoScrolls ? `Playing on ${where}, no synced lyrics, so they scroll by the song's time` : `Playing on ${where}, no synced lyrics`;
   }
   if (!sync.isThisSong) return sync.queued ? 'In your queue' : `Not playing on ${where}`;
   return null;

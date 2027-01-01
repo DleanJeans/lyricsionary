@@ -95,6 +95,7 @@ import { buildSongReview, canReview, dueWords, lineWords, songDueWords } from '.
 import { getPlayback } from '../services/music';
 import { SPOTIFY_SONG_MODE_KEY } from '../services/spotify';
 import SpotifyNowPlaying from '../components/SpotifyNowPlaying';
+import ListenSyncTest from '../components/ListenSyncTest';
 import { isSameTrack } from '../utils/syncedLyrics';
 import HostedReviewPane, { HostedReviewSession } from '../components/HostedReviewPane';
 import { LearnWordPlaceholder, learnSplitStyles } from '../components/learnSplitStyles';
@@ -694,6 +695,8 @@ export default function LearnScreen() {
   const [followSpotify, setFollowSpotify] = usePersistedState('@lyricsionary_follow_spotify', true, (v): v is boolean => typeof v === 'boolean');
   // A long press on a line's word copies the line with its translations, to share it
   const [copiedLine, setCopiedLine] = useState(false);
+  // The trial of syncing a song by listening to it (LYR-663): the song it's open for
+  const [listenTestFor, setListenTestFor] = useState<string | null>(null);
   useEffect(() => {
     if (!copiedLine) return;
     const timer = setTimeout(() => setCopiedLine(false), 2000);
@@ -2868,6 +2871,9 @@ export default function LearnScreen() {
       />
       </>
       )}
+      {listenTestFor === song.id && (
+        <ListenSyncTest song={song} lines={originalLines} language={songLanguage || 'en'} sync={spotify} onClose={() => setListenTestFor(null)} />
+      )}
       {heldLine !== null && lines[heldLine] && (
         <LineActionSheet
           visible
@@ -2905,7 +2911,7 @@ export default function LearnScreen() {
   const musicMenu =
     !musicOn || namesHidden || inQuiz ? null
     : musicSource === 'youtube' ? (videoShown && isWide ? null : <PickVideoButton song={song} />)
-    : showsSpotifyMenu(spotify, spotifyBarHidden) ? <SpotifyMenu sync={spotify} follow={followSpotify} onToggleFollow={() => setFollowSpotify(!followSpotify)} onShowControls={showsSpotifyBar(spotify) ? () => setSpotifyBarHidden(false) : undefined} /> : null;
+    : showsSpotifyMenu(spotify, spotifyBarHidden) ? <SpotifyMenu sync={spotify} follow={followSpotify} onToggleFollow={() => setFollowSpotify(!followSpotify)} onShowControls={showsSpotifyBar(spotify) ? () => setSpotifyBarHidden(false) : undefined} onListenTest={Platform.OS !== 'web' && originalLines.length > 0 ? () => setListenTestFor(song.id) : undefined} /> : null;
   // With the compact header the names flow around the buttons, so the icon joins them
   const menuInButtons = headerCompact && !showSwitch;
   const toggleSettings = () => {

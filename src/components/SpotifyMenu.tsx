@@ -21,12 +21,15 @@ export default function SpotifyMenu({
   follow,
   onToggleFollow,
   onShowControls,
+  onListenTest,
 }: {
   sync: SpotifyLyricsSync;
   /** Auto-scroll is on */
   follow: boolean;
   onToggleFollow: () => void;
   onShowControls?: () => void;
+  /** Opens the trial of syncing the song by listening (LYR-663) */
+  onListenTest?: () => void;
 }) {
   const { ref, anchor, open, close } = usePopover();
   const { source } = sync;
@@ -93,6 +96,19 @@ export default function SpotifyMenu({
         {sync.isThisSong && sync.timings === 'none' && (
           <View style={styles.buttons}>
             <SpotifyButton outline icon={follow ? 'locate' : 'locate-outline'} label="Auto-scroll" selected={follow} onPress={onToggleFollow} />
+          </View>
+        )}
+        {onListenTest && (
+          <View style={styles.buttons}>
+            <SpotifyButton
+              outline
+              icon="mic-outline"
+              label="Sync by listening (test)"
+              onPress={() => {
+                close();
+                onListenTest();
+              }}
+            />
           </View>
         )}
       </Popover>

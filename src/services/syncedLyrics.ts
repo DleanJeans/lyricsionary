@@ -63,3 +63,17 @@ export async function getLyricsDuration(song: Song): Promise<number | null> {
     return null;
   }
 }
+
+const changed = new Set<() => void>();
+
+/** Told when a song's synced lyrics are saved by hand, so what follows them reads them again */
+export function onSyncedLyricsSaved(listener: () => void): () => void {
+  changed.add(listener);
+  return () => void changed.delete(listener);
+}
+
+/** Keeps timings made in the app (by listening, LYR-663) as the song's synced lyrics */
+export async function saveSyncedLyrics(songId: string, lrc: string): Promise<void> {
+  await AsyncStorage.setItem(CACHE_KEY, JSON.stringify({ ...(await readCache()), [songId]: lrc }));
+  changed.forEach((listener) => listener());
+}

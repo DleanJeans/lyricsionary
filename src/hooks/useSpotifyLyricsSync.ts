@@ -11,7 +11,7 @@ import {
   queueSpotifyTrack,
   SpotifyError,
 } from '../services/spotify';
-import { getSyncedLyrics } from '../services/syncedLyrics';
+import { getSyncedLyrics, onSyncedLyricsSaved } from '../services/syncedLyrics';
 import { useYouTubePicker } from '../services/youtubePlayer';
 import { useStore } from '../store/useStore';
 import type { Song } from '../types';
@@ -145,6 +145,16 @@ export function useSpotifyLyricsSync(song: Song | undefined, lines: string[], en
   // The song's synced lyrics, looked up once Spotify's track gives its length, or right away
   const durationMs = (isThisSong && playback?.durationMs) || undefined;
   const lookedUpRef = useRef<string | null>(null);
+  // Timings saved from the listening test are read again
+  const [savedTimings, setSavedTimings] = useState(0);
+  useEffect(
+    () =>
+      onSyncedLyricsSaved(() => {
+        lookedUpRef.current = null;
+        setSavedTimings((n) => n + 1);
+      }),
+    [],
+  );
   useEffect(() => {
     if (!active || !song || lookedUpRef.current === song.id) return;
     lookedUpRef.current = song.id;
@@ -158,7 +168,7 @@ export function useSpotifyLyricsSync(song: Song | undefined, lines: string[], en
       lookedUpRef.current = null;
     };
     // durationMs only helps the first lookup
-  }, [active, song?.id]);
+  }, [active, song?.id, savedTimings]);
 
   const times = useMemo(() => (lrc ? matchSyncedLines(lines, parseLrc(lrc)) : []), [lrc, lines]);
 

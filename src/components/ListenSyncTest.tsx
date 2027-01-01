@@ -1,0 +1,242 @@
+import * as Clipboard from 'expo-clipboard';
+import React, { useEffect, useRef, useState } from 'react';
+import { StyleSheet, View } from 'react-native';
+import { Colors, Radius } from '../constants/theme';
+import type { SpotifyLyricsSync } from '../hooks/useSpotifyLyricsSync';
+import { listeningBlockerHere, listenToSong } from '../services/listenSync';
+import { getPlayback } from '../services/music';
+import { speechLocale } from '../services/speechRecognition';
+import { isFoundTrack } from '../services/spotify';
+import { getSyncedLyrics, saveSyncedLyrics } from '../services/syncedLyrics';
+import type { Song } from '../types';
+import { keepScreenOn } from '../utils/keepAwake';
+import {
+  compareTimings,
+  createWordCollector,
+  formatSongTime,
+  LISTENED_TAG,
+  timeLines,
+  toLrc,
+  type Accuracy,
+  type ListenedLine,
+} from '../utils/listenSync';
+import type { MusicPlayback } from '../utils/musicSources';
+import { isSameTrack, matchSyncedLines, parseLrc, playbackProgressAt } from '../utils/syncedLyrics';
+import Dialog, { DialogButtons } from './Dialog';
+import { Text } from './Text';
+
+const POLL_MS = 1000;
+
+interface Result {
+  timed: ListenedLine[] | null;
+  accuracy: Accuracy | null;
+  real: (number | null)[];
+  report: string;
+}
+
+const seconds = (ms: number) => `${(Math.abs(ms) / 1000).toFixed(1)} s`;
+
+export function accuracyText(accuracy: Accuracy): string {
+  const lean = Math.abs(accuracy.leanMs) < 500 ? '' : ` It tends to run ${seconds(accuracy.leanMs)} ${accuracy.leanMs > 0 ? 'late' : 'early'}.`;
+  return `Against the real synced lyrics, a typical line is off by ${seconds(accuracy.medianMs)}, and ${Math.round(accuracy.close * 100)}% are within 3 s.${lean}`;
+}
+
+interface Props {
+  song: Song;
+  /** The original lines as Learn shows them */
+  lines: string[];
+  language: string;
+  sync: SpotifyLyricsSync;
+  onClose: () => void;
+}
+
+/**
+ * The trial of syncing a song by listening to it (LYR-663): the song plays on the speaker, the phone
+ * listens, and each line gets the time its words were caught, or an estimate.
+ */
+export default function ListenSyncTest({ song, lines, language, sync, onClose }: Props) {
+  const blocker = useRef(listeningBlockerHere()).current;
+  const [listening, setListening] = useState(false);
+  const [heardText, setHeardText] = useState('');
+  const [wordCount, setWordCount] = useState(0);
+  const [position, setPosition] = useState(0);
+  const [fromPlayer, setFromPlayer] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [result, setResult] = useState<Result | null>(null);
+  const [done, setDone] = useState<'saved' | 'copied' | null>(null);
+  const finishRef = useRef<() => void>(() => {});
+  const stopRef = useRef<() => void>(() => {});
+  useEffect(() => () => stopRef.current(), []);
+
+  const start = () => {
+    stopRef.current();
+    setError(null);
+    setResult(null);
+    setDone(null);
+    setHeardText('');
+    setWordCount(0);
+    setPosition(0);
+    setFromPlayer(false);
+
+    const collector = createWordCollector();
+    const startedAt = Date.now();
+    let playback: MusicPlayback | null = null;
+    let matched = false;
+    let durationMs: number | undefined;
+    // Where the song is: the player says, or else time since Start
+    const songMs = () => (playback ? playbackProgressAt(playback, Date.now()) : Date.now() - startedAt);
+
+    const isThisSong = (p: MusicPlayback) =>
+      isSameTrack(song.songName, song.artistName ?? '', p.trackName, p.artists) || isFoundTrack(song.songName, song.artistName ?? '', p.trackUri);
+
+    let live = true;
+    const poll = setInterval(() => {
+      void getPlayback()
+        .then((next) => {
+          if (!live) return;
+          if (next && isThisSong(next)) {
+            // Played again from the top, or on repeat: the run is over
+            if (matched && playback && next.progressMs < playbackProgressAt(playback, Date.now()) - 30000) return finishRef.current();
+            // The first answers after pressing play can still be from before it restarted
+            const elapsed = Date.now() - startedAt;
+            if (!matched && (!next.isPlaying || (elapsed < 5000 && next.progressMs > elapsed + 5000))) return;
+            playback = next;
+            matched = true;
+            durationMs = next.durationMs || durationMs;
+            setFromPlayer(true);
+          } else if (matched && next?.trackName) finishRef.current();
+        })
+        .catch(() => {});
+      setPosition(songMs());
+    }, POLL_MS);
+
+    const release = keepScreenOn();
+    const stopListening = listenToSong(speechLocale(language), lines, {
+      onResult: (transcript, isFinal) => {
+        // Nothing is being sung while the player is paused
+        if (playback && !playback.isPlaying) return;
+        collector.add(transcript, isFinal, songMs());
+        setHeardText(transcript);
+        setWordCount(collector.words().length);
+      },
+      onSessionEnd: () => collector.close(),
+      onFail: (message) => {
+        setError(message);
+        finishRef.current();
+      },
+    });
+
+    const halt = () => {
+      if (!live) return;
+      live = false;
+      clearInterval(poll);
+      release();
+      stopListening();
+    };
+    stopRef.current = halt;
+    finishRef.current = () => {
+      if (!live) return;
+      halt();
+      setListening(false);
+      collector.close();
+      const words = collector.words();
+      void getSyncedLyrics(song, durationMs).then((lrc) => {
+        const real = lrc && !lrc.startsWith(LISTENED_TAG) ? matchSyncedLines(lines, parseLrc(lrc)) : [];
+        const timed = timeLines(lines, words, durationMs);
+        const accuracy = timed && real.length ? compareTimings(timed.map((t) => t.timeMs), real) : null;
+        const report = [
+          `Listening test: ${song.songName} - ${song.artistName ?? ''} (${speechLocale(language)}, ${matched ? 'player position' : 'stopwatch'})`,
+          accuracy ? accuracyText(accuracy) : 'No real synced lyrics to compare with.',
+          ...lines.map((line, i) => {
+            const t = timed?.[i];
+            const at = t?.timeMs == null ? '-' : `${(t.timeMs / 1000).toFixed(1)}${t.heard ? ' heard' : ' est'}`;
+            const truth = real[i] == null ? '' : ` (real ${(real[i]! / 1000).toFixed(1)})`;
+            return `${i + 1}. ${at}${truth} ${line}`;
+          }),
+          `Heard: ${words.map((w) => `${w.word}@${(w.timeMs / 1000).toFixed(1)}`).join(' ')}`,
+        ].join('\n');
+        setResult({ timed, accuracy, real, report });
+      });
+    };
+
+    setListening(true);
+    void sync.playSong();
+  };
+
+  const save = async () => {
+    if (!result?.timed) return;
+    await saveSyncedLyrics(song.id, `${LISTENED_TAG}\n${toLrc(lines, result.timed)}`);
+    setDone('saved');
+  };
+
+  const sung = result?.timed?.filter((t) => t.timeMs !== null) ?? [];
+  const canSave = !!result?.timed && !result.real.some((t) => t !== null);
+
+  const footer = listening ? (
+    <DialogButtons onCancel={onClose} confirmText="Stop and show results" onConfirm={() => finishRef.current()} />
+  ) : result ? (
+    <DialogButtons
+      onCancel={onClose}
+      cancelText="Close"
+      altText={done === 'copied' ? 'Copied' : 'Copy report'}
+      onAlt={() => void Clipboard.setStringAsync(result.report).then(() => setDone('copied'))}
+      confirmText={canSave ? (done === 'saved' ? 'Saved' : 'Use these timings') : 'Listen again'}
+      disabled={done === 'saved'}
+      onConfirm={canSave ? () => void save() : start}
+    />
+  ) : (
+    <DialogButtons onCancel={onClose} confirmText="Start" onConfirm={start} disabled={!!blocker} />
+  );
+
+  return (
+    <Dialog visible title="Sync by listening (test)" icon="mic-outline" onClose={onClose} closeOnOutsideTap={false} scroll footer={footer}>
+      {(blocker || error) && <Text style={styles.error}>{blocker ?? error}</Text>}
+      {listening ? (
+        <>
+          <Text style={styles.big}>Listening at {formatSongTime(position)}</Text>
+          {!fromPlayer && <Text style={styles.note}>The player hasn't said where the song is, so time counts from Start. Play the song from the beginning.</Text>}
+          <Text style={styles.note}>Words caught: {wordCount}</Text>
+          <Text style={styles.heard}>{heardText || 'Nothing yet'}</Text>
+        </>
+      ) : result ? (
+        !result.timed ? (
+          <Text style={styles.note}>Nothing it caught ({wordCount} words) fits these lyrics, so there are no timings.</Text>
+        ) : (
+          <>
+            <Text style={styles.big}>
+              Heard {sung.filter((t) => t.heard).length} of {sung.length} lines
+            </Text>
+            <Text style={styles.note}>{result.accuracy ? accuracyText(result.accuracy) : 'The rest are estimated. There are no real synced lyrics to check against.'}</Text>
+            {result.timed.map((t, i) =>
+              t.timeMs === null ? null : (
+                <View key={i} style={styles.row}>
+                  <Text style={styles.time}>{formatSongTime(t.timeMs)}</Text>
+                  <Text style={[styles.line, !t.heard && styles.estimated]}>{lines[i]}</Text>
+                  <Text style={[styles.tag, t.heard && styles.tagHeard]}>{t.heard ? 'Heard' : 'Estimated'}</Text>
+                </View>
+              ),
+            )}
+          </>
+        )
+      ) : (
+        <>
+          <Text style={styles.note}>The song plays from the start and the phone listens. Use the speaker, not headphones, in a quiet room.</Text>
+          <Text style={styles.note}>Let it play through, then see how much it caught. Nothing changes unless you keep the timings.</Text>
+        </>
+      )}
+    </Dialog>
+  );
+}
+
+const styles = StyleSheet.create({
+  big: { fontSize: 18, fontWeight: '800', color: Colors.text, marginBottom: 6 },
+  note: { fontSize: 14, lineHeight: 20, color: Colors.textSecondary, marginBottom: 10 },
+  error: { fontSize: 14, lineHeight: 20, color: Colors.text, marginBottom: 10, padding: 10, borderRadius: Radius.card, borderWidth: 1, borderColor: Colors.border },
+  heard: { fontSize: 16, lineHeight: 22, color: Colors.text },
+  row: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, paddingVertical: 5 },
+  time: { fontSize: 13, color: Colors.textMuted, minWidth: 36 },
+  line: { flex: 1, fontSize: 14, lineHeight: 19, color: Colors.text },
+  estimated: { color: Colors.textSecondary },
+  tag: { fontSize: 12, color: Colors.textMuted },
+  tagHeard: { color: Colors.primaryLight, fontWeight: '700' },
+});

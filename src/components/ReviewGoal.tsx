@@ -5,11 +5,15 @@ import { getFlagForLanguage } from '../constants/languages';
 import { Colors, Radius } from '../constants/theme';
 import { gradientStyle } from '../utils/gradientStyle';
 import { goalRoundText, nameOfLanguage, type GoalMet, type GoalRound, type LanguageGoal } from '../utils/reviewGoal';
+import { LEVEL_ICON, LEVEL_INDENT } from './CefrLevel';
 import { Text } from './Text';
 
 const FLAME_GRADIENT = gradientStyle(Platform.OS, `linear-gradient(90deg, #E17055, ${Colors.warning})`);
 
-/** In a language's row of Review setup (LYR-370): today's words toward its goal, and its streak */
+/**
+ * In a language's row of Review setup (LYR-370): today's words toward its goal, and its streak, laid out as the level
+ * row over it (LYR-680): the flame in the icon column, then the bar, the streak's days and today's count
+ */
 export function GoalLine({ goal }: { goal: LanguageGoal | undefined }) {
   // Its place is kept while the goals are worked out, so the rows don't jump
   if (!goal) return <View style={styles.line} />;
@@ -19,23 +23,23 @@ export function GoalLine({ goal }: { goal: LanguageGoal | undefined }) {
       accessible
       accessibilityLabel={`${goal.met ? "Today's goal met" : `${goal.today} of ${goal.goal} words today`}${goal.days ? `, ${goal.days}-day streak` : ''}`}
     >
-      <View style={styles.track}>
-        <View style={[styles.fill, { width: `${Math.min(1, goal.today / goal.goal) * 100}%` }, goal.met ? FLAME_GRADIENT : { backgroundColor: Colors.primary }]} />
+      <View style={styles.flame}>
+        {goal.days > 0 && <Ionicons name={goal.met ? 'flame' : 'flame-outline'} size={14} color={goal.met ? Colors.warning : Colors.textSecondary} />}
       </View>
-      {goal.met ? (
-        <View style={styles.met}>
-          <Ionicons name="checkmark-circle" size={13} color={Colors.success} />
-          <Text style={[styles.lineText, { color: Colors.success }]}>Goal met</Text>
+      <View style={styles.goal}>
+        <View style={styles.track}>
+          <View style={[styles.fill, { width: `${Math.min(1, goal.today / goal.goal) * 100}%` }, goal.met ? FLAME_GRADIENT : { backgroundColor: Colors.primary }]} />
         </View>
-      ) : (
-        <Text style={styles.lineText}>{`${goal.today} of ${goal.goal} today`}</Text>
-      )}
-      {goal.days > 0 && (
-        <View style={styles.streak}>
-          <Ionicons name={goal.met ? 'flame' : 'flame-outline'} size={13} color={goal.met ? Colors.warning : Colors.textSecondary} />
-          <Text style={[styles.lineText, styles.days, goal.met && { color: Colors.text }]}>{goal.days}</Text>
-        </View>
-      )}
+        {goal.days > 0 && <Text style={[styles.lineText, styles.days, goal.met && { color: Colors.text }]}>{goal.days}</Text>}
+        {goal.met ? (
+          <View style={styles.met}>
+            <Ionicons name="checkmark-circle" size={13} color={Colors.success} />
+            <Text style={[styles.lineText, { color: Colors.success }]}>Goal met</Text>
+          </View>
+        ) : (
+          <Text style={styles.lineText}>{`${goal.today} of ${goal.goal} today`}</Text>
+        )}
+      </View>
     </View>
   );
 }
@@ -83,13 +87,14 @@ export function GoalMetCard({ met }: { met: GoalMet }) {
 }
 
 const styles = StyleSheet.create({
-  line: { flexDirection: 'row', alignItems: 'center', gap: 7, minHeight: 16, marginTop: 2 },
+  line: { flexDirection: 'row', alignItems: 'center', gap: 3, minHeight: 16, paddingLeft: LEVEL_INDENT },
+  flame: { width: LEVEL_ICON, alignItems: 'flex-start' },
+  goal: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 7 },
   lineText: { fontSize: 12, color: Colors.textSecondary },
   // Gives way first where the row is narrow, so the words beside it stay on one line
   track: { width: 44, minWidth: 14, flexShrink: 1, height: 5, borderRadius: 3, backgroundColor: 'rgba(255, 255, 255, 0.12)', overflow: 'hidden' },
   fill: { height: '100%', borderRadius: 3 },
   met: { flexDirection: 'row', alignItems: 'center', gap: 3 },
-  streak: { flexDirection: 'row', alignItems: 'center', gap: 3, marginLeft: 6 },
   days: { fontWeight: '700' },
   button: {
     flexDirection: 'row',

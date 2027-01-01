@@ -11,8 +11,10 @@ import { useStore } from '../store/useStore';
 import { CEFR_LEVELS, cefrColor, cefrFill, cefrSkills, quizzesLabel, quizzesLeftLabel, PRE_A1, type CefrPart, type CefrProgress } from '../utils/cefr';
 import { isMarkedKnown, isSpeakingOn, SKILL_ICONS, SKILL_NAMES, type Skill } from '../utils/skills';
 import { knownListCount } from '../utils/knownList';
+import { levelDetails } from '../utils/reviewSetup';
 import { hasVocabTest } from '../utils/vocabTest';
 import LanguageGrowth, { GrowthGain, useGrowth } from './LanguageGrowth';
+import Mark100Icon from './Mark100Icon';
 import ProgressRing from './ProgressRing';
 import VocabTest from './VocabTest';
 import SwitchRow from './SwitchRow';
@@ -74,7 +76,7 @@ export function CefrMiniBar({ progress, width, height = 4, whole }: { progress: 
 }
 
 /** The flag with a ring of how far it is to the next level, and the level with its step as a badge */
-export function CefrFlagRing({ progress, size = 36, badge = true }: { progress: CefrProgress; size?: number; /** Off where the level is written beside the name (CefrBadge) */ badge?: boolean }) {
+export function CefrFlagRing({ progress, size = 36, badge = true }: { progress: CefrProgress; size?: number; /** Off where the level is written elsewhere */ badge?: boolean }) {
   return (
     <View style={badge ? { width: size + 8, height: size + 4 } : { width: size, height: size }}>
       <ProgressRing
@@ -91,24 +93,6 @@ export function CefrFlagRing({ progress, size = 36, badge = true }: { progress: 
           <Text style={[styles.badgeText]}>{progress.step.label}</Text>
         </View>
       )}
-    </View>
-  );
-}
-
-/** The level with its step in its colour, after a language's name (LYR-652) */
-export function CefrBadge({ progress }: { progress: CefrProgress }) {
-  return (
-    <View style={[styles.nameBadge, { backgroundColor: cefrFill(progress.level) }]}>
-      <Text style={styles.nameBadgeText}>{progress.step.label}</Text>
-    </View>
-  );
-}
-
-/** A step still to reach, outlined where the one reached is filled */
-export function CefrGoalBadge({ label }: { label: string }) {
-  return (
-    <View style={[styles.goalBadge, { borderColor: cefrColor(label) }]}>
-      <Text style={styles.goalBadgeText}>{label}</Text>
     </View>
   );
 }
@@ -182,8 +166,60 @@ export function CefrCard({ progress, onOpen }: { progress: CefrProgress; onOpen:
   );
 }
 
-/** Each language's level in a row: flag, level, bar to the next level; tapping one picks it */
-export function CefrLanguageRows({ all, onPress, action }: { all: CefrProgress[]; onPress: (p: CefrProgress) => void; /** Beside a row's quizzes, e.g. the button that reaches the next step (LYR-591) */ action?: (p: CefrProgress) => React.ReactNode }) {
+/** Where a level row's icons start: past the level pill and its gap, where the bar starts (LYR-680) */
+export const LEVEL_INDENT = 44;
+/** The column of a level row's icons (flag, 100, arrow, flame), so the texts beside them line up */
+export const LEVEL_ICON = 20;
+
+/**
+ * A language's level row, in the sidebar's Progress tab and Review setup (LYR-680): flag and name, then the level
+ * reached as a filled pill, the bar to the next step, and `action` for that step
+ */
+export function LevelRowHead({ progress, action, narrow }: { progress: CefrProgress; action?: React.ReactNode; /** The sidebar, where a name reaches over the button, so the button stays under it */ narrow?: boolean }) {
+  return (
+    <View>
+      <View style={styles.rowName}>
+        <Text style={styles.rowFlag}>{getFlagForLanguage(progress.language)}</Text>
+        <Text style={styles.rowLanguage}>{languageName(progress.language)}</Text>
+      </View>
+      <View style={[styles.rowBar, narrow && styles.rowBarUnder]}>
+        <View style={[styles.rowLevel, { backgroundColor: cefrFill(progress.level) }]}>
+          <Text style={styles.rowLevelText}>{progress.step.label}</Text>
+        </View>
+        <View style={styles.rowTrack}>
+          <CefrMiniBar progress={progress} />
+        </View>
+        {action}
+      </View>
+    </View>
+  );
+}
+
+/** Under a level row's bar: the words known of the next step's, then what's left of them */
+export function LevelRowTexts({ progress }: { progress: CefrProgress }) {
+  const { words, left } = levelDetails(progress);
+  return (
+    <View style={styles.rowTexts}>
+      <View style={styles.rowLine}>
+        <View style={styles.rowIcon}>
+          <Mark100Icon size={15} />
+        </View>
+        <Text style={styles.rowDetail}>{words}</Text>
+      </View>
+      {left && (
+        <View style={styles.rowLine}>
+          <View style={styles.rowIcon}>
+            <Ionicons name="trending-up" size={14} color={cefrColor(progress.next ?? progress.level)} />
+          </View>
+          <Text style={styles.rowDetail}>{left}</Text>
+        </View>
+      )}
+    </View>
+  );
+}
+
+/** Each language's level in a row; tapping one picks it */
+export function CefrLanguageRows({ all, onPress, action }: { all: CefrProgress[]; onPress: (p: CefrProgress) => void; /** At the end of a row's bar: the next step, as a button where it can be reached (LYR-591) */ action?: (p: CefrProgress) => React.ReactNode }) {
   return (
     <>
       {all.map((p, i) => (
@@ -194,23 +230,8 @@ export function CefrLanguageRows({ all, onPress, action }: { all: CefrProgress[]
           accessibilityRole="button"
           accessibilityLabel={`${languageName(p.language)} vocabulary ${p.step.label}, ${n(p.mastered)} words, ${toNextLabel(p)}${quizzesHeard(p)}`}
         >
-          <Text style={styles.langFlag}>{getFlagForLanguage(p.language)}</Text>
-          <View style={{ flex: 1 }}>
-            <View style={styles.langTop}>
-              <Text style={styles.langName} numberOfLines={1}>{languageName(p.language)}</Text>
-              <CefrPill level={p.step.label} small step />
-            </View>
-            <View style={{ marginVertical: 6 }}>
-              <CefrMiniBar progress={p} />
-            </View>
-            <View style={styles.langBottom}>
-              <Text style={[styles.langSub, styles.langWords]}>
-                {n(p.mastered)} words · {toNextLabel(p)}
-              </Text>
-              {p.quizzesLeft ? <Text style={styles.langSub}>{quizzesLeftLabel(p)}{action ? '' : ' to go'}</Text> : null}
-              {action?.(p)}
-            </View>
-          </View>
+          <LevelRowHead progress={p} action={action?.(p)} narrow />
+          <LevelRowTexts progress={p} />
         </TouchableOpacity>
       ))}
     </>
@@ -443,10 +464,6 @@ const styles = StyleSheet.create({
     borderWidth: 2,
     borderColor: Colors.background,
   },
-  nameBadge: { borderRadius: Radius.badge, paddingHorizontal: 6 },
-  goalBadge: { borderRadius: Radius.badge, borderWidth: 1, paddingHorizontal: 5 },
-  goalBadgeText: { fontSize: 10, lineHeight: 13, fontWeight: '700', color: Colors.white },
-  nameBadgeText: { fontSize: 11, lineHeight: 16, fontWeight: '700', color: Colors.white, textShadowColor: 'rgba(0,0,0,0.55)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 2 },
   badgeText: { fontSize: 9, fontWeight: '700', color: Colors.white },
   card: {
     marginHorizontal: 4,
@@ -476,21 +493,20 @@ const styles = StyleSheet.create({
   stepFill: { position: 'absolute', left: 0, top: 0, bottom: 0, backgroundColor: 'rgba(162,155,254,0.45)' },
   stepText: { fontSize: 12, fontWeight: '700', color: Colors.textMuted },
   stepTextOn: { color: Colors.white },
-  langRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    paddingVertical: 10,
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.border,
-  },
-  langFlag: { fontSize: 20 },
-  langTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  langName: { fontSize: 14, fontWeight: '700', color: Colors.text, flexShrink: 1 },
-  // The button is beside the points; in a narrow web sidebar it goes under them
-  langBottom: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: 6, rowGap: 2 },
-  langWords: { width: '100%' },
-  langSub: { fontSize: 12, color: Colors.textSecondary },
+  langRow: { paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: Colors.border },
+  rowName: { flexDirection: 'row', alignItems: 'center', gap: 3, paddingLeft: LEVEL_INDENT },
+  rowFlag: { width: LEVEL_ICON, fontSize: 15 },
+  rowLanguage: { flexShrink: 1, fontSize: 15, color: Colors.text },
+  // The button is taller than the bar, so it reaches into the lines above and below, which keeps them close to it
+  rowBar: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 26, marginTop: -5, marginBottom: -5 },
+  rowBarUnder: { marginTop: 0 },
+  rowLevel: { minWidth: 36, alignItems: 'center', borderRadius: Radius.badge, paddingHorizontal: 3 },
+  rowLevelText: { fontSize: 11, lineHeight: 16, fontWeight: '700', color: Colors.white, textShadowColor: 'rgba(0,0,0,0.55)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 2 },
+  rowTrack: { flex: 1, minWidth: 0 },
+  rowTexts: { paddingLeft: LEVEL_INDENT, paddingTop: 4 },
+  rowLine: { flexDirection: 'row', alignItems: 'center', gap: 3 },
+  rowIcon: { width: LEVEL_ICON, alignItems: 'flex-start' },
+  rowDetail: { flex: 1, minWidth: 0, fontSize: 12, lineHeight: 17, color: Colors.textSecondary },
   overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.55)', justifyContent: 'flex-end' },
   sheet: {
     backgroundColor: Colors.surface,

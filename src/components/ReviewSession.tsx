@@ -88,15 +88,15 @@ import QuickBonusBar from './QuickBonusBar';
 import { seenInLines, seenLinesOf, type SeenLine } from '../utils/quickBonus';
 import { dueCountAt } from '../utils/reviewReminder';
 import { cefrOfSkills, type CefrProgress, cefrScale, cefrStep } from '../utils/cefr';
-import { levelNow, levelSkillLabel, nextLevel, offeredLevel, targetProgress, withUnsaved, wordsLeftLabel, type LevelTarget } from '../utils/levelReview';
+import { levelNow, levelSkillLabel, nextLevel, offeredLevel, nextLevelKind, targetProgress, withUnsaved, wordsLeftLabel, type LevelTarget } from '../utils/levelReview';
 import { levelQuizWords, levelQuizzes } from '../navigation/levelReview';
-import { useNextLevels } from '../hooks/useNextLevels';
-import { NextLevelStrip, ReachEnd } from './ReachLevel';
+import { nextLevelKey, useNextLevels } from '../hooks/useNextLevels';
+import { NextLevelAction, NextLevelStrip, ReachEnd } from './ReachLevel';
 import { compactLevelGains, reviewLevelGains } from '../utils/reviewLevels';
 import { cancelReviewLabel, retryColumns, segmentTone, showsCancelReview } from '../utils/reviewBar';
-import { CefrBadge, CefrFlagRing, CefrGoalBadge, CefrMiniBar, CefrPill } from './CefrLevel';
+import { CefrMiniBar, CefrPill, LevelRowHead, LevelRowTexts } from './CefrLevel';
 import Collapse from './Collapse';
-import { levelDetails, SETUP_COLUMNS_MIN, setupOptionsLabel, startCountLabel } from '../utils/reviewSetup';
+import { SETUP_COLUMNS_MIN, setupOptionsLabel, startCountLabel } from '../utils/reviewSetup';
 import { answeredDueCounts, countsToday, goalRound, goalsMetBy, languageGoals, type GoalRound, type LanguageGoal } from '../utils/reviewGoal';
 import { HIDDEN_STREAKS_KEY, isHiddenStreaks, isStreakGoals, STREAK_GOALS_KEY } from '../utils/languageStreaks';
 import { levelMoves, sourceGains } from '../utils/reviewGains';
@@ -625,7 +625,8 @@ export default function ReviewSession(props: ReviewSessionProps) {
     if (!counts[lang]) return;
     setPicked(pickedSel.includes(lang) ? pickedSel.filter((l) => l !== lang) : [...pickedSel, lang]);
   };
-  const offered = nextLevels ? offeredLevel(Object.values(nextLevels), picked) : undefined;
+  // Only a step that can be reached now has its card (LYR-680)
+  const offered = nextLevels ? offeredLevel(Object.values(nextLevels).filter((n) => nextLevelKind(n) === 'reach'), picked) : undefined;
   const goalWords = goals && skillsPicked.length ? goalRound(languages, picked, goals, counts, answeredDue) : null;
   // Start review asks the count picked; the goal button only what's left of today's goals, in words not answered yet today
   const confirm = async (goal?: GoalRound) => {
@@ -763,16 +764,6 @@ export default function ReviewSession(props: ReviewSessionProps) {
           const none = !counts[lang];
           const on = !none && picked.includes(lang);
           const name = getLanguageNameFromCode(lang) ?? lang;
-          const details = levelDetails(levels[lang]);
-          const levelLines = (
-            <View style={styles.languageStep}>
-              {details.step && <CefrGoalBadge label={details.step} />}
-              <View style={styles.languageStepLines}>
-                <Text style={[styles.languageDetail, columns && styles.languageDetailSmall]}>{details.words}</Text>
-                {details.left && <Text style={[styles.languageDetail, columns && styles.languageDetailSmall]}>{details.left}</Text>}
-              </View>
-            </View>
-          );
           return (
             <React.Fragment key={lang}>
             <TouchableOpacity
@@ -783,35 +774,24 @@ export default function ReviewSession(props: ReviewSessionProps) {
               accessibilityState={{ checked: on, disabled: none }}
               accessibilityLabel={`${name}, ${counts[lang]} due`}
             >
-              <View style={styles.languageMain}>
-                <CefrFlagRing progress={levels[lang]} size={32} badge={false} />
-                <View style={styles.languageInfo}>
-                  <View style={styles.languageTop}>
-                    <Text style={styles.languageNameText}>{name}</Text>
-                    <CefrBadge progress={levels[lang]} />
-                  </View>
-                  {columns && levelLines}
-                  {!hiddenStreaks.includes(languageKey(lang)) && <GoalLine goal={goals?.[lang]} />}
+              <LevelRowHead
+                progress={levels[lang]}
+                action={<NextLevelAction progress={levels[lang]} next={nextLevels?.[nextLevelKey(levels[lang])]} source={props.source} />}
+              />
+              <View style={styles.languageUnder}>
+                <View style={styles.languageTexts}>
+                  <LevelRowTexts progress={levels[lang]} />
                 </View>
                 {/* "5 / 51 due": how many of the language's due words this review asks */}
-                <Text style={[styles.dueCount, { marginLeft: 0 }]}>
-                  {on && <Text style={[styles.toReview, { fontSize: 13 }]}>{`${share[lang]} / `}</Text>}
-                  {`${counts[lang].toLocaleString('en-US')} due`}
-                </Text>
-                <Ionicons name={on ? 'checkbox' : 'square-outline'} size={24} color={on ? Colors.primaryLight : Colors.textMuted} />
+                <View style={styles.languageDue}>
+                  <Text style={[styles.dueCount, { marginLeft: 0 }]}>
+                    {on && <Text style={[styles.toReview, { fontSize: 13 }]}>{`${share[lang]} / `}</Text>}
+                    {`${counts[lang].toLocaleString('en-US')} due`}
+                  </Text>
+                  <Ionicons name={on ? 'checkbox' : 'square-outline'} size={24} color={on ? Colors.primaryLight : Colors.textMuted} />
+                </View>
               </View>
-              {/* Under the whole row, where the words left fit on one line */}
-              {!columns && (
-                <Collapse open={on} style={styles.languageMore}>
-                  <View style={styles.languageDetails}>
-                    <View style={styles.languagePercent}>
-                      <Text style={[styles.languagePercentText, { fontWeight: '700', color: Colors.text }]}>{details.percent}</Text>
-                      {details.level && <Text style={styles.languagePercentText}>{`to ${details.level}`}</Text>}
-                    </View>
-                    {levelLines}
-                  </View>
-                </Collapse>
-              )}
+              {!hiddenStreaks.includes(languageKey(lang)) && <GoalLine goal={goals?.[lang]} />}
             </TouchableOpacity>
             {courseFor(lang) && lettersRow(courseFor(lang)!, true)}
             </React.Fragment>
@@ -3245,25 +3225,17 @@ const styles = StyleSheet.create({
   languageScroll: { flexShrink: 1 },
   languages: { gap: 8, paddingTop: 8 },
   languageList: { backgroundColor: Colors.surfaceLight, borderRadius: Radius.group, overflow: 'hidden' },
-  languageRow: { paddingVertical: 6, paddingHorizontal: 12 },
+  languageRow: { paddingVertical: 8, paddingHorizontal: 12 },
   languageRowOn: { backgroundColor: Tint.selected },
   languageMain: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 36 },
-  // Reaches past the ring on the left, where "to A1" is a little wider, as Collapse clips what's outside it
-  languageMore: { marginLeft: -4 },
-  languageDetails: { flexDirection: 'row', gap: 8, paddingTop: 2 },
-  // Centred under the ring, which is 32 wide
-  languagePercent: { minWidth: 40, alignItems: 'center' },
-  // The next step's pill, centred beside both lines
-  languageStep: { flexGrow: 1, flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: 6 },
-  languageStepLines: { flex: 1, minWidth: 0 },
-  languageDetail: { fontSize: 12, lineHeight: 18, color: Colors.textSecondary },
-  languageDetailSmall: { fontSize: 11, lineHeight: 14 },
-  languagePercentText: { fontSize: 11, lineHeight: 18, color: Colors.textSecondary },
+  // The due count and tick end level with the last line of the row's texts
+  languageUnder: { flexDirection: 'row', alignItems: 'flex-end', gap: 8 },
+  languageTexts: { flex: 1, minWidth: 0 },
+  languageDue: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   languageRowDivider: { borderTopWidth: 1, borderTopColor: Colors.border },
   languageFlag: { fontSize: 22 },
   languageName: { flex: 1, fontSize: 16, color: Colors.text },
   languageInfo: { flex: 1, minWidth: 0, marginLeft: 2 },
-  languageTop: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 7 },
   languageNameText: { fontSize: 15, color: Colors.text },
   toReview: { fontSize: 11, fontWeight: '700', color: Colors.primaryLight },
   setupColumns: { flex: 1, flexDirection: 'row', gap: 20 },

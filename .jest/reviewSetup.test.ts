@@ -25,10 +25,10 @@ describe('Review setup (LYR-652)', () => {
     expect(setupOptionsLabel([], 'seen', 'oldest')).toBe('No skill picked · Most seen · Oldest first');
   });
 
-  it("names the next step once in a language's details", () => {
-    expect(levelDetails(level(13780, 14400, 'C1.8'))).toEqual({ step: 'C1.8', words: '13,780/14,400 words known', left: '620 words ≈ 2,478 quizzes', percent: '99%', level: 'C2' });
-    expect(levelDetails(level(9, 10, 'A0.1'))).toMatchObject({ step: 'A0.1', words: '9/10 words known', left: '1 word ≈ 2 quizzes' });
-    expect(levelDetails(level(30000, 30000, null, 1, null))).toEqual({ step: null, words: '30,000 words known · Top level', left: null, percent: '100%', level: null });
+  it("says a level's words and what's left of them (LYR-680)", () => {
+    expect(levelDetails(level(13780, 14400, 'C1.8'))).toEqual({ words: '13,780/14,400 words', left: '620 words ≈ 2,478 quizzes' });
+    expect(levelDetails(level(9, 10, 'A0.1'))).toEqual({ words: '9/10 words', left: '1 word ≈ 2 quizzes' });
+    expect(levelDetails(level(30000, 30000, null, 1, null))).toEqual({ words: '30,000 words · Top level', left: null });
   });
 
   it('counts words and letters on Start review', () => {

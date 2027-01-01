@@ -13,22 +13,17 @@ export function setupOptionsLabel(skills: readonly Skill[], most: ReviewFirst, s
 }
 
 /**
- * What a ticked language's row says of its level: the next step as a pill and "655/700 words known", then
- * "45 words ≈ 180 quizzes", the right answers they take, as the level card counts them. Under its ring, what the
- * ring shows: "36%" and "to A2"
+ * What a language's row says of its level (LYR-680): "655/700 words", then "45 words ≈ 180 quizzes", the right
+ * answers they take, as the level card counts them
  */
-export function levelDetails(p: CefrProgress): { step: string | null; words: string; left: string | null; percent: string; level: string | null } {
+export function levelDetails(p: CefrProgress): { words: string; left: string | null } {
   const n = (count: number) => count.toLocaleString('en-US');
   const words = (count: number) => `${n(count)} ${count === 1 ? 'word' : 'words'}`;
-  const step = p.step.goalLabel || null;
+  const step = p.step.goalLabel;
   const quizzes = p.quizzesLeft;
   return {
-    step,
-    words: step ? `${n(p.mastered)}/${words(p.step.goal)} known` : `${words(p.mastered)} known · Top level`,
+    words: step ? `${n(p.mastered)}/${words(p.step.goal)}` : `${words(p.mastered)} · Top level`,
     left: quizzes ? `${words(p.step.goal - p.mastered)} ≈ ${quizzesLabel(quizzes)}` : null,
-    // Rounded down, so it's never 100% before the level is reached
-    percent: `${Math.floor(p.fraction * 100)}%`,
-    level: p.next,
   };
 }
 

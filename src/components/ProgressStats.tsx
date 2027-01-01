@@ -115,7 +115,7 @@ export default function ProgressStats({ onLeave }: { /** The phone's drawer clos
               <Ionicons name="sync-outline" size={14} color={Colors.textSecondary} />
             </TouchableOpacity>
           </View>
-          <CefrLanguageRows all={cefrLevels} onPress={setCefrSheet} action={(p) => (p.step.goalLabel ? <NextLevelAction next={nextLevels?.[nextLevelKey(p)]} onStart={onLeave} /> : null)} />
+          <CefrLanguageRows all={cefrLevels} onPress={setCefrSheet} action={(p) => (p.step.goalLabel ? <NextLevelAction progress={p} next={nextLevels?.[nextLevelKey(p)]} onStart={onLeave} /> : null)} />
           <CefrSheet progress={cefrSheet} onClose={() => setCefrSheet(null)} />
         </View>
       )}

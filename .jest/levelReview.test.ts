@@ -284,7 +284,7 @@ describe('Reach the next level (LYR-591)', () => {
   });
 
   it('is on the level card and over the skill selector, and goes back to the usual setup', () => {
-    expect(src('components/ProgressStats.tsx')).toContain('<NextLevelAction next={nextLevels?.[nextLevelKey(p)]} onStart={onLeave} />');
+    expect(src('components/ProgressStats.tsx')).toContain('<NextLevelAction progress={p} next={nextLevels?.[nextLevelKey(p)]} onStart={onLeave} />');
     const session = src('components/ReviewSession.tsx');
     // Beside the languages it's over the skills; in one column, under them and the folded options (LYR-652)
     expect(session).toContain('<NextLevelStrip');

@@ -181,7 +181,7 @@ const DEFINITION_API_URL = 'https://en.wiktionary.org/api/rest_v1/page/definitio
  * version (Learn's preloaded words) are looked up again, e.g. halt's "often untranslatable" in place of
  * just, simply, indeed and well
  */
-export const WIKTIONARY_SUGGESTIONS_VERSION = 13;
+export const WIKTIONARY_SUGGESTIONS_VERSION = 14;
 // Room for every sense of a verb like reichen (reach, pass, hand, serve, suffice, ...) next to its other etymologies'
 const MAX_DEFINITIONS = 12;
 const MAX_LEMMA_SUGGESTIONS = 4;
@@ -380,11 +380,15 @@ function restoreLinkedSeparators(gloss: string): string {
   return gloss.replace(/[\u0003-\u0005]/g, (c) => HIDDEN_SEPARATORS[c]);
 }
 
+// What a verb is done to, e.g. verlügen's 'to lie about someone or something': it doesn't make the meaning an
+// explanation. Only unlinked words match, as linked ones have marks around them.
+const UNLINKED_OBJECT = /(?:\s+(?:(?:about|at|of|to|with|on|upon|for|from|against|into|over|in|by|after)\s+)?(?:someone|somebody|something)(?:\s+or\s+(?:someone|somebody|something))?)+\.?$/i;
+
 /** The linked words of each part of a ;-separated segment, joined by commas; empty for a long explanation */
 function linkedPartsOf(segment: string): string {
   const parts = segment.split(GLOSS_SEPARATOR);
   // A long explanation with links in it, e.g. 'used to emphasize another adverb of time', isn't a meaning
-  if (!parts.every((part) => isShortGloss(part.replace(LINK_MARKS, '').trim()))) return '';
+  if (!parts.every((part) => isShortGloss(part.trim().replace(UNLINKED_OBJECT, '').replace(LINK_MARKS, '')))) return '';
   return parts
     .map((part) => {
       const start = part.indexOf(LINK_START);

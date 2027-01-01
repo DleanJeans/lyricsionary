@@ -1,3 +1,4 @@
+import { isSameLanguage } from '../constants/languages';
 // The word Learn saved as a new word when it was selected. Ignoring that word right after also deletes
 // that entry, while a word saved earlier is left as it is.
 let autoSaved: { word: string; language: string } | null = null;
@@ -11,7 +12,7 @@ export const clearAutoSaved = () => {
 };
 
 export const isAutoSaved = (word: string, language: string) =>
-  !!autoSaved && autoSaved.word === word.toLowerCase() && autoSaved.language === language;
+  !!autoSaved && autoSaved.word === word.toLowerCase() && isSameLanguage(autoSaved.language, language);
 
 /** Ignores `word`; when its entry was autosaved by selecting it, the entry is deleted too */
 export async function ignoreAndDropAutoSaved(

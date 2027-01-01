@@ -20,7 +20,7 @@ import { ActivityLog, addActivity, DayActivity } from '../utils/activity';
 import { findCaseTwin, findSavedWord, hasSpelling, linkForms, lowercaseEntry, mergeWordEntries, savedWordFinder, splitForm, withCaseTwin } from '../utils/wordForms';
 import { phraseTogether } from '../utils/splitGap';
 import { mergeCaseTwins } from '../utils/caseTwins';
-import { isSameLanguage, languageKey } from '../constants/languages';
+import { getLanguageNameFromCode, isSameLanguage, languageKey, withLanguageName } from '../constants/languages';
 import type { PortugueseVariant } from '../languages/portuguese';
 import { answerEvent, levelChangeEvent, rekeyHistory, withWordEvent } from '../utils/wordHistory';
 import { logReviewAnswer, wordMeaning } from '../utils/reviewLog';
@@ -665,7 +665,7 @@ export const useStore = create<AppState>((set, get) => ({
           // A book context saved as two sentences run together ("etc. Next…") keeps the one with the word
           migratedContexts = migratedContexts.map(c => trimRunOnContext(c, w.word));
           return {
-            ...w,
+            ...withLanguageName(w),
             definitions: w.definitions || [],
             contexts: migratedContexts,
             // Also renames the old levels, e.g. Mastered -> Known
@@ -713,7 +713,9 @@ export const useStore = create<AppState>((set, get) => ({
     wordsLoading = null;
   })),
 
-  addOrUpdateWord: async (word, language, pronunciation, contexts, masteryLevel, audio, pronunciationPT) => {
+  addOrUpdateWord: async (word, givenLanguage, pronunciation, contexts, masteryLevel, audio, pronunciationPT) => {
+    // A song can give its language as a code, e.g. "de"
+    const language = getLanguageNameFromCode(givenLanguage) ?? givenLanguage;
     const existing = findSavedWord(get().words, word, language);
     // A phrase whose words sit apart, e.g. komm … vor, is saved with its words together (komm vor), as Look Up
     // saves it, and keeps the words apart as a form, so the line shows it saved
@@ -1152,7 +1154,7 @@ export const useStore = create<AppState>((set, get) => ({
         id: uuidv4(),
         word: together,
         ...(together !== item.word ? { forms: [item.word] } : {}),
-        language,
+        language: getLanguageNameFromCode(language) ?? language,
         pronunciation: item.pronunciation ?? '',
         contexts: context,
         lastLookedUp: now,

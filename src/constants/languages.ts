@@ -142,6 +142,15 @@ function findLanguageNameFromCode(code: string): string | null {
   return lang?.name ?? null;
 }
 
+/**
+ * The word with its language as its name, e.g. "German" for "de": words are counted and listed by this
+ * text, so another spelling of a language made a second row of it (LYR-681). The same word when it is
+ */
+export function withLanguageName<T extends { language: string }>(word: T): T {
+  const name = getLanguageNameFromCode(word.language) ?? word.language;
+  return name === word.language ? word : { ...word, language: name };
+}
+
 // A key that's the same for a language given as a name or a code, e.g. "french" for "fr" and "French"
 /** The bucket for words of songs saved with no language */
 export const NO_LANGUAGE = 'unknown';

@@ -7,6 +7,7 @@ import {
   type QueryConstraint, type QueryDocumentSnapshot, type QuerySnapshot,
 } from 'firebase/firestore';
 import { create } from 'zustand';
+import { withLanguageName } from '../../constants/languages';
 import { useStore } from '../../store/useStore';
 import { useBooks } from '../../store/useBooks';
 import { SNIPPETS_KEY, useSnippets } from '../../store/useSnippets';
@@ -280,7 +281,8 @@ async function applyRecordsNow(records: SyncRecord[]): Promise<void> {
     void persist(SONGS_KEY, () => JSON.stringify(useStore.getState().songs));
   }
   if (words.length > 0) {
-    const next = replace(useStore.getState().words, words);
+    // Another device may still send a language as a code (LYR-681)
+    const next = replace(useStore.getState().words, words).map(withLanguageName);
     useStore.setState({ words: next });
     void persist(WORDS_KEY, () => JSON.stringify(useStore.getState().words));
   }

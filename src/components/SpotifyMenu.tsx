@@ -8,6 +8,7 @@ import { playingOn } from '../utils/musicSources';
 import { spotifyMenuStatus } from '../utils/spotifyMenu';
 import MusicSourceIcon, { musicAccent } from './MusicSourceIcon';
 import Popover, { usePopover } from './Popover';
+import SingingStart from './SingingStart';
 import SpotifyButton from './SpotifyButton';
 import { Text } from './Text';
 
@@ -98,6 +99,7 @@ export default function SpotifyMenu({
             <SpotifyButton outline icon={follow ? 'locate' : 'locate-outline'} label="Auto-scroll" selected={follow} onPress={onToggleFollow} />
           </View>
         )}
+        {sync.isThisSong && sync.timings === 'none' && <SingingStart value={sync.singingStart} onChange={sync.setSingingStart} positionAt={sync.positionAt} />}
         {onListenTest && (
           <View style={styles.buttons}>
             <SpotifyButton

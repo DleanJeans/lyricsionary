@@ -1,4 +1,4 @@
-import { glideY, isHandScroll, songFraction, timeScrollY } from '../src/utils/timeScroll';
+import { formatSongTime, glideY, isHandScroll, songFraction, timeScrollY } from '../src/utils/timeScroll';
 import { spotifyMenuStatus } from '../src/utils/spotifyMenu';
 
 describe('scrolling lyrics by song time (LYR-662)', () => {
@@ -6,6 +6,15 @@ describe('scrolling lyrics by song time (LYR-662)', () => {
     expect(songFraction(60_000, 240_000)).toBe(0.25);
     expect(songFraction(300_000, 240_000)).toBe(1);
     expect(songFraction(5_000, 0)).toBeNull();
+  });
+
+  it('counts from where the singing starts, staying at the top through the intro', () => {
+    expect(songFraction(8_000, 192_000, 12)).toBe(0);
+    expect(songFraction(102_000, 192_000, 12)).toBe(0.5);
+    expect(songFraction(192_000, 192_000, 12)).toBe(1);
+    expect(songFraction(5_000, 10_000, 12)).toBe(0);
+    expect(formatSongTime(7.9)).toBe('0:07');
+    expect(formatSongTime(92)).toBe('1:32');
   });
 
   it('goes from the top of the lyrics to the bottom', () => {

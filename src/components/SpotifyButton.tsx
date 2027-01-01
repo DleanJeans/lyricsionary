@@ -8,7 +8,7 @@ import { Text } from './Text';
 const ON_ACCENT = '#06140b';
 
 interface SpotifyButtonProps {
-  icon: React.ComponentProps<typeof Ionicons>['name'];
+  icon?: React.ComponentProps<typeof Ionicons>['name'];
   iconColor?: string;
   label: string;
   /** Read out in place of the label, when that says too little */
@@ -33,7 +33,7 @@ export default function SpotifyButton({ icon, iconColor, label, accessibilityLab
       accessibilityLabel={accessibilityLabel}
       accessibilityState={selected === undefined ? undefined : { selected }}
     >
-      <Ionicons name={icon} size={16} color={iconColor ?? color} />
+      {icon && <Ionicons name={icon} size={16} color={iconColor ?? color} />}
       <Text style={[styles.label, { color }]}>{label}</Text>
     </TouchableOpacity>
   );

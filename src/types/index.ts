@@ -21,6 +21,8 @@ export interface Song {
   updatedAt: number;
   lastOpenedAt?: number;
   openCount?: number;
+  /** Where the singing starts, in seconds, for scrolling lyrics with no synced timings (LYR-662) */
+  singingStart?: number;
   /** Notes on lines, by the line's text so every repeat of a line shares one */
   lineNotes?: Record<string, string>;
   /** Lines left out of learning, by the line's text: their words aren't colored, counted or quizzed */

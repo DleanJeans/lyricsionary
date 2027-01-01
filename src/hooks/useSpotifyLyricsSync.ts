@@ -15,7 +15,7 @@ import { useYouTubePicker } from '../services/youtubePlayer';
 import { useStore } from '../store/useStore';
 import type { Song } from '../types';
 import { MUSIC_SOURCES, type MusicPlayback, type MusicSourceInfo } from '../utils/musicSources';
-import { songFraction } from '../utils/timeScroll';
+import { DEFAULT_SINGING_START, songFraction } from '../utils/timeScroll';
 import { isSameTrack, lineAtTime, lineEndTime, lineProgressAt, matchSyncedLines, parseLrc, playbackProgressAt, samePlayback, stepLine } from '../utils/syncedLyrics';
 
 const POLL_MS = 1500;
@@ -50,6 +50,11 @@ export interface SpotifyLyricsSync {
    * scroll by (LYR-662). Only there while this song plays and has none.
    */
   songFractionAt?: (at: number) => number | null;
+  /** Where the singing starts, in seconds, which that scroll counts from */
+  singingStart: number;
+  setSingingStart: (seconds: number) => void;
+  /** Where the player is in this song at a moment, in ms; null when it isn't on it */
+  positionAt: (at: number) => number | null;
   error: string | null;
   clearError: () => void;
   seekToLine: (lineIndex: number) => Promise<void>;
@@ -179,9 +184,10 @@ export function useSpotifyLyricsSync(song: Song | undefined, lines: string[], en
 
   // No synced lyrics: the lyrics can still scroll by the song's own time and length
   const timings = lrc === undefined ? 'loading' : lrc && times.some((t) => t !== null) ? 'ready' : 'none';
+  const singingStart = song?.singingStart ?? DEFAULT_SINGING_START;
   const songFractionAt =
     timings === 'none' && isThisSong && playback?.isPlaying && playback.durationMs > 0
-      ? (at: number) => (focusedRef.current ? songFraction(playbackProgressAt(playback, at), playback.durationMs) : null)
+      ? (at: number) => (focusedRef.current ? songFraction(playbackProgressAt(playback, at), playback.durationMs, singingStart) : null)
       : undefined;
 
   // Looping a line: back to its start whenever it ends, so it can be sung along to
@@ -337,6 +343,11 @@ export function useSpotifyLyricsSync(song: Song | undefined, lines: string[], en
     isPlaying: isThisSong && !!playback?.isPlaying,
     timings,
     songFractionAt,
+    singingStart,
+    setSingingStart: (seconds) => {
+      if (song) void useStore.getState().updateSong(song.id, { singingStart: Math.max(0, Math.round(seconds)) });
+    },
+    positionAt: (at) => (isThisSong && playback ? playbackProgressAt(playback, at) : null),
     times,
     currentLine,
     lineProgress,

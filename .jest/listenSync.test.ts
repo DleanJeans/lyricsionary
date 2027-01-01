@@ -1,4 +1,4 @@
-import { listenSongOptions, listeningBlocker, listenToSong } from '../src/services/listenSync';
+import { listenSongOptions, listeningBlocker, listenToPhoneAudio, listenToSong, phoneAudioBlocker } from '../src/services/listenSync';
 import { compareTimings, createWordCollector, HEARING_DELAY_MS, listenWords, timeLines, toLrc, LISTENED_TAG } from '../src/utils/listenSync';
 import { matchSyncedLines, parseLrc } from '../src/utils/syncedLyrics';
 
@@ -111,5 +111,45 @@ describe('listening through a song', () => {
     expect(listeningBlocker(fake(), 'android', 34)).toBeNull();
     expect(listeningBlocker(fake(), 'android', 32)).toMatch(/Android 13/);
     expect(listeningBlocker(null, 'android', 34)).toMatch(/newest/);
+  });
+});
+
+describe('listening to the phone’s own sound', () => {
+  const fake = (allowed: boolean) => {
+    const handlers: Record<string, (e?: any) => void> = {};
+    return {
+      handlers,
+      start: vi.fn(async () => allowed),
+      stop: vi.fn(async () => {}),
+      addListener: (name: string, handler: (e?: any) => void) => {
+        handlers[name] = handler;
+        return { remove: () => delete handlers[name] };
+      },
+    };
+  };
+  const listener = () => ({ onReady: vi.fn(), onResult: vi.fn(), onSessionEnd: vi.fn(), onLevel: vi.fn(), onFail: vi.fn() });
+
+  it('is ready once allowed, passes on what it hears and stops', async () => {
+    const module = fake(true);
+    const heard = listener();
+    const stop = listenToPhoneAudio('de', lines, heard, { module, os: 'android', version: 34 });
+    await vi.waitFor(() => expect(heard.onReady).toHaveBeenCalled());
+    module.handlers.onResult({ transcript: 'ich laufe', isFinal: false });
+    module.handlers.onLevel({ peak: 0.5 });
+    expect(heard.onResult).toHaveBeenCalledWith('ich laufe', false);
+    expect(heard.onLevel).toHaveBeenCalledWith(0.5);
+    stop();
+    expect(module.stop).toHaveBeenCalled();
+    expect(module.handlers.onResult).toBeUndefined();
+  });
+
+  it('says when the capture was turned down, or can’t work here', async () => {
+    const heard = listener();
+    listenToPhoneAudio('de', lines, heard, { module: fake(false), os: 'android', version: 34 });
+    await vi.waitFor(() => expect(heard.onFail).toHaveBeenCalled());
+    expect(heard.onReady).not.toHaveBeenCalled();
+    expect(phoneAudioBlocker(null, 'android', 34)).toMatch(/APK/);
+    expect(phoneAudioBlocker(fake(true), 'android', 32)).toMatch(/Android 13/);
+    expect(phoneAudioBlocker(fake(true), 'ios', 18)).toMatch(/Android/);
   });
 });

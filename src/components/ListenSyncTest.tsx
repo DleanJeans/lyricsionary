@@ -3,7 +3,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Colors, Radius } from '../constants/theme';
 import type { SpotifyLyricsSync } from '../hooks/useSpotifyLyricsSync';
-import { listeningBlockerHere, listenToSong } from '../services/listenSync';
+import { listeningBlockerHere, listenToPhoneAudio, listenToSong, phoneAudioBlockerHere } from '../services/listenSync';
 import { getPlayback } from '../services/music';
 import { speechLocale } from '../services/speechRecognition';
 import { isFoundTrack } from '../services/spotify';
@@ -22,10 +22,13 @@ import {
 } from '../utils/listenSync';
 import type { MusicPlayback } from '../utils/musicSources';
 import { isSameTrack, matchSyncedLines, parseLrc, playbackProgressAt } from '../utils/syncedLyrics';
+import Chip from './Chip';
 import Dialog, { DialogButtons } from './Dialog';
 import { Text } from './Text';
 
 const POLL_MS = 1000;
+/** Seconds of a playing song with no captured sound before saying the player keeps it to itself */
+const SILENT_SECONDS = 8;
 
 interface Result {
   timed: ListenedLine[] | null;
@@ -55,7 +58,11 @@ interface Props {
  * listens, and each line gets the time its words were caught, or an estimate.
  */
 export default function ListenSyncTest({ song, lines, language, sync, onClose }: Props) {
-  const blocker = useRef(listeningBlockerHere()).current;
+  const micBlocker = useRef(listeningBlockerHere()).current;
+  const phoneBlocker = useRef(phoneAudioBlockerHere()).current;
+  const [fromPhone, setFromPhone] = useState(true);
+  const blocker = fromPhone ? phoneBlocker : micBlocker;
+  const [silent, setSilent] = useState(0);
   const [listening, setListening] = useState(false);
   const [heardText, setHeardText] = useState('');
   const [wordCount, setWordCount] = useState(0);
@@ -77,9 +84,11 @@ export default function ListenSyncTest({ song, lines, language, sync, onClose }:
     setWordCount(0);
     setPosition(0);
     setFromPlayer(false);
+    setSilent(0);
 
     const collector = createWordCollector();
-    const startedAt = Date.now();
+    let startedAt = Date.now();
+    let loudest = 0;
     let playback: MusicPlayback | null = null;
     let matched = false;
     let durationMs: number | undefined;
@@ -111,7 +120,17 @@ export default function ListenSyncTest({ song, lines, language, sync, onClose }:
     }, POLL_MS);
 
     const release = keepScreenOn();
-    const stopListening = listenToSong(speechLocale(language), lines, {
+    const listen = fromPhone ? listenToPhoneAudio : listenToSong;
+    const stopListening = listen(speechLocale(language), lines, {
+      // The song starts once listening does: phone audio asks for a permission first
+      onReady: () => {
+        startedAt = Date.now();
+        void sync.playSong();
+      },
+      onLevel: (peak) => {
+        loudest = Math.max(loudest, peak);
+        if (playback?.isPlaying) setSilent((n) => (peak > 0 ? 0 : n + 1));
+      },
       onResult: (transcript, isFinal) => {
         // Nothing is being sung while the player is paused
         if (playback && !playback.isPlaying) return;
@@ -145,7 +164,7 @@ export default function ListenSyncTest({ song, lines, language, sync, onClose }:
         const timed = timeLines(lines, words, durationMs);
         const accuracy = timed && real.length ? compareTimings(timed.map((t) => t.timeMs), real) : null;
         const report = [
-          `Listening test: ${song.songName} - ${song.artistName ?? ''} (${speechLocale(language)}, ${matched ? 'player position' : 'stopwatch'})`,
+          `Listening test: ${song.songName} - ${song.artistName ?? ''} (${speechLocale(language)}, ${matched ? 'player position' : 'stopwatch'}, ${fromPhone ? `phone audio, loudest ${loudest.toFixed(2)}` : 'microphone'})`,
           accuracy ? accuracyText(accuracy) : 'No real synced lyrics to compare with.',
           ...lines.map((line, i) => {
             const t = timed?.[i];
@@ -160,7 +179,6 @@ export default function ListenSyncTest({ song, lines, language, sync, onClose }:
     };
 
     setListening(true);
-    void sync.playSong();
   };
 
   const save = async () => {
@@ -195,6 +213,7 @@ export default function ListenSyncTest({ song, lines, language, sync, onClose }:
         <>
           <Text style={styles.big}>Listening at {formatSongTime(position)}</Text>
           {!fromPlayer && <Text style={styles.note}>The player hasn't said where the song is, so time counts from Start. Play the song from the beginning.</Text>}
+          {silent >= SILENT_SECONDS && <Text style={styles.error}>No sound is coming through. The music app may not let other apps capture it.</Text>}
           <Text style={styles.note}>Words caught: {wordCount}</Text>
           <Text style={styles.heard}>{heardText || 'Nothing yet'}</Text>
         </>
@@ -220,7 +239,15 @@ export default function ListenSyncTest({ song, lines, language, sync, onClose }:
         )
       ) : (
         <>
-          <Text style={styles.note}>The song plays from the start and the phone listens. Use the speaker, not headphones, in a quiet room.</Text>
+          <View style={styles.choices}>
+            <Chip label="Phone audio" on={fromPhone} onPress={() => { setFromPhone(true); setError(null); }} />
+            <Chip label="Microphone" on={!fromPhone} onPress={() => { setFromPhone(false); setError(null); }} />
+          </View>
+          <Text style={styles.note}>
+            {fromPhone
+              ? 'The song plays from the start and the app reads the sound the phone is playing, so earbuds are fine. Android asks to record the screen; only the sound is used.'
+              : 'The song plays from the start and the phone listens. Use the speaker, not headphones, in a quiet room.'}
+          </Text>
           <Text style={styles.note}>Let it play through, then see how much it caught. Nothing changes unless you keep the timings.</Text>
         </>
       )}
@@ -233,6 +260,7 @@ const styles = StyleSheet.create({
   note: { fontSize: 14, lineHeight: 20, color: Colors.textSecondary, marginBottom: 10 },
   error: { fontSize: 14, lineHeight: 20, color: Colors.text, marginBottom: 10, padding: 10, borderRadius: Radius.card, borderWidth: 1, borderColor: Colors.border },
   heard: { fontSize: 16, lineHeight: 22, color: Colors.text },
+  choices: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 12 },
   row: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, paddingVertical: 5 },
   time: { fontSize: 13, color: Colors.textMuted, minWidth: 36 },
   line: { flex: 1, fontSize: 14, lineHeight: 19, color: Colors.text },

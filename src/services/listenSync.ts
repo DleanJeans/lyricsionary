@@ -48,6 +48,10 @@ export function listenSongOptions(language: string, lyrics: string[]) {
 }
 
 export interface SongListener {
+  /** Listening has begun: the song can be started */
+  onReady?: () => void;
+  /** Phone audio only: how loud the last second of captured sound was, 0 to 1 */
+  onLevel?: (peak: number) => void;
   onResult: (transcript: string, isFinal: boolean) => void;
   /** One recognition session ended; another starts unless stopped */
   onSessionEnd: () => void;
@@ -80,9 +84,14 @@ export function listenToSong(language: string, lyrics: string[], listener: SongL
     stop();
     listener.onFail(message);
   };
+  let ready = false;
   const start = () => {
     try {
       module.start(listenSongOptions(language, lyrics));
+      if (!ready) {
+        ready = true;
+        listener.onReady?.();
+      }
     } catch {
       fail('Speech recognition couldn’t start.');
     }
@@ -118,4 +127,77 @@ export function listenToSong(language: string, lyrics: string[], listener: SongL
 export function listeningBlockerHere(): string | null {
   const { module, os, version } = load();
   return listeningBlocker(module, os, version);
+}
+
+/** The app's own module that captures what the phone plays (modules/phone-audio); null in an older APK */
+function loadPhoneAudio(): { module: any; os: string; version: number } {
+  try {
+    const { Platform } = require('react-native');
+    return {
+      module: Platform.OS === 'android' ? require('expo').requireOptionalNativeModule('PhoneAudio') : null,
+      os: Platform.OS,
+      version: Number(Platform.Version),
+    };
+  } catch {
+    return { module: null, os: 'android', version: 0 };
+  }
+}
+
+/** Why the phone's own sound can't be listened to here, or null when it can */
+export function phoneAudioBlocker(module: any, os: string, version: number): string | null {
+  if (os !== 'android') return 'Phone audio only works on Android.';
+  if (version < 33) return 'Phone audio needs Android 13 or newer.';
+  if (!module) return 'Phone audio needs the newest version of the app. Install the latest APK.';
+  return null;
+}
+
+export const phoneAudioBlockerHere = (): string | null => {
+  const { module, os, version } = loadPhoneAudio();
+  return phoneAudioBlocker(module, os, version);
+};
+
+/** listenToSong, hearing the phone's own sound instead of the microphone, so earbuds are fine */
+export function listenToPhoneAudio(language: string, lyrics: string[], listener: SongListener, loaded = loadPhoneAudio()): () => void {
+  const { module, os, version } = loaded;
+  const blocker = phoneAudioBlocker(module, os, version);
+  if (blocker) {
+    listener.onFail(blocker);
+    return () => {};
+  }
+  let stopped = false;
+  const subs: { remove: () => void }[] = [
+    module.addListener('onResult', (event: any) => listener.onResult(event.transcript, !!event.isFinal)),
+    module.addListener('onSessionEnd', () => listener.onSessionEnd()),
+    module.addListener('onLevel', (event: any) => listener.onLevel?.(event.peak)),
+    module.addListener('onFail', (event: any) => fail(event.message)),
+  ];
+  const stop = () => {
+    if (stopped) return;
+    stopped = true;
+    subs.forEach((s) => s.remove());
+    void Promise.resolve(module.stop()).catch(() => {});
+  };
+  const fail = (message: string) => {
+    stop();
+    listener.onFail(message);
+  };
+  void (async () => {
+    try {
+      // The microphone permission, which capturing any sound needs
+      const permission = await require('expo-speech-recognition').ExpoSpeechRecognitionModule.requestPermissionsAsync();
+      if (stopped) return;
+      if (!permission.granted) return fail(FATAL['not-allowed']);
+    } catch {
+      // Asked elsewhere, or not here (tests)
+    }
+    try {
+      const started = await module.start(language, listenSongOptions(language, lyrics).contextualStrings);
+      if (stopped) return;
+      if (!started) return fail('Screen capture wasn’t allowed, so the phone’s sound can’t be heard.');
+      listener.onReady?.();
+    } catch (e: any) {
+      fail(e?.message ?? 'Capture couldn’t start.');
+    }
+  })();
+  return stop;
 }

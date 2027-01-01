@@ -23,7 +23,12 @@ import android.os.SystemClock
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
+import java.io.File
 import java.io.IOException
+import java.io.RandomAccessFile
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.util.concurrent.Executors
 import kotlin.concurrent.thread
 import kotlin.math.abs
 import kotlin.math.max
@@ -40,6 +45,18 @@ object CaptureEvents {
 private const val SAMPLE_RATE = 16000
 private const val CHANNEL = "phone-audio"
 private const val NOTIFICATION = 7663
+private const val WAV_HEADER = 44
+
+/** Where the last capture is kept, to play it back */
+fun recordingFile(context: Context) = File(context.cacheDir, "phone-audio.wav")
+
+private fun wavHeader(dataBytes: Int): ByteArray =
+  ByteBuffer.allocate(WAV_HEADER).order(ByteOrder.LITTLE_ENDIAN)
+    .put("RIFF".toByteArray()).putInt(36 + dataBytes).put("WAVE".toByteArray())
+    .put("fmt ".toByteArray()).putInt(16).putShort(1).putShort(1)
+    .putInt(SAMPLE_RATE).putInt(SAMPLE_RATE * 2).putShort(2).putShort(16)
+    .put("data".toByteArray()).putInt(dataBytes)
+    .array()
 
 /**
  * Records what other apps play and hands it to speech recognition through a pipe. Android only lets the
@@ -60,6 +77,10 @@ class CaptureService : Service() {
 
   @Volatile private var pipe: ParcelFileDescriptor.AutoCloseOutputStream? = null
   private var readSide: ParcelFileDescriptor? = null
+  private var recording: Thread? = null
+
+  // Apart from the recording, so a recognizer that stops reading can't stall it
+  private val feed = Executors.newSingleThreadExecutor()
 
   @Volatile private var running = false
   private var language = "en"
@@ -133,7 +154,11 @@ class CaptureService : Service() {
       .build()
     record = made
     made.startRecording()
-    thread(name = "phone-audio") {
+    recording = thread(name = "phone-audio") {
+      val file = RandomAccessFile(recordingFile(this@CaptureService), "rw")
+      file.setLength(0)
+      file.write(wavHeader(0))
+      var saved = 0
       val buffer = ByteArray(3200)
       var peak = 0
       var told = SystemClock.elapsedRealtime()
@@ -146,10 +171,18 @@ class CaptureService : Service() {
           peak = max(peak, abs(sample.toShort().toInt()))
           i += 2
         }
-        try {
-          pipe?.write(buffer, 0, read)
-        } catch (e: IOException) {
-          // That session is over; the next one has its own pipe
+        file.write(buffer, 0, read)
+        saved += read
+        val into = pipe
+        if (into != null && !feed.isShutdown) {
+          val copy = buffer.copyOf(read)
+          feed.execute {
+            try {
+              into.write(copy)
+            } catch (e: IOException) {
+              // That session is over; the next one has its own pipe
+            }
+          }
         }
         // How loud the last second was: stays at 0 when the player doesn't let its sound be captured
         val now = SystemClock.elapsedRealtime()
@@ -160,6 +193,10 @@ class CaptureService : Service() {
           told = now
         }
       }
+      // Now that its length is known
+      file.seek(0)
+      file.write(wavHeader(saved))
+      file.close()
     }
   }
 
@@ -264,12 +301,14 @@ class CaptureService : Service() {
   override fun onDestroy() {
     running = false
     main.removeCallbacksAndMessages(null)
-    closeSession()
     try {
       record?.stop()
     } catch (e: IllegalStateException) {
       // Never started
     }
+    recording?.join(1000)
+    closeSession()
+    feed.shutdownNow()
     record?.release()
     record = null
     projection?.stop()

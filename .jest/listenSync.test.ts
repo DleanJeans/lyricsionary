@@ -153,3 +153,12 @@ describe('listening to the phone’s own sound', () => {
     expect(phoneAudioBlocker(fake(true), 'ios', 18)).toMatch(/Android/);
   });
 });
+
+describe('the listening test on an iPhone', () => {
+  it('starts on the microphone and offers no phone audio', async () => {
+    const { readFileSync } = await import('node:fs');
+    const source = readFileSync('src/components/ListenSyncTest.tsx', 'utf8');
+    expect(source).toContain("useState(Platform.OS === 'android')");
+    expect(source).toMatch(/Platform\.OS === 'android' && \(\s*<View style=\{styles\.choices\}>/);
+  });
+});

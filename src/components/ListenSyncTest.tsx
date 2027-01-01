@@ -1,6 +1,6 @@
 import * as Clipboard from 'expo-clipboard';
 import React, { useEffect, useRef, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 import { Colors, Radius } from '../constants/theme';
 import type { SpotifyLyricsSync } from '../hooks/useSpotifyLyricsSync';
 import { listeningBlockerHere, listenToPhoneAudio, listenToSong, phoneAudioBlockerHere } from '../services/listenSync';
@@ -60,7 +60,8 @@ interface Props {
 export default function ListenSyncTest({ song, lines, language, sync, onClose }: Props) {
   const micBlocker = useRef(listeningBlockerHere()).current;
   const phoneBlocker = useRef(phoneAudioBlockerHere()).current;
-  const [fromPhone, setFromPhone] = useState(true);
+  // Only Android lets an app hear what the phone plays, so an iPhone has the microphone alone
+  const [fromPhone, setFromPhone] = useState(Platform.OS === 'android');
   const blocker = fromPhone ? phoneBlocker : micBlocker;
   const [silent, setSilent] = useState(0);
   const [listening, setListening] = useState(false);
@@ -239,10 +240,12 @@ export default function ListenSyncTest({ song, lines, language, sync, onClose }:
         )
       ) : (
         <>
-          <View style={styles.choices}>
-            <Chip label="Phone audio" on={fromPhone} onPress={() => { setFromPhone(true); setError(null); }} />
-            <Chip label="Microphone" on={!fromPhone} onPress={() => { setFromPhone(false); setError(null); }} />
-          </View>
+          {Platform.OS === 'android' && (
+            <View style={styles.choices}>
+              <Chip label="Phone audio" on={fromPhone} onPress={() => { setFromPhone(true); setError(null); }} />
+              <Chip label="Microphone" on={!fromPhone} onPress={() => { setFromPhone(false); setError(null); }} />
+            </View>
+          )}
           <Text style={styles.note}>
             {fromPhone
               ? 'The song plays from the start and the app reads the sound the phone is playing, so earbuds are fine. Android asks to record the screen; only the sound is used.'

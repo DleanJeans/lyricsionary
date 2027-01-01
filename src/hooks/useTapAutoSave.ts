@@ -9,6 +9,7 @@ import { isWordIgnored, useStore } from '../store/useStore';
 import type { WordContext } from '../types';
 import { awaitsTapContext, markAutoSaved, savedTapAfter, tapChanges, tapRun } from '../utils/autoSavedWord';
 import { matchSavedMeaning, pickDefinition } from '../utils/definitionHighlight';
+import { lineSpelling, opensLine } from '../utils/lineSpelling';
 import { makeKnownListChecker } from '../utils/knownList';
 import { normalizePartOfSpeech } from '../utils/partOfSpeech';
 import { getFreshPreloadedWord } from '../utils/preloadedIpa';
@@ -135,7 +136,8 @@ export function useTapAutoSave({
     // What Learn preloaded for the word is used as it is, not asked of Wiktionary again
     const preloaded = (word: string, language?: string) => {
       const cached = getFreshPreloadedWord(songLanguage, word);
-      if (!cached || (!cached.ipa && !cached.definitions?.length)) return undefined;
+      // One read as its lowercase word for a line's translation is decided again by this line's
+      if (!cached || cached.spelling || (!cached.ipa && !cached.definitions?.length)) return undefined;
       if (language && !isSameLanguage(cached.language ?? songLanguage, language)) return undefined;
       return {
         word,
@@ -171,14 +173,16 @@ export function useTapAutoSave({
     // The phrase as Wiktionary has it, which it's saved as, with the phrase as written as a form
     let phraseForm: string | undefined;
     // A capitalized word is saved lowercase when Wiktionary only has a page in lowercase, e.g. Vas-y, as Look up
-    // does, or when it opens a line, e.g. Dann; otherwise it's saved as written, e.g. a German noun
+    // does, or when the line's translation has the lowercase word's meaning, e.g. Lange as "long" (LYR-673), or
+    // when it opens a line, e.g. Dann; otherwise it's saved as written, e.g. a German noun
     const lowered = selectedWord.toLowerCase();
-    const opensLine = !!selectedLine && selectedLine.replace(/^[^\p{L}\p{N}]+/u, '').startsWith(selectedWord) && selectedOccurrence === 1;
+    const atStart = opensLine(selectedLine, selectedWord) && selectedOccurrence === 1;
     firstLookUp.then(async (found) => {
       if (lowered !== selectedWord && !isSplitPhrase(selectedWord) && !/\s/.test(selectedWord)) {
         // The meaning can't tell: it's found under the lowercase spelling for the capitalized word too
         const lowercaseOnly = await isLowercaseOnlyOnWiktionary(selectedWord);
-        if (lowercaseOnly || opensLine || !found.definitions?.length) {
+        const { spelling } = await lineSpelling(selectedWord, wordLanguage, found.definitions ?? [], selectedTranslationLine, atStart);
+        if (lowercaseOnly || spelling === 'lower' || (spelling !== 'written' && (atStart || !found.definitions?.length))) {
           const asLower = await lookUp(lowered);
           if (asLower.definitions?.length) found = asLower;
           else if (lowercaseOnly) found = { ...found, word: lowered };

@@ -74,6 +74,7 @@ import { lineLanguagesOf as lineLanguagesFor, lineWordFinder as lineWordFinderFo
 import { noteMeanings, subscribeMeanings } from '../utils/translationLanguage';
 import { cleanLyricWord, isLyricWord, isTappableLyric, removeSpecialChars, splitEdgePunctuation, splitHyphenSentence, splitLyricTokens } from '../utils/cleanLyrics';
 import { pickDefinition, withWordForms } from '../utils/definitionHighlight';
+import { lineSpelling, opensLine } from '../utils/lineSpelling';
 import { formatSongSections } from '../utils/songSections';
 import { buildKnownGermanWords, getCompoundParts } from '../languages/german/compounds';
 import { renderLyricLine } from '../components/LyricLineWords';
@@ -1759,7 +1760,7 @@ export default function LearnScreen() {
   // Unsaved words in the lines on screen (and a screen's worth around them) have their IPA preloaded, so it shows
   // above them like a saved word's. Only the lookup is kept for the session: nothing is saved. Words are asked
   // five at a time in reading order, each once; saved, ignored and number words are left out
-  const preloadQueueRef = useRef<{ key: string; word: string; lines: number[]; translation?: string; languages: string[] }[]>([]);
+  const preloadQueueRef = useRef<{ key: string; word: string; lines: number[]; translation?: string; atStart: boolean; languages: string[] }[]>([]);
   const preloadActiveRef = useRef(0);
   const preloadPumpTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const preloadRequestedRef = useRef(new Set<string>());
@@ -1792,7 +1793,7 @@ export default function LearnScreen() {
     // Read for the IPA and the meaning above a word not saved yet, so either one turned on needs it
     if (!songShown || !preloadCacheLoaded || (!showIpa && !showMeaning) || !visibleRange || !preloadSongLanguage || !song) return;
     const language = preloadSongLanguage;
-    const candidates = new Map<string, { key: string; word: string; lines: number[]; translation?: string; languages: string[] }>();
+    const candidates = new Map<string, { key: string; word: string; lines: number[]; translation?: string; atStart: boolean; languages: string[] }>();
     // Top to bottom, and left to right within a line
     const order = lines.map((_, i) => i).filter((i) => i >= visibleRange.from && i <= visibleRange.to);
     if (titleAsLyrics) order.unshift(TITLE_LINE);
@@ -1827,7 +1828,7 @@ export default function LearnScreen() {
         } else {
           // The line's translation, to pick the meaning it's about
           const translation = lineTranslationOf(lineIndex);
-          candidates.set(key, { key, word, lines: [lineIndex], translation: translation || undefined, languages: wordLangs?.length ? wordLangs : [lineLanguage] });
+          candidates.set(key, { key, word, lines: [lineIndex], translation: translation || undefined, atStart: opensLine(text, word), languages: wordLangs?.length ? wordLangs : [lineLanguage] });
         }
       }
     }
@@ -1846,14 +1847,24 @@ export default function LearnScreen() {
     };
     if (preloadDirtyRef.current.size && !preloadFlushRef.current) preloadFlushRef.current = setTimeout(flush, 50);
     // A song in several languages, e.g. German then French, has each word looked up in the first language that has it
-    const lookUpIn = async (word: string, wordLanguage: string, translation: string | undefined, fallbacks: boolean): Promise<PreloadedWord> => {
+    const lookUpIn = async (word: string, wordLanguage: string, translation: string | undefined, atStart: boolean, fallbacks: boolean): Promise<PreloadedWord> => {
       const readAs = meaningsKey(wordLanguage);
       const first = async (candidate: string) => (await getWiktionaryPronunciation(candidate, wordLanguage))?.ipa.find(Boolean);
-      const [direct, definitions] = await Promise.all([
+      const [direct, written] = await Promise.all([
         first(word),
         getWiktionaryDefinitions(word, wordLanguage).catch(() => null),
       ]);
       let ipa = direct;
+      let definitions = written;
+      // A capitalized word whose line means the lowercase one, e.g. Lange as "long": that one's meanings and IPA,
+      // with the capitalized ones after them for a line that means those
+      let spelling: string | undefined;
+      const inLine = await lineSpelling(word, wordLanguage, written ?? [], translation, atStart);
+      if (inLine.spelling === 'lower') {
+        spelling = word.toLowerCase();
+        definitions = [...inLine.lower, ...(written ?? []).filter((w) => !inLine.lower.some((d) => d.text === w.text))];
+        ipa = (await first(spelling)) ?? ipa;
+      }
       // The slower guesses only when no language had the word as written
       if (fallbacks && !ipa) {
         for (const full of await fullFormsFor(word, wordLanguage)) {
@@ -1872,13 +1883,13 @@ export default function LearnScreen() {
       const synonyms = definitions?.length ? peekSynonyms(definitions, wordLanguage) : [];
       const definition = definitions?.length ? pickDefinition(definitions, translation, synonyms) ?? definitions[0].text : undefined;
       const partOfSpeech = definition ? normalizePartOfSpeech([...definitions!, ...synonyms].find((d) => d.text === definition)?.partOfSpeech) : undefined;
-      return { ipa: ipa ?? '', definition, partOfSpeech, language: wordLanguage, readAs, definitions: definitions?.length ? definitions : undefined };
+      return { ipa: ipa ?? '', definition, partOfSpeech, language: wordLanguage, readAs, definitions: definitions?.length ? definitions : undefined, spelling };
     };
-    const lookUp = async (word: string, languages: string[], translation?: string): Promise<PreloadedWord> => {
+    const lookUp = async (word: string, languages: string[], translation: string | undefined, atStart: boolean): Promise<PreloadedWord> => {
       let firstFound: PreloadedWord | undefined;
       for (const fallbacks of [false, true]) {
         for (const wordLanguage of languages) {
-          const found = await lookUpIn(word, wordLanguage, translation, fallbacks);
+          const found = await lookUpIn(word, wordLanguage, translation, atStart, fallbacks);
           firstFound ??= found;
           if (found.ipa || found.definition) return found;
         }
@@ -1902,7 +1913,7 @@ export default function LearnScreen() {
         }, PRELOAD_STAGGER_MS * 2);
         return;
       }
-      let job: { key: string; word: string; lines: number[]; translation?: string; languages: string[] } | undefined;
+      let job: { key: string; word: string; lines: number[]; translation?: string; atStart: boolean; languages: string[] } | undefined;
       while (!job && preloadQueueRef.current.length) {
         const next = preloadQueueRef.current.shift()!;
         if (!preloadRequestedRef.current.has(next.key)) job = next;
@@ -1914,9 +1925,9 @@ export default function LearnScreen() {
       preloadPendingRef.current.add(started.key);
       started.lines.forEach((i) => preloadDirtyRef.current.add(i));
       flushSoon(20);
-      lookUp(started.word, started.languages, started.translation).catch((): PreloadedWord => ({ ipa: '' })).then(({ ipa, definition, partOfSpeech, language, readAs, definitions }) => {
+      lookUp(started.word, started.languages, started.translation, started.atStart).catch((): PreloadedWord => ({ ipa: '' })).then(({ ipa, definition, partOfSpeech, language, readAs, definitions, spelling }) => {
         // A failed or empty lookup is left empty, and not asked again this session
-        setPreloadedWord(started.key, { ipa, definition, partOfSpeech, language, readAs, definitions });
+        setPreloadedWord(started.key, { ipa, definition, partOfSpeech, language, readAs, definitions, spelling });
         preloadPendingRef.current.delete(started.key);
         preloadActiveRef.current--;
         // The spinner goes even when there's no IPA

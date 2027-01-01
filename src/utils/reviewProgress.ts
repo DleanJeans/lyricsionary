@@ -16,6 +16,8 @@ export type PartlyRight = 'close' | 'hinted';
 
 /** How the words answered before a reload went, in order, for the bar's segments */
 export interface ReviewPast {
+  /** Bonus Speaking was turned off for the rest of this review (LYR-671) */
+  noSayBonus?: boolean;
   results: boolean[];
   /** Which right answers were only partly right, by position in results */
   partials: Record<number, PartlyRight>;
@@ -104,7 +106,7 @@ export function reviewSnapshot(
   const seen = [...(past.seen ?? []), ...seenLinesOf(firstTries.slice(0, done))];
   const quiz = savedQuizOf(left[0] as Partial<ReviewItem>);
   const current = quiz && shownAnswer ? { ...quiz, answer: JSON.parse(JSON.stringify(shownAnswer)) } : quiz;
-  return { ids: left.map((i) => i.entry.id), types: left.map((i) => i.typeId), results, partials: all, languages, ...(seen.length ? { seen } : {}), ...(skills ? { skills: [...skills] } : {}), ...(until ? { until } : {}), ...(current ? { current } : {}) };
+  return { ids: left.map((i) => i.entry.id), types: left.map((i) => i.typeId), results, partials: all, languages, ...(seen.length ? { seen } : {}), ...(skills ? { skills: [...skills] } : {}), ...(until ? { until } : {}), ...(current ? { current } : {}), ...(past.noSayBonus ? { noSayBonus: true } : {}) };
 }
 
 /** The language of each earlier answer, '' where it isn't known (saved before languages were kept) */
@@ -219,7 +221,7 @@ export async function loadReviewState(now = Date.now()): Promise<SavedReview | n
     const until = savedTarget(saved.until);
     const quiz = saved.current && typeof saved.current === 'object' && typeof saved.current.entryId === 'string' && saved.current.quiz ? (saved.current as SavedQuiz) : undefined;
     const current = quiz && quiz.answer !== undefined && !isSavedAnswer(quiz.answer) ? (({ answer, ...rest }) => rest)(quiz) : quiz;
-    return { ids: kept.map((k) => k.id), types: kept.map((k) => k.type), results, partials, ...(languages ? { languages } : {}), ...(seen.length ? { seen } : {}), ...(skills.length ? { skills } : {}), ...(until ? { until } : {}), ...(current ? { current } : {}) };
+    return { ids: kept.map((k) => k.id), types: kept.map((k) => k.type), results, partials, ...(languages ? { languages } : {}), ...(seen.length ? { seen } : {}), ...(skills.length ? { skills } : {}), ...(until ? { until } : {}), ...(current ? { current } : {}), ...(saved.noSayBonus === true ? { noSayBonus: true } : {}) };
   } catch {
     return null;
   }

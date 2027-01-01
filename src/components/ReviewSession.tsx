@@ -1011,6 +1011,10 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
   usePerfRender('Review');
   // A review carried on after a reload: its answers from before, which only its first round counts on from
   const [earlier, setEarlier] = useState<ReviewPast>(past ?? NO_PAST);
+  // "Can't speak right now" on a Bonus Speaking card: none is offered again while this review is open, nor after
+  // a reload carries it on (LYR-671)
+  const [noSayBonus, setNoSayBonus] = useState(!!past?.noSayBonus);
+  const keptPast = noSayBonus ? { ...earlier, noSayBonus: true } : earlier;
   const doneBefore = earlier.results.length;
   // Asks how many first when more words are due than the smallest session
   const [session, setSession] = useState<ReviewItem[] | null>(() =>
@@ -1440,7 +1444,7 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
   // A quiz whose result is showing stays first, with its answer, so a reload comes back to that result (LYR-165)
   const askedBefore = answered ? index + 1 : index;
   const shownTries = firstTries.map((t, i) => (i === index && item ? { ...item, entry: t.entry } : t));
-  const snapshot = session && !finished && !preview && inline ? JSON.stringify(reviewSnapshot(shownTries, answers, partials, askedBefore, earlier, skills, undefined, until)) : null;
+  const snapshot = session && !finished && !preview && inline ? JSON.stringify(reviewSnapshot(shownTries, answers, partials, askedBefore, keptPast, skills, undefined, until)) : null;
   // The shown quiz's answer as it can be kept: read when saving, since the quiz's state changes without this redrawing
   const shownAnswer = (): SavedAnswer | undefined => {
     if (!answered || isRetry || !item || item.lineTyping) return undefined;
@@ -1462,7 +1466,7 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
   saveProgress.current = () => {
     if (snapshot === null) return;
     const answer = shownAnswer();
-    const saved = answer ? reviewSnapshot(shownTries, answers, partials, index, earlier, skills, answer, until) : JSON.parse(snapshot);
+    const saved = answer ? reviewSnapshot(shownTries, answers, partials, index, keptPast, skills, answer, until) : JSON.parse(snapshot);
     if (saved.ids.length) saveReviewProgress(saved);
     else clearReviewProgress();
   };
@@ -1906,6 +1910,8 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
                 onQuizStateChange={onQuizStateChange}
                 onCloseReview={stepAside}
                 onLockedTap={() => below.current?.toBottomIfMore()}
+                noSayBonus={noSayBonus}
+                onNoSayBonus={() => setNoSayBonus(true)}
                 onTypeTag={setTypeTag}
                 onShownEntry={onShownEntry}
                 onWrongLanguage={skipQuiz}
@@ -2014,6 +2020,8 @@ function ReviewQuestion({
   onLookUp,
   onCloseReview,
   onLockedTap,
+  noSayBonus,
+  onNoSayBonus,
   onTypeTag,
   onShownEntry,
   onWrongLanguage,
@@ -2042,6 +2050,9 @@ function ReviewQuestion({
   onCloseReview: (reason?: ReviewAside) => void;
   /** Something locked by Bonus Speaking was tapped: brings its say-it row into view (LYR-576) */
   onLockedTap?: () => void;
+  /** Bonus Speaking was turned off for the rest of this review (LYR-671) */
+  noSayBonus: boolean;
+  onNoSayBonus: () => void;
   item: ReviewItem;
   answered: boolean;
   onAnswered: (correct: boolean, partial?: 'close' | 'hinted', details?: AnswerDetails) => void;
@@ -2244,8 +2255,14 @@ function ReviewQuestion({
     heldOpen.current = null;
     open?.();
   };
+  // Skipped like above, so the IPA shows again, and no card comes back this review (LYR-671)
+  const cannotSpeak = () => {
+    heldOpen.current = null;
+    skipBonus();
+    onNoSayBonus();
+  };
   const answeredRight = (correct: boolean, partial?: 'close' | 'hinted', details?: AnswerDetails) => {
-    if (correct && offersSay) {
+    if (correct && offersSay && !noSayBonus) {
       const offered: SayItState = { hints: [], said: false };
       sayItSaved.current = offered;
       setSayIt(offered);
@@ -2739,9 +2756,9 @@ function ReviewQuestion({
           </>
           ),
           // Say it for Speaking, under the kept options (LYR-205)
-          bottom: correct && sayIt ? (
+          bottom: correct && sayIt && (sayIt.said || !noSayBonus) ? (
             <FollowedCards style={styles.sayCards}>
-              {lineOpen ? null : <SayItRow entry={current} ipa={savedIpa} state={sayIt} lockedTaps={lockedTaps} onSkip={skipBonus} onHint={(hint) => setSayIt((was) => (was && !was.hints.includes(hint) ? { ...was, hints: [...was.hints, hint] } : was))} onSaid={() => saidIt(current)} />}
+              {lineOpen ? null : <SayItRow entry={current} ipa={savedIpa} state={sayIt} lockedTaps={lockedTaps} onSkip={skipBonus} onCannotSpeak={cannotSpeak} onHint={(hint) => setSayIt((was) => (was && !was.hints.includes(hint) ? { ...was, hints: [...was.hints, hint] } : was))} onSaid={() => saidIt(current)} />}
               {/* Once the word is said, the rest of its line can be too (LYR-374) */}
               {sayIt.said && line ? (
                 <SayMore

@@ -407,7 +407,7 @@ function AppContent() {
           const left = saved ? restoreReviewItems(saved.ids, words, songs, { types: saved.types, skills: saved.skills, current: saved.current }) : [];
           if (saved) perfMark('start: saved review rebuilt');
           if (!saved || !left.length) return null;
-          return { saved, review: { items: left, past: { results: saved.results, partials: saved.partials, languages: saved.languages }, skills: saved.skills, until: saved.until } };
+          return { saved, review: { items: left, past: { results: saved.results, partials: saved.partials, languages: saved.languages, noSayBonus: saved.noSayBonus }, skills: saved.skills, until: saved.until } };
         } catch (error) {
           // A remembered review that can't be built again is dropped, and the usual launch review opens
           console.error('Could not carry on the saved review:', error);

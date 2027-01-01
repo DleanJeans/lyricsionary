@@ -1,28 +1,46 @@
 name: Flag probe
-# Temporary (LYR-665): draws the flag font in an iPhone simulator and commits what it saw
+# Temporary (LYR-665): runs the app in an iPhone simulator, opens a song and commits screenshots
 on:
   push:
     branches: [claude/project-thread-r45rzq]
-    paths: ['probe/main.swift', '.github/workflows/flag-probe.yml', 'probe/*.ttf']
+    paths: ['probe/*', '.github/workflows/flag-probe.yml']
 permissions:
   contents: write
 jobs:
   probe:
     runs-on: macos-26
-    timeout-minutes: 20
+    timeout-minutes: 60
+    env:
+      E2E: '1'
     steps:
       - uses: actions/checkout@v4
-      - run: |
+      - uses: DleanJeans/expo-workflows/.github/actions/pnpm-expo@main
+        with:
+          expo-token: ${{ secrets.EXPO_TOKEN }}
+      - name: Build
+        run: |
+          pnpm exec expo prebuild --platform ios --no-install
+          (cd ios && pod install)
+          set -o pipefail
+          xcodebuild -workspace ios/Lyricsionary.xcworkspace -scheme Lyricsionary -configuration Release -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath build ARCHS=arm64 CODE_SIGNING_ALLOWED=NO > build.log 2>&1
+      - name: Run
+        run: |
           mkdir -p probe/out
-          udid=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key|test("iOS")) | .value[] | select(.name|test("iPhone"))][-1].udid')
-          xcrun simctl boot $udid
-          xcrun simctl bootstatus $udid
-          xcrun -sdk iphonesimulator swiftc -target arm64-apple-ios17.0-simulator probe/main.swift -o probe/run 2>&1 | tee probe/out/build.txt
-          for f in old new; do
-            xcrun simctl spawn $udid "$PWD/probe/run" "$PWD/probe/$f.ttf" "$PWD/probe/out/$f.png" > probe/out/$f.txt 2>&1 || echo "exit $?" >> probe/out/$f.txt
-          done
-          xcrun simctl list runtimes > probe/out/runtimes.txt
+          udid=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key|test("iOS-26")) | .value[] | select(.name|test("iPhone"))][-1].udid')
+          xcrun simctl boot $udid && xcrun simctl bootstatus $udid
+          id=com.dleanjeans.lyricsionary
+          xcrun simctl install $udid build/Build/Products/Release-iphonesimulator/Lyricsionary.app
+          data=$(xcrun simctl get_app_container $udid $id data)
+          python3 probe/seed.py "$data/Library/Application Support/$id/RCTAsyncStorage_V1"
+          curl -fsSL https://get.maestro.mobile.dev | bash
+          ~/.maestro/bin/maestro --device $udid test probe/flow.yaml > probe/out/maestro.txt 2>&1 || echo failed >> probe/out/maestro.txt
+          xcrun simctl io $udid screenshot probe/out/99-last.png
+          xcrun simctl spawn $udid log show --last 5m --predicate 'process == "Lyricsionary"' 2>/dev/null | grep -iE "font|flag" | head -100 > probe/out/log.txt || true
       - if: always()
         run: |
+          mkdir -p probe/out
+          tail -60 build.log > probe/out/build-tail.txt || true
+          find probe/out -name '*.png' -exec sips -Z 1200 {} \; > /dev/null
           git config user.name github-actions && git config user.email github-actions@github.com
           git add -f probe/out && git commit -m "Flag probe results" && git push

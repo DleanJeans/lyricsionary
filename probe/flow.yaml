@@ -1,0 +1,18 @@
+appId: com.dleanjeans.lyricsionary
+---
+- launchApp:
+    stopApp: true
+- extendedWaitUntil:
+    visible: ".*Library.*"
+    timeout: 90000
+- takeScreenshot: probe/out/01-start
+- tapOn: ".*Library.*"
+- tapOn:
+    text: "Songs.*"
+    optional: true
+- takeScreenshot: probe/out/02-library
+- tapOn: ".*Testlied.*"
+- extendedWaitUntil:
+    visible: ".*Hund.*"
+    timeout: 30000
+- takeScreenshot: probe/out/03-learn

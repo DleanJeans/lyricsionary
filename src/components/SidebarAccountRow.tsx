@@ -15,6 +15,7 @@ import { accountStatus, shownAccount, textGoesUnder, type StatusTone } from '../
 
 const AVATAR = 34;
 const GAP = 7;
+const DENSE_AVATAR = 30;
 
 const TONE_COLORS: Record<StatusTone, string> = {
   muted: Colors.textMuted,
@@ -30,7 +31,7 @@ const TONE_COLORS: Record<StatusTone, string> = {
  * Once there's more than one profile (LYR-602) the name is the open profile's, and opens the list of them, over the
  * row with `listAbove` (at the bottom of a wide screen's sidebar).
  */
-export default function SidebarAccountRow({ onOpenSettings, compact = false, listAbove }: { onOpenSettings: (tab?: SettingsTab) => void; compact?: boolean; listAbove?: boolean }) {
+export default function SidebarAccountRow({ onOpenSettings, compact = false, listAbove, dense }: { onOpenSettings: (tab?: SettingsTab) => void; compact?: boolean; listAbove?: boolean; /** The wide sidebar's footer, kept short (LYR-679): the status sits under the name, beside the avatar */ dense?: boolean }) {
   const { user, cachedUser, authReady, syncing, lastSyncAt, error } = useSyncStatus();
   const newApk = useNewApk();
   const [now, setNow] = useState(Date.now());
@@ -51,10 +52,19 @@ export default function SidebarAccountRow({ onOpenSettings, compact = false, lis
   const [listOpen, setListOpen] = useState(false);
   const name = shown?.open.name ?? user_?.displayName ?? 'Signed in';
   const signedOut = !compact && !user_ && !shown;
-  const under = signedOut && textGoesUnder(boxWidth, textWidth, AVATAR, GAP);
+  // Smaller in the short footer, so the name and status fit beside it at the sidebar's usual width
+  const avatar = dense && !compact ? DENSE_AVATAR : AVATAR;
+  const under = signedOut && textGoesUnder(boxWidth, textWidth, avatar, GAP);
+
+  const statusLine = (
+    <>
+      <View style={[styles.dot, { backgroundColor: dot }]} />
+      <Text style={styles.status}>{status}</Text>
+    </>
+  );
 
   const row = (
-    <View style={[styles.row, compact && styles.column]}>
+    <View style={[styles.row, dense && styles.rowDense, compact && styles.column]}>
       <Pressable
         style={({ pressed }) => [styles.account, under && styles.accountUnder, compact && styles.accountCompact, pressed && styles.pressed]}
         onPress={() => (shown && !compact ? setListOpen(!listOpen) : onOpenSettings('general'))}
@@ -63,7 +73,7 @@ export default function SidebarAccountRow({ onOpenSettings, compact = false, lis
         accessibilityState={shown && !compact ? { expanded: listOpen } : undefined}
         accessibilityLabel={shown ? `Profile ${name}, ${status}. ${compact ? 'Open Settings' : 'Profiles'}` : `${user_?.displayName ?? (user_ ? 'Signed in' : 'Not signed in')}, ${status}. Open Settings`}
       >
-        <SidebarAvatar size={AVATAR} />
+        <SidebarAvatar size={avatar} />
         {/* Collapsed (LYR-248): the sync status is the dot on the avatar */}
         {compact ? (
           <View style={[styles.badge, { backgroundColor: dot }]} />
@@ -73,12 +83,19 @@ export default function SidebarAccountRow({ onOpenSettings, compact = false, lis
           </Text>
         ) : (
           <>
-            <Text style={styles.name}>{name}</Text>
+            {dense ? (
+              <View style={styles.nameColumn}>
+                <Text style={styles.nameText}>{name}</Text>
+                <View style={styles.statusInline}>{statusLine}</View>
+              </View>
+            ) : (
+              <Text style={styles.name}>{name}</Text>
+            )}
             {shown && <Ionicons name={listOpen ? 'chevron-up' : 'chevron-down'} size={16} color={Colors.textSecondary} />}
           </>
         )}
       </Pressable>
-      <TouchableOpacity {...shortcut(',')} style={styles.cog} onPress={() => onOpenSettings()} accessibilityRole="button" accessibilityLabel={newApk ? 'Settings, new app build' : 'Settings'}>
+      <TouchableOpacity {...shortcut(',')} style={[styles.cog, dense && styles.cogDense]} onPress={() => onOpenSettings()} accessibilityRole="button" accessibilityLabel={newApk ? 'Settings, new app build' : 'Settings'}>
         <Ionicons name="settings-outline" size={20} color={Colors.primaryLight} />
         {newApk && <View style={styles.newDot} />}
       </TouchableOpacity>
@@ -92,10 +109,11 @@ export default function SidebarAccountRow({ onOpenSettings, compact = false, lis
       {listAbove && list}
       {row}
       {/* Under the cog too, so it has the sidebar's whole width and stays on one line. The row above reads it out */}
-      <Pressable style={styles.statusRow} onPress={() => onOpenSettings('general')} accessible={false} focusable={false}>
-        <View style={[styles.dot, { backgroundColor: dot }]} />
-        <Text style={styles.status}>{status}</Text>
-      </Pressable>
+      {!dense && (
+        <Pressable style={styles.statusRow} onPress={() => onOpenSettings('general')} accessible={false} focusable={false}>
+          {statusLine}
+        </Pressable>
+      )}
       {!listAbove && list}
     </View>
   );
@@ -111,6 +129,9 @@ const styles = StyleSheet.create({
   accountCompact: { flex: 0, width: AVATAR, minHeight: AVATAR, gap: 0 },
   badge: { position: 'absolute', right: -2, bottom: -2, width: 12, height: 12, borderRadius: 6, borderWidth: 2, borderColor: Colors.surface },
   name: { flex: 1, fontSize: 15, fontWeight: '600', color: Colors.text },
+  nameColumn: { flex: 1 },
+  nameText: { fontSize: 15, fontWeight: '600', color: Colors.text },
+  statusInline: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   // Never squeezed beside the avatar, so its measured width is the one line's (LYR-510)
   signedOut: { flexShrink: 0, fontSize: 13, color: Colors.textSecondary },
   statusRow: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 2 },
@@ -128,4 +149,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  cogDense: { width: 32, height: 32, borderRadius: 9 },
+  rowDense: { gap: 4 },
 });

@@ -192,7 +192,7 @@ export default function CustomTabBar({ state, navigation }: BottomTabBarProps) {
           {
             width: sidebarWidth,
             paddingTop: Math.max(insets.top, 20),
-            paddingBottom: Math.max(insets.bottom, 12),
+            paddingBottom: Math.max(insets.bottom, 8),
           },
           collapsed && styles.sidebarCollapsed,
           animating && styles.clip,
@@ -282,9 +282,9 @@ export default function CustomTabBar({ state, navigation }: BottomTabBarProps) {
         {/* Updates and Reload stay at hand for a quick reload, then the account with the Settings cog */}
         <View style={styles.sideFooter}>
           <SidebarSpotify compact={collapsed} />
-          <VersionInfo compact={collapsed} />
+          <VersionInfo compact={collapsed} dense />
           <View style={styles.divider} />
-          <SidebarAccountRow onOpenSettings={openSettings} compact={collapsed} listAbove />
+          <SidebarAccountRow onOpenSettings={openSettings} compact={collapsed} listAbove dense />
         </View>
         {!collapsed && <View {...resizer} style={styles.resizeHandle} />}
       </View>
@@ -445,7 +445,6 @@ const styles = StyleSheet.create({
   divider: {
     height: 1,
     backgroundColor: Colors.border,
-    marginBottom: 12,
     marginHorizontal: 4,
   },
   sideItem: {
@@ -498,8 +497,8 @@ const styles = StyleSheet.create({
     borderTopColor: Colors.border,
   },
   sideFooter: {
-    gap: 12,
-    paddingTop: 12,
+    gap: 8,
+    paddingTop: 8,
     paddingHorizontal: 4,
     borderTopWidth: 1,
     borderTopColor: Colors.border,

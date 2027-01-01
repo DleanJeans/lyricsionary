@@ -39,7 +39,7 @@ const BUBBLE_MS = 8000;
 type Bubble = { kind: keyof typeof BUBBLES; anchor: { x: number; y: number; width: number; height: number } };
 
 /** Updates and Restart (Reload on web), side by side and the same size (stacked when too narrow), docked at the bottom of the sidebar and in Settings' App */
-export default function VersionInfo({ compact = false, onLeave }: { compact?: boolean; /** The phone's drawer closes before another screen opens */ onLeave?: () => void }) {
+export default function VersionInfo({ compact = false, dense, onLeave }: { compact?: boolean; /** The wide sidebar's shorter buttons (LYR-679) */ dense?: boolean; /** The phone's drawer closes before another screen opens */ onLeave?: () => void }) {
   const [isChecking, setIsChecking] = useState(false);
   const updateReady = useStore((s) => s.updateReady);
   const [bubble, setBubble] = useState<Bubble | null>(null);
@@ -164,7 +164,7 @@ export default function VersionInfo({ compact = false, onLeave }: { compact?: bo
     const label = 'Update available. Reload to update.';
     return (
       <View style={[styles.container, compact && styles.column]}>
-        <TouchableOpacity ref={restartRef} style={[styles.button, styles.primaryButton, compact && styles.square]} onPress={handleUpdateRestart} accessibilityRole="button" accessibilityLabel={label}>
+        <TouchableOpacity ref={restartRef} style={[styles.button, dense && styles.dense, styles.primaryButton, compact && styles.square]} onPress={handleUpdateRestart} accessibilityRole="button" accessibilityLabel={label}>
           <Ionicons name="cloud-download-outline" size={ICON_SIZE} color={Colors.text} />
           {!compact && <Text style={styles.buttonText}>{label}</Text>}
         </TouchableOpacity>
@@ -177,7 +177,7 @@ export default function VersionInfo({ compact = false, onLeave }: { compact?: bo
     <View style={[styles.container, compact && styles.column]}>
       <TouchableOpacity
         ref={checkRef}
-        style={[styles.button, styles.primaryButton, compact && styles.square, isChecking && styles.buttonDisabled]}
+        style={[styles.button, dense && styles.dense, styles.primaryButton, compact && styles.square, isChecking && styles.buttonDisabled]}
         onPress={handleUpdateCheck}
         disabled={isChecking}
         accessibilityRole="button"
@@ -192,7 +192,7 @@ export default function VersionInfo({ compact = false, onLeave }: { compact?: bo
       </TouchableOpacity>
 
       {/* Force restart: expo-updates is in the installed APK, so this works on old builds */}
-      <TouchableOpacity ref={restartRef} style={[styles.button, styles.restartButton, compact && styles.square]} onPress={handleRestart} accessibilityRole="button" accessibilityLabel={RESTART_LABEL}>
+      <TouchableOpacity ref={restartRef} style={[styles.button, dense && styles.dense, styles.restartButton, compact && styles.square]} onPress={handleRestart} accessibilityRole="button" accessibilityLabel={RESTART_LABEL}>
         <Ionicons name="power-outline" size={ICON_SIZE} color={Colors.text} />
         {!compact && <Text style={styles.buttonText}>{RESTART_LABEL}</Text>}
       </TouchableOpacity>
@@ -220,6 +220,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: 4,
     borderRadius: Radius.button,
     gap: 5,
+  },
+  // The wide sidebar's footer (LYR-679)
+  dense: {
+    paddingVertical: 6,
   },
   // The collapsed sidebar (LYR-248): icon buttons, one under the other
   column: {

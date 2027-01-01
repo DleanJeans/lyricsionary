@@ -73,7 +73,7 @@ describe('Settings tabs', () => {
   it('open on General from the name, and on the tab used last from the cog', () => {
     const row = read('src/components/SidebarAccountRow.tsx');
     expect(row).toContain("onPress={() => onOpenSettings('general')}");
-    expect(row).toContain('style={styles.cog} onPress={() => onOpenSettings()}');
+    expect(row).toContain('style={[styles.cog, dense && styles.cogDense]} onPress={() => onOpenSettings()}');
     expect(settings).toMatch(/setTab\(ask\);\s+useSettingsTabAsk\.setState\(\{ ask: null \}\);/);
     expect(read('src/navigation/navigationRef.ts')).toContain('if (tab) useSettingsTabAsk.setState({ ask: tab });');
   });

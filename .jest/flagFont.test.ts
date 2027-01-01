@@ -1,6 +1,6 @@
 // @ts-nocheck
 import { readFileSync } from 'fs';
-import { FLAG_FONT, IPA_FONT, noFocusOutlineCss, splitFlags, withFlagFont } from '../src/utils/flagFont';
+import { FLAG_FONT, IPA_FONT, noFocusOutlineCss, phoneFlag, splitFlags, withFlagFont } from '../src/utils/flagFont';
 import { LANGUAGES } from '../src/constants/languages';
 
 /** The font's table names and the code points its character map has */
@@ -36,6 +36,14 @@ describe('flag font (one set of flags on every platform)', () => {
     expect(splitFlags('🏴󠁧󠁢󠁷󠁬󠁳󠁿 Welsh')?.[1]).toBe('🏴󠁧󠁢󠁷󠁬󠁳󠁿');
     // No flag: left alone, other emoji too
     expect(splitFlags('a word 🌐 🏛️ 🎵')).toBeNull();
+  });
+  it("swaps a flag for the font's own code point on phones, which draw flag emoji their own way", () => {
+    const font = readFlagFont('assets/fonts/Flags.ttf');
+    // a is 0, z is 25: de is 3 * 26 + 4
+    expect(phoneFlag('🇩🇪').charCodeAt(0)).toBe(0xe000 + 3 * 26 + 4);
+    expect(phoneFlag('🏴󠁧󠁢󠁷󠁬󠁳󠁿').charCodeAt(0)).toBe(0xe000 + 676 + 2);
+    for (const flag of ['🇬🇧', '🇵🇹', '🇩🇪', '🏴󠁧󠁢󠁷󠁬󠁳󠁿']) expect(font.has(phoneFlag(flag).charCodeAt(0)), flag).toBe(true);
+    expect(readFileSync('src/components/Text.tsx', 'utf8')).toContain('{phoneFlag(part)}');
   });
   it('has a glyph for the flag of every language that has one', () => {
     const font = readFlagFont('assets/fonts/Flags.ttf');

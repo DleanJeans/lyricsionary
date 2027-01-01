@@ -28,6 +28,9 @@ UPEM, ASCENT, DESCENT = 1000, 966, -286
 SIZE, FOOT, SIDE = 1000, -140, 60
 ADVANCE = SIZE + 2 * SIDE
 
+# Private code points for each flag, which phones draw from this font: they hand a flag emoji to the
+# system's emoji font even in a span of this one. Two letters, then the subdivisions (src/utils/flagFont.ts)
+PRIVATE, SUBDIVISIONS = 0xE000, ['gb-eng', 'gb-sct', 'gb-wls']
 BLACK_FLAG, CANCEL_TAG = 0x1F3F4, 0xE007F
 REGIONAL_A, TAG_A = 0x1F1E6, 0xE0061
 
@@ -113,9 +116,15 @@ def sequence(code: str):
     return [BLACK_FLAG, *(TAG_A + ord(c) - ord('a') for c in code.replace('-', '')), CANCEL_TAG]
 
 
+def private(code: str) -> int:
+    if len(code) == 2:
+        return PRIVATE + (ord(code[0]) - ord('a')) * 26 + ord(code[1]) - ord('a')
+    return PRIVATE + 26 * 26 + SUBDIVISIONS.index(code)
+
+
 def main(art: Path, portugal: Path) -> None:
     flags = {f.stem: f for f in sorted(art.glob('*.svg')) if len(f.stem) == 2}
-    flags.update({code: art / f'{code}.svg' for code in ('gb-eng', 'gb-sct', 'gb-wls')})
+    flags.update({code: art / f'{code}.svg' for code in SUBDIVISIONS})
     flags['pt'] = portugal
 
     letters = {cp: f'u{cp:04X}' for cp in sorted({cp for code in flags for cp in sequence(code)} | set(range(REGIONAL_A, REGIONAL_A + 26)))}
@@ -129,6 +138,9 @@ def main(art: Path, portugal: Path) -> None:
         advances[name] = 0 if tag else ADVANCE
 
     palette, layer_glyphs, color_glyphs, ligatures = [], {}, {}, []
+    # Two letters with no flag are the plain circle, never a missing-glyph box
+    glyphs['blank'], advances['blank'] = glyph(CIRCLE), ADVANCE
+    cmap = {PRIVATE + i: 'blank' for i in range(26 * 26)}
     for code, file in flags.items():
         layers = english_flag(art / 'us.svg', file) if code == 'gb' else round_flag(file)
         base = 'flag_' + code.replace('-', '_')
@@ -149,11 +161,12 @@ def main(art: Path, portugal: Path) -> None:
                 palette.append(value)
             color_glyphs[base].append((name, palette.index(value)))
         ligatures.append((' '.join(letters[cp] for cp in sequence(code)), base))
+        cmap[private(code)] = base
 
     order = list(glyphs)
     fb = FontBuilder(UPEM, isTTF=True)
     fb.setupGlyphOrder(order)
-    fb.setupCharacterMap({0x20: 'space', **letters})
+    fb.setupCharacterMap({0x20: 'space', **letters, **cmap})
     fb.setupGlyf(glyphs)
     glyf = fb.font['glyf']
     fb.setupHorizontalMetrics({name: (advances[name], getattr(glyf[name], 'xMin', 0)) for name in order})

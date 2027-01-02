@@ -23,7 +23,7 @@ import * as SplashScreen from 'expo-splash-screen';
 import { Colors } from './src/constants/theme';
 import AppNavigator from './src/navigation/AppNavigator';
 import type { LevelTarget } from './src/utils/levelReview';
-import { clearReviewProgress, loadReviewState, restoreReviewItems, type ReviewPast } from './src/utils/reviewProgress';
+import { canCarryOn, clearReviewProgress, loadReviewState, pastLanguages, pastOf, restoreReviewItems, type ReviewPast } from './src/utils/reviewProgress';
 import { reportCrash, saveCrash, toReport } from './src/services/crashReport';
 import { createStartupTracker, safeStartMessage, startStartupWatchdog, stuckMessage, STARTUP_TIMEOUT_MS, type StartupProgress } from './src/utils/startupWatchdog';
 import { loadUnfinishedStart, markStartupDone, markStartupLeft, markStartupStep } from './src/services/startupProgress';
@@ -406,8 +406,8 @@ function AppContent() {
         try {
           const left = saved ? restoreReviewItems(saved.ids, words, songs, { types: saved.types, skills: saved.skills, current: saved.current }) : [];
           if (saved) perfMark('start: saved review rebuilt');
-          if (!saved || !left.length) return null;
-          return { saved, review: { items: left, past: { results: saved.results, partials: saved.partials, languages: saved.languages, noSayBonus: saved.noSayBonus }, skills: saved.skills, until: saved.until } };
+          if (!saved || !canCarryOn(saved, left)) return null;
+          return { saved, review: { items: left, past: pastOf(saved), skills: saved.skills, until: saved.until } };
         } catch (error) {
           // A remembered review that can't be built again is dropped, and the usual launch review opens
           console.error('Could not carry on the saved review:', error);
@@ -444,9 +444,10 @@ function AppContent() {
           finishLaunchStep('launch review');
           await paint();
           if (!mounted) return;
-          const { items } = carried.review;
-          const languages = [...new Set(items.map((i) => i.entry.language))];
-          shows = { kind: 'preparing', ...launchText({ kind: 'resume', left: items.length, total: items.length + carried.saved.results.length, languages }), waitFor: 'review' };
+          const { items, past } = carried.review;
+          // Only missed words left to ask once more: those are what's left (LYR-682)
+          const languages = [...new Set(items.length ? items.map((i) => i.entry.language) : pastLanguages(past).filter(Boolean))];
+          shows = { kind: 'preparing', ...launchText({ kind: 'resume', left: items.length || (past.retries?.length ?? 0), total: items.length + past.results.length, languages }), waitFor: 'review' };
           setResumedReview(carried.review);
         } else if (!reloadedElsewhere() && learnTarget(null, currentLastText()).name === 'Learn') {
           // A book or snippet opened last starts on its page instead, without a launch review (LYR-494)

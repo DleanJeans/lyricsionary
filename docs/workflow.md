@@ -36,6 +36,8 @@ The Plane workflow (issues, status, push comments, commit format) is in [plane-w
 - Below A1 in Meaning (`isBelowA1`, kept up by the store) Review and the Quick quiz ask Pick the meaning and Pick the word (`word-pick`, asked only there) first, and the quizzes that need the line last (LYR-592). Pick the meaning shows the word's line when there is one (LYR-625); Pick the word shows it once answered (`lineAfter`). Pick the word is `extra`, so no score goes down for lacking it.
 - A new screen or section spinner is a `TimedSpinner` (or its screen calls `useLoadTimer`), so the loading timer in Settings > Dev times it (LYR-491); spinners inside buttons aren't timed.
 
+- A review left half way (`src/utils/reviewProgress.ts`) keeps everything Review done needs of its answered words: the words with their lines, missed words still to repeat, its log, and the moved words as they were at its start (LYR-682). Anything new on Review done that comes from the round's answers is kept there too, or it's missing after a quit or on another device.
+
 ## Profiles (LYR-602)
 - Each profile has its own words, songs, books, settings and Google sign-in (`src/services/profiles`). The first one, `main`, keeps the storage keys, databases and files the app always used, so nothing was moved; an added one has its own: keys with a prefix (`raw/scopedAsyncStorage`, put in place of AsyncStorage by metro.config.js), its own IndexedDB databases on web, and files under `profiles/<id>`.
 - The open profile is read once at the start and never changes while the app runs; opening another restarts the app (`switchProfile`).

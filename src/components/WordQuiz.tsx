@@ -13,7 +13,7 @@ import { formatIpa } from '../utils/ipaDisplay';
 import { type SpeechMode } from '../services/speechRecognition';
 import { SpeakWordBox, useSpeakWord } from './SpeakWord';
 import { Colors, getMasteryLevelColor, Radius, Opacity } from '../constants/theme';
-import { useStore } from '../store/useStore';
+import { logSavedAnswer, useStore } from '../store/useStore';
 import { AnswerDetails, MASTERY_LEVELS, MasteryLevel, WordEntry } from '../types';
 import { useAnswerTimer } from '../hooks/useAnswerTimer';
 import { answerUndone, pointsEarned } from '../utils/earnedPoints';
@@ -47,7 +47,7 @@ import PronunciationAudio from './PronunciationAudio';
 import { replayListening } from '../hooks/useReplayKeys';
 import { WordFacts } from './WordStanding';
 import { useWiktionaryPronunciation } from '../hooks/useWiktionaryPronunciation';
-import { answerReachedWord, flushPendingQuizSaves, pendingQuizSaves } from '../utils/pendingQuizSaves';
+import { answerReachedWord, flushPendingQuizSaves, hasAnswerAt, pendingQuizSaves } from '../utils/pendingQuizSaves';
 import { gradientStyle } from '../utils/gradientStyle';
 import { SCORE_GRADIENT } from '../utils/scoreColor';
 import { quizKeyAction } from '../utils/quizKeys';
@@ -280,7 +280,7 @@ export default function WordQuiz({ entry, kind, prompt, boostLine, meaning, onRe
   const [missedTry, setMissedTry] = useState<boolean>(saved?.missedTry ?? false);
   const answerDetails = (): AnswerDetails => {
     const seconds = timer.seconds();
-    return (details.current = { ...(hints > 0 ? { hints } : {}), ...(seconds !== undefined ? { seconds } : {}), ...(spoken && !missedTry ? { firstTry: true } : {}), ...(seenBefore ? { noQuickBonus: true } : {}) });
+    return (details.current = { at: Date.now(), ...(hints > 0 ? { hints } : {}), ...(seconds !== undefined ? { seconds } : {}), ...(spoken && !missedTry ? { firstTry: true } : {}), ...(seenBefore ? { noQuickBonus: true } : {}) });
   };
   const [chosen, setChosen] = useState<number | null>(saved ? saved.chosen : null);
   // The option selected, answered with only on Check
@@ -334,7 +334,11 @@ export default function WordQuiz({ entry, kind, prompt, boostLine, meaning, onRe
     if (!saved?.fromReload || practice || saved.undone || saved.before || !saved.predicted) return;
     const word = useStore.getState().words.find((w) => w.id === entry.id);
     if (!word) return;
-    if (answerReachedWord(word, saved.answeredAt)) setBefore(saved.unanswered);
+    if (answerReachedWord(word, saved.answeredAt)) {
+      setBefore(saved.unanswered);
+      // Once the review around it has opened its log
+      if (typeof saved.answeredAt === 'number') void Promise.resolve().then(() => logSavedAnswer(saved.unanswered, word, saved.answeredAt));
+    }
     else {
       resumeSave.current?.();
       // Drawn again, so Undo shows for the answer now waiting to be saved
@@ -428,6 +432,13 @@ export default function WordQuiz({ entry, kind, prompt, boostLine, meaning, onRe
       if (pendingSave.current?.run === run) {
         clearTimeout(pendingSave.current.timer);
         pendingSave.current = null;
+      }
+      const at = details.current?.at;
+      const word = useStore.getState().words.find((w) => w.id === entry.id);
+      if (word && hasAnswerAt(word, at)) {
+        setBefore(unanswered);
+        logSavedAnswer(unanswered, word, at!);
+        return;
       }
       if (right && boosts && boostLine) {
         const { words, boostLineMeaning } = useStore.getState();

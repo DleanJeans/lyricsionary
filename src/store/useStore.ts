@@ -70,6 +70,15 @@ const pointsMoved = (before: WordEntry, after: WordEntry) => {
   return sum(after) - sum(before);
 };
 
+/**
+ * Puts an answer its word already has into the running review's log, when it isn't there: it was saved just before the
+ * review was left, or on the other device that held the review (LYR-682)
+ */
+export function logSavedAnswer(before: WordEntry, saved: WordEntry, answeredAt: number) {
+  const e = saved.history?.find((x) => typeof x.correct === 'boolean' && !x.retry && x.at >= answeredAt);
+  if (e) void logReviewAnswer({ ...logItem(saved, e.at, !!e.correct, e.type, e.hinted), points: pointsMoved(before, saved) });
+}
+
 /** What puts a word's skills back to how they are now */
 const skillsUndo = (get: () => AppState, id: string): (() => Promise<void>) | undefined => {
   const word = get().words.find((w) => w.id === id);
@@ -856,7 +865,7 @@ export const useStore = create<AppState>((set, get) => ({
   recordQuizAnswer: async (id, kind, correct, points = 1, hinted = false, quizType, definition, hintPoints = 0, details) => {
     const before = get().words.find((w) => w.id === id);
     if (!before) return undefined;
-    const now = Date.now();
+    const now = details?.at ?? Date.now();
     perfMark('answer saved');
     const after = answerChanges(before, kind, correct, now, points, hinted, quizType, definition, hintPoints, details?.noQuickBonus ? undefined : details?.seconds, details?.firstTry);
     const answered = withWordEvent(before, answerEvent({ at: now, kind, correct, type: quizType, hinted, ...details, meaningKey: askedMeaningKey(before, quizType, definition) }));

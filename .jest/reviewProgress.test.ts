@@ -67,6 +67,8 @@ describe('LYR-72: a restart keeps the wrong answers on the bar', () => {
       results: [true, false, true, false],
       partials: { 0: 'hinted', 2: 'close' },
       languages: ['', '', '', ''],
+      // What Review done needs of the ones asked since; the ones before weren't kept (LYR-682)
+      asked: [null, null, { id: 'a', type: 'meaning' }, { id: 'b', type: 'lyric' }],
     });
   });
   it('the language pills keep their counts and order after a reload', async () => {

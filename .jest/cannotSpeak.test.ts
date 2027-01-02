@@ -9,7 +9,7 @@ vi.mock('@react-native-async-storage/async-storage', () => {
     },
   };
 });
-import { loadReviewState, reviewSnapshot, saveReviewProgress } from '../src/utils/reviewProgress';
+import { loadReviewState, pastOf, reviewSnapshot, saveReviewProgress } from '../src/utils/reviewProgress';
 
 declare const require: (path: string) => any;
 declare const __dirname: string;
@@ -38,7 +38,8 @@ describe("Can't speak right now", () => {
   });
 
   it('is carried into a resumed review', () => {
-    expect(read('navigation/reviewHandoff.ts')).toMatch(/noSayBonus: saved\.noSayBonus/);
-    expect(readFileSync(join(__dirname, '../App.tsx'), 'utf8')).toMatch(/noSayBonus: saved\.noSayBonus/);
+    expect(pastOf({ ids: ['a'], types: [], results: [], partials: {}, noSayBonus: true }).noSayBonus).toBe(true);
+    expect(read('navigation/reviewHandoff.ts')).toContain('past: pastOf(saved)');
+    expect(readFileSync(join(__dirname, '../App.tsx'), 'utf8')).toContain('past: pastOf(saved)');
   });
 });

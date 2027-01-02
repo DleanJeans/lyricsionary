@@ -34,6 +34,8 @@ export interface ReviewLog {
   startedAt: number;
   endedAt: number;
   items: ReviewLogItem[];
+  /** How long it was left half way, in ms, which its length leaves out (LYR-682) */
+  away?: number;
   /** Pieced together from the words' answer history, from before reviews were saved */
   rebuilt?: boolean;
   /** What Review done showed when the round ended (LYR-122), so a past review opens as the same page */
@@ -53,6 +55,9 @@ export interface ReviewLogResult {
   gains?: SourceGain[];
 }
 
+/** A running review's log, as the review left half way keeps it so it goes on in the same one, here or on another device */
+export type RunningReviewLog = Omit<ReviewLog, 'result' | 'rebuilt'>;
+
 /** What a word's card shows besides its answer: the line it was asked from */
 export type ReviewLogLine = Pick<ReviewLogItem, 'line' | 'wordAt' | 'translation' | 'songId' | 'occurrence'>;
 
@@ -67,6 +72,8 @@ let loading: Promise<ReviewLog[]> | null = null;
 /** True from a review's start to its end: only then are answers saved to the log */
 let open = false;
 let current: ReviewLog | null = null;
+/** When the running review was carried on, until its first answer since */
+let resumedAt: number | null = null;
 /** The log of the round that ended last, which Review done adds its result to */
 let lastEnded: ReviewLog | null = null;
 const { subscribe, notify } = createListeners();
@@ -99,11 +106,30 @@ function save() {
   notify();
 }
 
-/** A review round starts: its answers go into a new log, made on its first answer */
-export function beginReviewLog() {
+/**
+ * A review round starts: its answers go into a new log, made on its first answer. One carried on after it was
+ * left half way goes on in the log it had (`from`), so Review history has it once and whole (LYR-682)
+ */
+export function beginReviewLog(from?: RunningReviewLog) {
   open = true;
   current = null;
   lastEnded = null;
+  resumedAt = null;
+  if (!from?.items.length) return;
+  const review: ReviewLog = { ...from, items: from.items.map((i) => ({ ...i })) };
+  current = review;
+  resumedAt = Date.now();
+  void loadReviewLogs().then(() => {
+    logs = [review, ...(logs ?? []).filter((l) => l.id !== review.id)];
+    save();
+  });
+}
+
+/** The running review's log so far, to keep with the review left half way; undefined before its first answer */
+export function runningReviewLog(): RunningReviewLog | undefined {
+  if (!open || !current) return undefined;
+  const { result: _result, rebuilt: _rebuilt, ...rest } = current;
+  return rest;
 }
 
 /** The round is over (done, closed, or another round starts) */
@@ -145,6 +171,11 @@ export async function logReviewAnswer(item: ReviewLogItem) {
   }
   const review = current;
   if (!review) return;
+  // Carried on: the time it was left for isn't part of it. An answer given before that is only saved now
+  if (resumedAt !== null && item.at >= resumedAt) {
+    review.away = (review.away ?? 0) + Math.max(0, resumedAt - review.endedAt);
+    resumedAt = null;
+  }
   // A word answered twice in one round (e.g. a line and then the word) keeps its first answer
   if (!review.items.some((i) => i.wordId === item.wordId)) review.items.push(item);
   review.endedAt = Math.max(review.endedAt, item.at);
@@ -181,6 +212,7 @@ export function resetReviewLogs(list: ReviewLog[] = []) {
   open = false;
   current = null;
   lastEnded = null;
+  resumedAt = null;
 }
 
 /**
@@ -236,8 +268,8 @@ export function reviewTimeLabel(at: number): string {
 }
 
 /** How long the review took, e.g. "12 min"; "under 1 min" for a quick one */
-export function reviewDurationLabel(review: Pick<ReviewLog, 'startedAt' | 'endedAt' | 'rebuilt'>): string {
-  const min = Math.round((review.endedAt - review.startedAt) / 60000);
+export function reviewDurationLabel(review: Pick<ReviewLog, 'startedAt' | 'endedAt' | 'rebuilt' | 'away'>): string {
+  const min = Math.round((review.endedAt - review.startedAt - (review.away ?? 0)) / 60000);
   if (min < 1) return 'under 1 min';
   return `${review.rebuilt ? 'about ' : ''}${min} min`;
 }

@@ -6,6 +6,9 @@ import type { SayItState } from './sayLine';
 import { savedTarget, type LevelTarget } from './levelReview';
 import type { WordEntry } from '../types';
 import { seenLinesOf, type SeenLine } from './quickBonus';
+import { askedWordOf, type AskedWord } from './reviewDone';
+import type { RunningReviewLog } from './reviewLog';
+import type { WordAtStart } from './reviewRound';
 
 const KEY = '@lyricsionary_review_progress';
 /** A review left this long ago starts over as a normal launch review */
@@ -25,6 +28,31 @@ export interface ReviewPast {
   languages?: string[];
   /** The lines the answered quizzes showed, whose words get no Quick Bonus */
   seen?: SeenLine[];
+  /** Each answered word as Review done shows it, by position in results; null where it isn't known (saved before LYR-682) */
+  asked?: (AskedWord | null)[];
+  /** Missed words' quizzes still to ask once more at the end, and how the ones asked went */
+  retries?: SavedQuiz[];
+  retried?: boolean[];
+  /** When the round started, which also tells it from any other review */
+  startedAt?: number;
+  /** The words it moved, as they were then (reviewRound.ts) */
+  moved?: Record<string, WordAtStart>;
+  /** Its log so far, which it goes on in */
+  log?: RunningReviewLog;
+  /** The letters asked just before its words (LYR-611) */
+  letters?: LettersAsked;
+}
+
+/** How a round of letters went (LetterResults) */
+export interface LettersAsked {
+  results: { letter: string; right: boolean; known: boolean }[];
+  startedAt: number;
+}
+
+/** What a round keeps besides its answers, for Review done after it's carried on (LYR-682) */
+export interface RoundKept extends Pick<ReviewPast, 'startedAt' | 'moved' | 'log' | 'letters'> {
+  /** The missed words' quizzes, in order, the ones asked again already too */
+  retries?: Partial<ReviewItem>[];
 }
 
 export const NO_PAST: ReviewPast = { results: [], partials: {} };
@@ -86,6 +114,7 @@ export function quizFromSaved(saved: SavedQuiz, entry: WordEntry | undefined): R
  * The running review as it should be remembered: the first tries still to ask, and how the `asked` ones
  * went, after the ones from before a reload (`past`). With `shownAnswer`, the quiz after the asked ones is
  * answered and its result is showing: it stays first, with its answer, so a reload shows that result.
+ * Past the first tries, `asked` goes on into the missed words asked once more (`kept.retries`).
  */
 export function reviewSnapshot(
   firstTries: { entry: Pick<ReviewItem['entry'], 'id' | 'language'>; typeId?: ReviewItem['typeId']; line?: string }[],
@@ -95,19 +124,46 @@ export function reviewSnapshot(
   past: ReviewPast = NO_PAST,
   skills?: readonly Skill[],
   shownAnswer?: SavedAnswer,
-  until?: LevelTarget
+  until?: LevelTarget,
+  kept: RoundKept = {}
 ): SavedReview {
   const done = Math.min(asked, firstTries.length, answers.length);
   const results = [...past.results, ...answers.slice(0, done)];
   const all: Record<number, PartlyRight> = { ...past.partials };
-  for (const [k, v] of Object.entries(partials)) if (Number(k) < done) all[Number(k) + past.results.length] = v;
+  const retriesAsked = Math.max(0, Math.min(asked, answers.length) - firstTries.length);
+  const retried = [...(past.retried ?? []), ...answers.slice(firstTries.length, firstTries.length + retriesAsked)];
+  const retries = (kept.retries ?? []).slice(retriesAsked).flatMap((r) => savedQuizOf(r) ?? []);
+  for (const [k, v] of Object.entries(partials)) if (Number(k) < done + retriesAsked) all[Number(k) + answeredBefore(past)] = v;
+  const askedWords = [...askedBefore(past), ...firstTries.slice(0, done).map((t) => askedWordOf(t as ReviewItem))];
   const languages = [...pastLanguages(past), ...firstTries.slice(0, done).map((i) => i.entry.language ?? '')];
   const left = firstTries.slice(done);
   const seen = [...(past.seen ?? []), ...seenLinesOf(firstTries.slice(0, done))];
   const quiz = savedQuizOf(left[0] as Partial<ReviewItem>);
   const current = quiz && shownAnswer ? { ...quiz, answer: JSON.parse(JSON.stringify(shownAnswer)) } : quiz;
-  return { ids: left.map((i) => i.entry.id), types: left.map((i) => i.typeId), results, partials: all, languages, ...(seen.length ? { seen } : {}), ...(skills ? { skills: [...skills] } : {}), ...(until ? { until } : {}), ...(current ? { current } : {}), ...(past.noSayBonus ? { noSayBonus: true } : {}) };
+  return { ids: left.map((i) => i.entry.id), types: left.map((i) => i.typeId), results, partials: all, languages, ...(seen.length ? { seen } : {}), ...(skills ? { skills: [...skills] } : {}), ...(until ? { until } : {}), ...(current ? { current } : {}), ...(past.noSayBonus ? { noSayBonus: true } : {}),
+    ...(askedWords.some(Boolean) ? { asked: askedWords } : {}),
+    ...(retries.length ? { retries } : {}),
+    ...(retried.length ? { retried } : {}),
+    ...(kept.startedAt !== undefined ? { startedAt: kept.startedAt } : {}),
+    ...(kept.moved && Object.keys(kept.moved).length ? { moved: kept.moved } : {}),
+    ...(kept.log ? { log: kept.log } : {}),
+    ...(kept.letters ? { letters: kept.letters } : {}),
+  };
 }
+
+/** How many quizzes of the review were answered before it was carried on: its first tries, then the missed words asked again */
+export const answeredBefore = (past: ReviewPast): number => past.results.length + (past.retried?.length ?? 0);
+
+/** Each earlier answer's word, null where it isn't known */
+export const askedBefore = (past: ReviewPast): (AskedWord | null)[] => past.results.map((_, i) => past.asked?.[i] ?? null);
+
+/** What a saved review says of its answered words, as the review carried on starts from */
+export function pastOf({ ids: _ids, types: _types, skills: _skills, until: _until, current: _current, ...past }: SavedReview): ReviewPast {
+  return past;
+}
+
+/** Whether a saved review can go on: with quizzes left (`items`) or missed words to ask again, or with only its Review done left to show */
+export const canCarryOn = (saved: SavedReview, items: readonly unknown[]): boolean => items.length > 0 || !!saved.retries?.length || (!saved.ids.length && saved.results.length > 0);
 
 /** The language of each earlier answer, '' where it isn't known (saved before languages were kept) */
 export function pastLanguages(past: ReviewPast): string[] {
@@ -134,8 +190,8 @@ export function languageProgress(past: ReviewPast, firstTries: { entry: { langua
 
 /** The bar of a review carried on after a reload: the earlier answers, right or wrong, then this part's */
 export function pastAndNow(past: ReviewPast, answers: boolean[], partials: Record<number, PartlyRight>): ReviewPast {
-  const shifted = Object.fromEntries(Object.entries(partials).map(([k, v]) => [Number(k) + past.results.length, v]));
-  return { results: [...past.results, ...answers], partials: { ...past.partials, ...shifted } };
+  const shifted = Object.fromEntries(Object.entries(partials).map(([k, v]) => [Number(k) + answeredBefore(past), v]));
+  return { results: [...past.results, ...(past.retried ?? []), ...answers], partials: { ...past.partials, ...shifted } };
 }
 
 /** The storage key's name as cloud sync knows it (it syncs, so a review left on one device carries on on another, LYR-204) */
@@ -188,6 +244,38 @@ export const reviewWritesDone = () => writes;
 
 const isPartlyRight = (v: unknown): v is PartlyRight => v === 'close' || v === 'hinted';
 
+const isSpot = (v: any) => v === undefined || (typeof v?.start === 'number' && typeof v.end === 'number');
+const isAskedWord = (v: any): v is AskedWord =>
+  typeof v?.id === 'string' && typeof v.word === 'string' && typeof v.language === 'string' && isSpot(v.wordAt) && (v.graded === undefined || (Array.isArray(v.graded) && v.graded.every((g: any) => typeof g?.id === 'string' && isSpot(g.wordAt))));
+const isRunningLog = (v: any): v is RunningReviewLog =>
+  typeof v?.id === 'string' && typeof v.startedAt === 'number' && typeof v.endedAt === 'number' && Array.isArray(v.items) && v.items.every((i: any) => typeof i?.wordId === 'string' && typeof i.word === 'string' && typeof i.language === 'string');
+const isLettersAsked = (v: any): v is LettersAsked => typeof v?.startedAt === 'number' && Array.isArray(v.results) && v.results.every((r: any) => typeof r?.letter === 'string');
+
+/** What Review done needs of the answered words; any part that isn't whole is left out, e.g. by an older build */
+function loadKept(saved: any, answered: number): Partial<ReviewPast> {
+  const asked = Array.isArray(saved.asked) && saved.asked.length === answered ? saved.asked.map((w: unknown) => (isAskedWord(w) ? w : null)) : [];
+  const retries = loadRetries(saved);
+  const retried = Array.isArray(saved.retried) ? saved.retried.map((r: unknown) => r === true) : [];
+  return {
+    ...(asked.some(Boolean) ? { asked } : {}),
+    ...(retries.length ? { retries } : {}),
+    ...(retried.length ? { retried } : {}),
+    ...(typeof saved.startedAt === 'number' ? { startedAt: saved.startedAt } : {}),
+    ...(saved.moved && typeof saved.moved === 'object' && !Array.isArray(saved.moved) ? { moved: saved.moved } : {}),
+    ...(isRunningLog(saved.log) ? { log: saved.log } : {}),
+    ...(isLettersAsked(saved.letters) ? { letters: saved.letters } : {}),
+  };
+}
+
+const loadRetries = (saved: any): SavedQuiz[] => (Array.isArray(saved.retries) ? saved.retries.filter((q: any) => typeof q?.entryId === 'string' && Array.isArray(q.quiz?.options)) : []);
+
+/** The missed words' quizzes still to ask once more, those whose word is still saved */
+export function restoreRetries(past: ReviewPast | undefined, words: WordEntry[]): ReviewItem[] {
+  if (!past?.retries?.length) return [];
+  const byId = new Map(words.map((w) => [w.id, w]));
+  return past.retries.flatMap((q) => quizFromSaved(q, byId.get(q.entryId)) ?? []);
+}
+
 const isSavedAnswer = (v: any): v is SavedAnswer =>
   !!v && typeof v === 'object' && typeof v.correct === 'boolean' && !!v.state && typeof v.state === 'object' && (v.partial === undefined || isPartlyRight(v.partial));
 
@@ -204,7 +292,9 @@ export async function loadReviewState(now = Date.now()): Promise<SavedReview | n
     if (!raw) return null;
     const saved = JSON.parse(raw);
     const { ids, savedAt } = saved;
-    if (!Array.isArray(ids) || !ids.length || typeof savedAt !== 'number' || now - savedAt > MAX_AGE_MS) return null;
+    // With no first try left, there may be missed words to ask again, or only its Review done to show (LYR-682)
+    const goesOn = Array.isArray(ids) && (ids.length > 0 || loadRetries(saved).length > 0 || (typeof saved.startedAt === 'number' && Array.isArray(saved.results) && saved.results.length > 0));
+    if (!goesOn || typeof savedAt !== 'number' || now - savedAt > MAX_AGE_MS) return null;
     const types: unknown[] = Array.isArray(saved.types) ? saved.types : [];
     const kept = ids.flatMap((id: unknown, i: number) => (typeof id === 'string' ? [{ id, type: typeof types[i] === 'string' ? (types[i] as string) : undefined }] : []));
     // Saved before the answers were kept: only how many were answered, shown as right
@@ -212,8 +302,9 @@ export async function loadReviewState(now = Date.now()): Promise<SavedReview | n
       ? saved.results.map((r: unknown) => r === true)
       : Array<boolean>(typeof saved.done === 'number' && saved.done > 0 ? Math.floor(saved.done) : 0).fill(true);
     const partials: Record<number, PartlyRight> = {};
+    const answered = results.length + (Array.isArray(saved.retried) ? saved.retried.length : 0);
     if (saved.partials && typeof saved.partials === 'object') {
-      for (const [k, v] of Object.entries(saved.partials)) if (isPartlyRight(v) && Number(k) >= 0 && Number(k) < results.length) partials[Number(k)] = v;
+      for (const [k, v] of Object.entries(saved.partials)) if (isPartlyRight(v) && Number(k) >= 0 && Number(k) < answered) partials[Number(k)] = v;
     }
     const languages = Array.isArray(saved.languages) && saved.languages.length === results.length && saved.languages.every((l: unknown) => typeof l === 'string') ? (saved.languages as string[]) : undefined;
     const seen: SeenLine[] = Array.isArray(saved.seen) ? saved.seen.filter((s: any) => typeof s?.line === 'string' && typeof s.language === 'string') : [];
@@ -221,7 +312,7 @@ export async function loadReviewState(now = Date.now()): Promise<SavedReview | n
     const until = savedTarget(saved.until);
     const quiz = saved.current && typeof saved.current === 'object' && typeof saved.current.entryId === 'string' && saved.current.quiz ? (saved.current as SavedQuiz) : undefined;
     const current = quiz && quiz.answer !== undefined && !isSavedAnswer(quiz.answer) ? (({ answer, ...rest }) => rest)(quiz) : quiz;
-    return { ids: kept.map((k) => k.id), types: kept.map((k) => k.type), results, partials, ...(languages ? { languages } : {}), ...(seen.length ? { seen } : {}), ...(skills.length ? { skills } : {}), ...(until ? { until } : {}), ...(current ? { current } : {}), ...(saved.noSayBonus === true ? { noSayBonus: true } : {}) };
+    return { ids: kept.map((k) => k.id), types: kept.map((k) => k.type), results, partials, ...(languages ? { languages } : {}), ...(seen.length ? { seen } : {}), ...(skills.length ? { skills } : {}), ...(until ? { until } : {}), ...(current ? { current } : {}), ...(saved.noSayBonus === true ? { noSayBonus: true } : {}), ...loadKept(saved, results.length) };
   } catch {
     return null;
   }

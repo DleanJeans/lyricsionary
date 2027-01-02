@@ -25,6 +25,10 @@ export function saveAfterPaint(save: () => Promise<unknown> | void): void {
   void afterPaint(run);
 }
 
+/** Whether the word already has this very answer: another device that held the same review saved it (LYR-682) */
+export const hasAnswerAt = (word: Pick<WordEntry, 'history'>, at: number | undefined): boolean =>
+  at !== undefined && !!word.history?.some((e) => e.at === at && typeof e.correct === 'boolean' && !e.retry);
+
 /** Whether the word's history already has the answer given at `answeredAt` (a quiz answer is saved a while after it's given) */
 export function answerReachedWord(word: Pick<WordEntry, 'history'>, answeredAt: number | null | undefined): boolean {
   // Not known (kept before answers had a time): taken as saved, so it's never saved twice

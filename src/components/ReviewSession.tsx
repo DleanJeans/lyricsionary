@@ -26,7 +26,8 @@ import { useStoreWhileShown } from '../hooks/useStoreWhileShown';
 import { isLanguageExcluded, useStore } from '../store/useStore';
 import { afterPaint } from '../utils/afterPaint';
 import { reviewAsksSetup, setupOnly, stillDueIn } from '../utils/dueReviewSetup';
-import { saveReviewProgress, clearReviewProgress, reviewSnapshot, pastAndNow, languageProgress, resumedAnswerOf, NO_PAST, type ReviewPast, type SavedAnswer } from '../utils/reviewProgress';
+import { answeredBefore, askedBefore as askedWordsBefore, saveReviewProgress, clearReviewProgress, reviewSnapshot, pastAndNow, pastLanguages, languageProgress, restoreRetries, resumedAnswerOf, NO_PAST, type ReviewPast, type SavedAnswer } from '../utils/reviewProgress';
+import { movedWords, wordsAtStart } from '../utils/reviewRound';
 import { endReview, getHostedReview, startReview } from '../navigation/reviewHost';
 import { getWiktionaryDefinitions } from '../utils/wiktionary';
 import { audioState, moveReadyFirst, preloadAudio } from '../utils/audioPreload';
@@ -50,8 +51,8 @@ import { Text } from './Text';
 import { TabSwitch } from './TabSwitch';
 import MoreBelowScroll, { BelowMark, FollowedCards, type MoreBelowHandle } from './MoreBelowScroll';
 import QuizBuildingBar from './QuizBuildingBar';
-import { beginReviewLog, endReviewLog, saveReviewResult } from '../utils/reviewLog';
-import { liveDoneCards, reviewDoneLines, reviewPoints } from '../utils/reviewDone';
+import { beginReviewLog, endReviewLog, runningReviewLog, saveReviewResult, subscribeReviewLogs } from '../utils/reviewLog';
+import { askedCards, askedLines, askedWordIds, askedWordOf, reviewPoints } from '../utils/reviewDone';
 import { useReviewLog } from '../hooks/useReviewLog';
 import ReviewDoneView from './ReviewDoneView';
 import { currentScreenName, openReviewHistory, openSnippetAt, openSongAtLine, returnToScreen } from '../navigation/navigationRef';
@@ -986,7 +987,7 @@ export default function ReviewSession(props: ReviewSessionProps) {
 const QUIZZES_AHEAD = 3;
 
 /** One quiz after another for every due word, then how many were right */
-function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, inline, onStatus, onLineByLine, onChoose, building: growing, skills, resume, wordFilter, onDone, until: startedUntil, letterRound }: ReviewSessionProps & { letterRound?: { results: LetterResult[]; startedAt: number } }) {
+function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, inline, onStatus, onLineByLine, onChoose, building: growing, skills, resume, wordFilter, onDone, until: startedUntil, letterRound: lettersBefore }: ReviewSessionProps & { letterRound?: { results: LetterResult[]; startedAt: number } }) {
   usePerfRender('Review');
   // A review carried on after a reload: its answers from before, which only its first round counts on from
   const [earlier, setEarlier] = useState<ReviewPast>(past ?? NO_PAST);
@@ -995,6 +996,10 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
   const [noSayBonus, setNoSayBonus] = useState(!!past?.noSayBonus);
   const keptPast = noSayBonus ? { ...earlier, noSayBonus: true } : earlier;
   const doneBefore = earlier.results.length;
+  // The missed words already asked once more before it, and every quiz answered before it
+  const retriedBefore = earlier.retried?.length ?? 0;
+  const answersBefore = answeredBefore(earlier);
+  const letterRound = lettersBefore ?? earlier.letters;
   // Asks how many first when more words are due than the smallest session
   const [session, setSession] = useState<ReviewItem[] | null>(() =>
     // A review carried on after a reload asks its words in the order they were left in, not shuffled again
@@ -1023,9 +1028,14 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
   // The count picked, which "more words" asks again even when fewer quizzes could be made
   const [pickedSize, setPickedSize] = useState(0);
   // The saved words as they were when this round started, for the levels Review done moves from
-  const roundStartWords = useRef(words);
+  // A review carried on goes from where it first started, not from where it was left (LYR-682)
+  const [startWords] = useState(() => (past?.startedAt !== undefined ? wordsAtStart(words, past.moved ?? {}, past.startedAt) : words));
+  const roundStartWords = useRef(startWords);
+  const [openedAt] = useState(() => past?.startedAt ?? Date.now());
+  const roundStartedAt = useRef(openedAt);
   const beginRound = () => {
     roundStartWords.current = useStore.getState().words;
+    roundStartedAt.current = Date.now();
   };
   const startSession = async (size: number) => {
     if (building) return;
@@ -1040,7 +1050,7 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
     setBuilding(null);
     setSession(picked);
   };
-  useEffect(() => setStudyLanguage(dueItems[0]?.entry.language), [dueItems]);
+  useEffect(() => setStudyLanguage(dueItems[0]?.entry.language ?? past?.languages?.[0]), [dueItems]); // eslint-disable-line react-hooks/exhaustive-deps
   // Trying one quiz type: a round of 5 words that counts like any review
   const [typePicker, setTypePicker] = useState(false);
   const [typeCount, setTypeCount] = useState(1);
@@ -1063,13 +1073,16 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
   // Reach A0.1 (LYR-591): the round goes on with the next due word until the step is reached; one started after it is a usual one
   const [until, setUntil] = useState<LevelTarget | undefined>(startedUntil);
   // Whether due words may be left for it; while they are, the round isn't over and a missed word waits to be asked again
-  const [untilMore, setUntilMore] = useState(!!startedUntil);
+  // Carried on with only missed words left: its due words were all asked
+  const [untilMore, setUntilMore] = useState(!!startedUntil && (!past || dueItems.length > 0));
+  // The words answered before it was carried on aren't asked again by it
+  const [wordsBefore] = useState(() => askedWordIds(past?.asked ?? []));
   // The most it can ask: with too few due words for the step, it ends when they do
-  const [untilMost] = useState(() => (startedUntil ? dueItems.length + levelQuizWords(startedUntil, new Set(dueItems.map((d) => d.entry.id)), wordFilter).length : 0));
+  const [untilMost] = useState(() => (startedUntil ? dueItems.length + levelQuizWords(startedUntil, new Set([...wordsBefore, ...dueItems.map((d) => d.entry.id)]), wordFilter).length : 0));
   const untilQuizzes = useRef<Generator<ReviewItem> | null>(null);
   const nextUntilQuiz = (): ReviewItem | undefined => {
     if (!until || !untilMore) return undefined;
-    untilQuizzes.current ??= levelQuizzes(until, new Set((session ?? []).map((s) => s.entry.id)), wordFilter);
+    untilQuizzes.current ??= levelQuizzes(until, new Set([...doneIds, ...(session ?? []).map((s) => s.entry.id)]), wordFilter);
     const next = untilQuizzes.current.next();
     if (!next.done) return next.value;
     setUntilMore(false);
@@ -1080,7 +1093,7 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
     setUntilMore(false);
   };
   // Words from earlier sessions of this review, which "more" skips
-  const [doneIds, setDoneIds] = useState<Set<string>>(new Set());
+  const [doneIds, setDoneIds] = useState<Set<string>>(wordsBefore);
   const remaining = dueItems.filter((d) => !doneIds.has(d.entry.id) && !session?.some((s) => s.entry.id === d.entry.id));
   // A quiz dropped (its line set to another language, or a voice quiz the mic can't answer): another word
   // of the same language takes its place, so the review's total and each language's count stay the same
@@ -1117,14 +1130,15 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
   };
   // Nothing due is left: the same number of other saved words (of this round's languages) come next,
   // none asked earlier in this review, and the ones answered in the last few hours last
+  const roundLanguages = () => [...new Set([...pastLanguages(earlier).filter(Boolean), ...(session ?? []).map((s) => s.entry.language)])];
   const extraWordsPool = () => {
     if (remaining.length > 0) return [];
     const st = useStore.getState();
     const asked = new Set([...doneIds, ...(session ?? []).map((s) => s.entry.id)]);
-    const langs = new Set((session ?? []).map((s) => s.entry.language));
+    const langs = new Set(roundLanguages());
     return extraPool(wordFilter ? st.words.filter(wordFilter) : st.words, asked, langs, (l) => isLanguageExcluded(st.excludedLanguages, l), Date.now(), skills);
   };
-  const roundSize = moreRoundSize(session?.length ?? 0, startSize ?? 0, pickedSize);
+  const roundSize = moreRoundSize((session?.length ?? 0) + doneBefore, startSize ?? 0, pickedSize);
   // Only how many there are: putting them in order reads every song's lines for each word, which held up every
   // answer and every change to a saved word, base forms too (LYR-398)
   const extraCount = useMemo(() => Math.min(roundSize, extraWordsPool().length), [session, lineWordsOf(words), remaining.length]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -1132,7 +1146,7 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
   const startMore = () => {
     let next: ReviewItem[];
     // Mixed like the first round, so every language of it gets its pill again
-    const roundLangs = [...new Set((session ?? []).map((s) => s.entry.language))];
+    const roundLangs = roundLanguages();
     const mix = (list: ReviewItem[]) => interleaveLanguages(list, [...new Set([...roundLangs, ...list.map((i) => i.entry.language)])]);
     if (remaining.length > 0) next = groupBySong(pickReviewItems(mix(remaining), moreCount));
     else {
@@ -1166,9 +1180,10 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
     setPartials({});
   };
   // Words answered wrong come back once at the end, for practice that isn't saved
-  const [retries, setRetries] = useState<ReviewItem[]>(() =>
-    resumed && !resumed.answer.correct ? [{ ...resumed.item, resumedAnswer: undefined, quiz: reshuffle(resumed.item.quiz) }] : []
-  );
+  const [retries, setRetries] = useState<ReviewItem[]>(() => [
+    ...restoreRetries(past, words),
+    ...(resumed && !resumed.answer.correct ? [{ ...resumed.item, resumedAnswer: undefined, quiz: reshuffle(resumed.item.quiz) }] : []),
+  ]);
   const firstTries = session ?? [];
   // For another round of this review: every line shown up to the quiz on screen
   const seenSoFar = () => [...(earlier.seen ?? []), ...seenLinesOf(items.slice(0, index + 1))];
@@ -1344,6 +1359,7 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
   const reviewLabel = until && toStep
     ? toStep.reached ? `${until.goal} reached` : wordsLeftLabel({ goal: until.goal, wordsLeft: toStep.wordsLeft })
     : `Review ${index + 1 + doneBefore} of ${plannedTotal + doneBefore}`;
+  const onceMoreLabel = `Once more: ${index - firstTries.length + 1 + retriedBefore} of ${retries.length + retriedBefore}`;
   // The last quiz built so far is answered while more are coming: Next waits for the next one
   const waitingForQuiz = (!!growing || (untilMore && !lastOne)) && index + 1 >= firstTries.length;
   const finished = !!session && index >= items.length && !growing && !untilMore;
@@ -1423,7 +1439,11 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
   // A quiz whose result is showing stays first, with its answer, so a reload comes back to that result (LYR-165)
   const askedBefore = answered ? index + 1 : index;
   const shownTries = firstTries.map((t, i) => (i === index && item ? { ...item, entry: t.entry } : t));
-  const snapshot = session && !finished && !preview && inline ? JSON.stringify(reviewSnapshot(shownTries, answers, partials, askedBefore, keptPast, skills, undefined, until)) : null;
+  const snapshot = useMemo(
+    () => (session && !finished && !preview && inline ? JSON.stringify(reviewSnapshot(shownTries, answers, partials, askedBefore, keptPast, skills, undefined, until, { retries })) : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [session, finished, preview, inline, item, answers, partials, askedBefore, earlier, noSayBonus, skills, until, retries]
+  );
   // The shown quiz's answer as it can be kept: read when saving, since the quiz's state changes without this redrawing
   const shownAnswer = (): SavedAnswer | undefined => {
     if (!answered || isRetry || !item || item.lineTyping) return undefined;
@@ -1445,8 +1465,17 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
   saveProgress.current = () => {
     if (snapshot === null) return;
     const answer = shownAnswer();
-    const saved = answer ? reviewSnapshot(shownTries, answers, partials, index, keptPast, skills, answer, until) : JSON.parse(snapshot);
-    if (saved.ids.length) saveReviewProgress(saved);
+    // What Review done needs of the whole round, so it's all there after the review is carried on (LYR-682)
+    const kept = {
+      // A shown wrong answer's own repeat is made again with it
+      retries: answer && !answer.correct ? retries.slice(0, -1) : retries,
+      startedAt: roundStartedAt.current,
+      moved: movedWords(roundStartWords.current, useStore.getState().words, [...pastLanguages(earlier), ...items.map((it) => it.entry.language)].filter(Boolean), earlier.moved),
+      log: runningReviewLog(),
+      letters: letterRound,
+    };
+    const saved = reviewSnapshot(shownTries, answers, partials, answer ? index : askedBefore, keptPast, skills, answer, until, kept);
+    if (saved.ids.length || saved.results.length) saveReviewProgress(saved);
     else clearReviewProgress();
   };
   // Saved again when the shown quiz's answer changes (answered, saved to the word, undone)
@@ -1473,21 +1502,38 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [levelsWait, askedLanguages]);
   useEffect(() => {
-    if (!roundRunning) return;
-    beginReviewLog();
-    return () => endReviewLog();
+    // Left after its last answer, before Review done was seen: its log is opened only for its result
+    const onlyDone = finished && !preview && !session?.length && !!earlier.log && index === 0;
+    if (!roundRunning && !onlyDone) return;
+    beginReviewLog(earlier.log);
+    if (onlyDone) return endReviewLog();
+    // The points an answer earned come once it's saved, a while after it's given: they're remembered with the review too
+    const unsubscribe = subscribeReviewLogs(() => saveProgress.current());
+    return () => {
+      unsubscribe();
+      endReviewLog();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [roundRunning]);
   useEffect(() => {
-    const label = !session ? 'Review' : finished ? 'Review done' : isRetry ? `Once more: ${index - firstTries.length + 1} of ${retries.length}` : reviewLabel;
-    onStatus?.({ item: session && !finished && !typePicker ? item : undefined, index: index + doneBefore, total: plannedTotal + doneBefore, finished, answered, correct: answered ? answers[index] : undefined, label, goal: until && toStep ? reviewLabel : undefined, counting: !session });
+    const label = !session ? 'Review' : finished ? 'Review done' : isRetry ? onceMoreLabel : reviewLabel;
+    onStatus?.({ item: session && !finished && !typePicker ? item : undefined, index: index + answersBefore, total: plannedTotal + doneBefore, finished, answered, correct: answered ? answers[index] : undefined, label, goal: until && toStep ? reviewLabel : undefined, counting: !session });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [item, index, doneBefore, items.length, plannedTotal, reviewLabel, finished, answered, answers[index], !!session, typePicker]);
+  }, [item, index, answersBefore, items.length, plannedTotal, reviewLabel, onceMoreLabel, finished, answered, answers[index], !!session, typePicker]);
   // The bar: the answers from before a reload, right or wrong, then this round's
   const bar = pastAndNow(earlier, answers, partials);
-  // The score is the first tries; retries are practice
-  const right = answers.slice(0, firstTries.length).filter(Boolean).length;
-  // Every word the round asked, the ones graded in a typed line too
-  const askedIds = () => new Set(firstTries.flatMap((it) => [it.entry.id, ...(it.lineTyping?.graded ?? []).map((g) => g.entry.id)]));
+  // The score is the first tries, the ones from before it was carried on too; retries are practice
+  const firstAnswers = [...earlier.results, ...answers.slice(0, firstTries.length)];
+  const right = firstAnswers.filter(Boolean).length;
+  const retryAnswers = [...(earlier.retried ?? []), ...answers.slice(firstTries.length)];
+  const retriesDone = retries.length + retriedBefore ? { right: retryAnswers.filter(Boolean).length, total: retries.length + retriedBefore } : undefined;
+  // Every word the round asked, as Review done shows it
+  const askedWords = () => [...askedWordsBefore(earlier), ...firstTries.map(askedWordOf)];
+  const askedIds = () => askedWordIds(askedWords());
+  const quizzed = () => askedWords().flatMap((w, i) => {
+    const language = w?.language ?? earlier.languages?.[i];
+    return language ? [{ language, typeId: w?.type }] : [];
+  });
   const levelChanges = useMemo(
     () => (finished ? levelMoves(roundStartWords.current, words, askedIds()) : { up: 0, down: 0 }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1495,7 +1541,7 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
   );
   // Each language's quizzed skills, their levels before this round and now; retries are practice and don't count
   const levelGains = useMemo(
-    () => (finished && !preview ? reviewLevelGains(roundStartWords.current, words, firstTries.map((it) => ({ language: it.entry.language, typeId: it.typeId })), knownLists) : []),
+    () => (finished && !preview ? reviewLevelGains(roundStartWords.current, words, quizzed(), knownLists) : []),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [finished, preview, words, knownLists]
   );
@@ -1511,7 +1557,7 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
         ? goalsMetBy(
             [...roundStartWords.current, ...letterStreakWords(letters, letterRound?.startedAt)],
             [...words, ...letterStreakWords(letters)],
-            [...new Set([...firstTries.map((it) => it.entry.language), ...(letterRound?.results.map((r) => alphabetOf(r.letter).language) ?? [])])],
+            [...new Set([...roundLanguages(), ...(letterRound?.results.map((r) => alphabetOf(r.letter).language) ?? [])])],
             streakGoals,
             hiddenStreaks,
             Date.now()
@@ -1535,18 +1581,17 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
       setDoneLogId(undefined);
       return;
     }
-    const retried = answers.slice(firstTries.length);
     setDoneLogId(
       saveReviewResult(
         {
-          ...(retries.length ? { retries: { right: retried.filter(Boolean).length, total: retries.length } } : {}),
+          ...(retriesDone ? { retries: retriesDone } : {}),
           leveledUp: levelChanges.up,
           dropped: levelChanges.down,
           levels: compactLevelGains(levelGains),
           ...(goalsMet.length ? { goals: goalsMet } : {}),
           ...(gains.length ? { gains } : {}),
         },
-        reviewDoneLines(firstTries)
+        askedLines(askedWords())
       )
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1658,7 +1703,7 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
                     : finished
                     ? 'Review done'
                     : isRetry
-                      ? `Once more: ${index - firstTries.length + 1} of ${retries.length}`
+                      ? onceMoreLabel
                       : reviewLabel}
               </Text>
               {typeTag && session && !finished && !typePicker ? (
@@ -1715,9 +1760,9 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
               done={bar.results.length}
               answers={bar.results}
               partials={bar.partials}
-              total={(until && !isRetry ? plannedTotal : Math.max(items.length, plannedTotal)) + doneBefore}
+              total={(until && !isRetry ? plannedTotal : Math.max(items.length, plannedTotal)) + answersBefore}
               firstTotal={plannedTotal + doneBefore}
-              retryCount={until && !isRetry ? 0 : retries.length}
+              retryCount={until && !isRetry ? 0 : retries.length + retriedBefore}
             />
           )}
           <MoreBelowScroll arrow={nextShown || (finished && !onDone)} handle={below} wrapStyle={typePicker ? { display: 'none' } : [styles.quizScroll, inline && styles.inlineBody]} style={inline ? styles.inlineBody : undefined} contentContainerStyle={[styles.body, dockTouching && styles.bodyAboveDock, styles.quizScrollBody]} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets
@@ -1778,8 +1823,8 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
                 {letterRound && <LetterResults results={letterRound.results} />}
                 <ReviewDoneView
                   right={right}
-                  total={firstTries.length}
-                  retries={retries.length ? { right: answers.slice(firstTries.length).filter(Boolean).length, total: retries.length } : undefined}
+                  total={firstAnswers.length}
+                  retries={retriesDone}
                   points={doneLog ? reviewPoints(doneLog.items) : undefined}
                   leveledUp={levelChanges.up}
                   dropped={levelChanges.down}
@@ -1787,7 +1832,7 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
                   levels={levelGains}
                   goals={goalsMet}
                   gains={gains}
-                  cards={liveDoneCards(firstTries, answers, doneLog?.items)}
+                  cards={askedCards(askedWords(), firstAnswers, doneLog?.items)}
                   onOpenLine={(target) => {
                     stepAside('song');
                     openSongAtLine(target.songId, { word: target.word, line: target.line, occurrence: target.occurrence });
@@ -1935,7 +1980,7 @@ function LanguageReview({ dueItems, onClose, isWide, startSize, past, preview, i
                     accessibilityLabel={waitingForQuiz ? 'Building the next quiz' : !lastOne && index + 1 < items.length ? 'Next word' : 'See results'}
                   >
                     <Text style={styles.buttonText}>
-                      {waitingForQuiz ? 'Building next quiz...' : lastOne ? 'Finish' : until && !isRetry && index + 1 < items.length ? 'Next' : index + 1 < Math.max(items.length, plannedTotal) ? `Next ${index + 1 + doneBefore}/${(isRetry ? items.length : plannedTotal) + doneBefore}` : 'Finish'}
+                      {waitingForQuiz ? 'Building next quiz...' : lastOne ? 'Finish' : until && !isRetry && index + 1 < items.length ? 'Next' : index + 1 < Math.max(items.length, plannedTotal) ? `Next ${index + 1 + answersBefore}/${(isRetry ? items.length : plannedTotal) + answersBefore}` : 'Finish'}
                     </Text>
                   </BusyTouchable>
                 </Animated.View>

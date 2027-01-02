@@ -1,6 +1,6 @@
 import { useStore } from '../store/useStore';
 import type { SyncedReviewChange } from '../services/sync/cloudSync';
-import { loadReviewState, restoreReviewItems, type ReviewPast } from '../utils/reviewProgress';
+import { canCarryOn, loadReviewState, pastOf, restoreReviewItems, type ReviewPast } from '../utils/reviewProgress';
 import type { ReviewItem } from '../utils/reviewQuiz';
 import type { Skill } from '../utils/skills';
 import type { LevelTarget } from '../utils/levelReview';
@@ -49,8 +49,8 @@ export async function takeOverSyncedReview(change: SyncedReviewChange, { setup, 
     console.error('Could not carry on the review from the other device:', error);
     return;
   }
-  if (!items.length) return;
-  const review: ResumedReview = { items, past: { results: saved.results, partials: saved.partials, languages: saved.languages, seen: saved.seen, noSayBonus: saved.noSayBonus }, skills: saved.skills, until: saved.until };
+  if (!canCarryOn(saved, items)) return;
+  const review: ResumedReview = { items, past: pastOf(saved), skills: saved.skills, until: saved.until };
   if (!isReady()) {
     beforeReady(review);
     return;

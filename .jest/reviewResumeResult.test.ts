@@ -96,7 +96,7 @@ describe('a reload while a review quiz shows its result comes back to that resul
   it('the review, the quiz and both reloads are wired up', () => {
     const read = (f: string) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
     const review = read('src/components/ReviewSession.tsx');
-    expect(review).toMatch(/answer \? reviewSnapshot\(shownTries, answers, partials, index, keptPast, skills, answer, until\)/);
+    expect(review).toMatch(/reviewSnapshot\(shownTries, answers, partials, answer \? index : askedBefore, keptPast, skills, answer, until, kept\)/);
     expect(review).toMatch(/onRestoreChange=\{onQuizStateChange\}/);
     expect(review).toMatch(/useState<boolean\[\]>\(\(\) => \(resumed \? \[resumed\.answer\.correct\] : \[\]\)\)/);
     expect(review).toMatch(/fromReload: true/);

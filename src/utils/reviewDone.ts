@@ -27,56 +27,94 @@ export interface ReviewDoneCard {
 
 export type ReviewDoneFilter = 'all' | 'wrong' | 'right';
 
-const meaningOf = (item: ReviewItem) => item.target?.answer ?? wordMeaning(item.entry) ?? '';
-const translationOf = (item: ReviewItem) => {
+const meaningOf = (item: Pick<ReviewItem, 'entry'> & Partial<ReviewItem>) => item.target?.answer ?? wordMeaning(item.entry) ?? '';
+const translationOf = (item: Pick<ReviewItem, 'entry'> & Partial<ReviewItem>) => {
   const translation = item.lineTyping?.translation ?? item.hint;
   return translation && translation !== meaningOf(item) ? translation : undefined;
 };
 
 /**
+ * An asked word as Review done shows it: what its card needs besides the answer and the log's points. The review left
+ * half way keeps these for its answered words, so Review done has them all after it's carried on (LYR-682)
+ */
+export interface AskedWord extends ReviewLogLine {
+  id: string;
+  word: string;
+  language: string;
+  meaning?: string;
+  type?: string;
+  /** The scored words of a typed line, each with where it sits in the line */
+  graded?: { id: string; wordAt?: { start: number; end: number } }[];
+}
+
+export function askedWordOf(item: Pick<ReviewItem, 'entry'> & Partial<ReviewItem>): AskedWord {
+  const { entry, lineTyping } = item;
+  const line = item.line?.trim() ? item.line : undefined;
+  const target = reviewResultTarget(item);
+  const meaning = meaningOf(item);
+  const translation = translationOf(item);
+  return {
+    id: entry.id,
+    word: entry.word,
+    language: entry.language,
+    ...(meaning ? { meaning } : {}),
+    ...(item.typeId ? { type: item.typeId } : {}),
+    ...(line ? { line } : {}),
+    ...(item.wordAt ? { wordAt: item.wordAt } : {}),
+    ...(translation ? { translation } : {}),
+    ...(target ? { songId: target.songId } : {}),
+    ...(target?.occurrence !== undefined ? { occurrence: target.occurrence } : {}),
+    ...(lineTyping?.graded?.length ? { graded: lineTyping.graded.map((g) => ({ id: g.entry.id, ...(g.spots[0] ? { wordAt: g.spots[0] } : {}) })) } : {}),
+  };
+}
+
+/** Every word a round asked, the ones graded in a typed line too */
+export const askedWordIds = (asked: (AskedWord | null)[]): Set<string> => new Set(asked.flatMap((w) => (w ? [w.id, ...(w.graded ?? []).map((g) => g.id)] : [])));
+
+/**
  * The line each word of a round was asked from, by word id, to keep with its past review: the quiz's
  * own word, and every scored word of a typed line
  */
-export function reviewDoneLines(items: ReviewItem[]): Map<string, ReviewLogLine> {
+export function askedLines(asked: (AskedWord | null)[]): Map<string, ReviewLogLine> {
   const lines = new Map<string, ReviewLogLine>();
-  for (const item of items) {
-    const line = item.line?.trim() ? item.line : undefined;
-    if (!line) continue;
-    const target = reviewResultTarget(item);
-    const songId = target?.songId;
-    const translation = translationOf(item);
-    if (!lines.has(item.entry.id)) lines.set(item.entry.id, { line, wordAt: item.wordAt, translation, songId, occurrence: target?.occurrence });
-    for (const g of item.lineTyping?.graded ?? []) {
-      if (lines.has(g.entry.id)) continue;
-      lines.set(g.entry.id, { line, wordAt: g.spots[0], translation, songId });
+  for (const w of asked) {
+    if (!w?.line) continue;
+    const { line, translation, songId } = w;
+    if (!lines.has(w.id)) lines.set(w.id, { line, wordAt: w.wordAt, translation, songId, occurrence: w.occurrence });
+    for (const g of w.graded ?? []) {
+      if (!lines.has(g.id)) lines.set(g.id, { line, wordAt: g.wordAt, translation, songId });
     }
   }
   return lines;
 }
 
+export const reviewDoneLines = (items: ReviewItem[]) => askedLines(items.map(askedWordOf));
+
 /** The live Review done cards: one per first try, with its points and quiz type from the round's log */
-export function liveDoneCards(items: ReviewItem[], answers: boolean[], logItems: ReviewLogItem[] = []): ReviewDoneCard[] {
+export function askedCards(asked: (AskedWord | null)[], answers: boolean[], logItems: ReviewLogItem[] = []): ReviewDoneCard[] {
   const logged = new Map(logItems.map((i) => [i.wordId, i]));
-  return items.map((item, n) => {
-    const log = logged.get(item.entry.id);
-    const meaning = meaningOf(item);
-    return {
-      key: `${item.entry.id}-${n}`,
-      wordId: item.entry.id,
-      word: item.entry.word,
-      language: item.entry.language,
-      meaning: meaning || undefined,
+  return asked.flatMap((w, n) => {
+    if (!w) return [];
+    const log = logged.get(w.id);
+    return [{
+      key: `${w.id}-${n}`,
+      wordId: w.id,
+      word: w.word,
+      language: w.language,
+      meaning: w.meaning,
       correct: !!answers[n],
-      line: item.line?.trim() ? item.line : undefined,
-      wordAt: item.wordAt,
-      translation: translationOf(item),
-      target: reviewResultTarget(item),
-      type: log?.type ?? item.typeId,
+      line: w.line,
+      wordAt: w.wordAt,
+      translation: w.translation,
+      target: w.line && w.songId ? { songId: w.songId, word: w.word, line: w.line.trim(), occurrence: w.occurrence } : null,
+      type: log?.type ?? w.type,
       points: log?.points,
       hinted: log?.hinted,
-    };
+    }];
   });
 }
+
+export const liveDoneCards = (items: ReviewItem[], answers: boolean[], logItems?: ReviewLogItem[]) => askedCards(items.map(askedWordOf), answers, logItems);
 
 /** A past review's cards: one per word asked, with the line it was asked from when that was kept */
 export function pastDoneCards(review: ReviewLog): ReviewDoneCard[] {

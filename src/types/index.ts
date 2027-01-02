@@ -300,6 +300,8 @@ export interface WordEvent {
 
 /** What a quiz tells about how an answer was given, kept on its history event */
 export interface AnswerDetails {
+  /** When it was answered: an answer two devices both save, for one review, is the same answer (LYR-682) */
+  at?: number;
   hints?: number;
   seconds?: number;
   /** A spoken answer on its first try, for the First try bonus (LYR-603) */

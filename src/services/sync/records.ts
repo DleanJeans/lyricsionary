@@ -285,15 +285,24 @@ interface SavedReviewText {
   ids?: unknown;
   results?: unknown;
   current?: { answer?: unknown };
+  /** How the missed words asked once more went, and when the review started (LYR-682) */
+  retried?: unknown;
+  startedAt?: unknown;
   savedAt?: unknown;
 }
 
 /** How many of a saved review's words are answered, counting the shown quiz when its result is up */
-const reviewAnswered = (r: SavedReviewText) => (Array.isArray(r.results) ? r.results.length : 0) + (r.current?.answer ? 1 : 0);
+const reviewAnswered = (r: SavedReviewText) => (Array.isArray(r.results) ? r.results.length : 0) + (Array.isArray(r.retried) ? r.retried.length : 0) + (r.current?.answer ? 1 : 0);
 
-/** Whether `later`'s words still to ask are the last ones of `earlier`'s: the same review, carried further */
+/**
+ * Whether `later` is the same review as `earlier`, carried further: it started at the same moment, or, where an older
+ * build saved one of them, its words still to ask are the last ones of `earlier`'s
+ */
 function carriesOn(earlier: SavedReviewText, later: SavedReviewText): boolean {
+  if (typeof earlier.startedAt === 'number' && typeof later.startedAt === 'number') return earlier.startedAt === later.startedAt;
   if (!Array.isArray(earlier.ids) || !Array.isArray(later.ids) || later.ids.length > earlier.ids.length) return false;
+  // None left to ask (only missed words again): every one of `earlier`'s was answered
+  if (!later.ids.length && reviewAnswered({ results: later.results }) !== reviewAnswered({ results: earlier.results }) + earlier.ids.length) return false;
   const skip = earlier.ids.length - later.ids.length;
   return later.ids.every((id, i) => id === (earlier.ids as unknown[])[skip + i]);
 }

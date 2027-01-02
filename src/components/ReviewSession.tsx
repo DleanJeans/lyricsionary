@@ -101,7 +101,7 @@ import { answeredDueCounts, countsToday, goalRound, goalsMetBy, languageGoals, t
 import { HIDDEN_STREAKS_KEY, isHiddenStreaks, isStreakGoals, STREAK_GOALS_KEY } from '../utils/languageStreaks';
 import { levelMoves, sourceGains } from '../utils/reviewGains';
 import { songSavedWords } from '../utils/songSavedWords';
-import { GoalButton, GoalLine } from './ReviewGoal';
+import { GOAL_LINE_HEIGHT, GoalButton, GoalLine } from './ReviewGoal';
 import LetterRound from './LetterRound';
 import LetterResults, { type LetterResult } from './LetterResults';
 import LettersReviewRow from './LettersReviewRow';
@@ -764,6 +764,9 @@ export default function ReviewSession(props: ReviewSessionProps) {
           const none = !counts[lang];
           const on = !none && picked.includes(lang);
           const name = getLanguageNameFromCode(lang) ?? lang;
+          // On a phone a language's details show once it's ticked; in two columns there's room for all of them
+          const detailed = columns || on;
+          const streakLine = !hiddenStreaks.includes(languageKey(lang));
           return (
             <React.Fragment key={lang}>
             <TouchableOpacity
@@ -780,10 +783,14 @@ export default function ReviewSession(props: ReviewSessionProps) {
               />
               <View style={styles.languageUnder}>
                 <View style={styles.languageTexts}>
-                  <LevelRowTexts progress={levels[lang]} />
+                  <Collapse open={detailed}>
+                    <LevelRowTexts progress={levels[lang]} />
+                  </Collapse>
+                  {streakLine && <GoalLine goal={goals?.[lang]} />}
                 </View>
                 {/* "5 / 51 due": how many of the language's due words this review asks */}
-                <View style={styles.languageDue}>
+                {/* Level with the quizzes line when the details show, with the streak line when they don't */}
+                <View style={[styles.languageDue, detailed && streakLine && { marginBottom: GOAL_LINE_HEIGHT }]}>
                   <Text style={[styles.dueCount, { marginLeft: 0 }]}>
                     {on && <Text style={[styles.toReview, { fontSize: 13 }]}>{`${share[lang]} / `}</Text>}
                     {`${counts[lang].toLocaleString('en-US')} due`}
@@ -791,7 +798,6 @@ export default function ReviewSession(props: ReviewSessionProps) {
                   <Ionicons name={on ? 'checkbox' : 'square-outline'} size={24} color={on ? Colors.primaryLight : Colors.textMuted} />
                 </View>
               </View>
-              {!hiddenStreaks.includes(languageKey(lang)) && <GoalLine goal={goals?.[lang]} />}
             </TouchableOpacity>
             {courseFor(lang) && lettersRow(courseFor(lang)!, true)}
             </React.Fragment>
@@ -3273,7 +3279,7 @@ const styles = StyleSheet.create({
   // The due count and tick end level with the last line of the row's texts
   languageUnder: { flexDirection: 'row', alignItems: 'flex-end', gap: 8 },
   languageTexts: { flex: 1, minWidth: 0 },
-  languageDue: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  languageDue: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 6 },
   languageRowDivider: { borderTopWidth: 1, borderTopColor: Colors.border },
   languageFlag: { fontSize: 22 },
   languageName: { flex: 1, fontSize: 16, color: Colors.text },

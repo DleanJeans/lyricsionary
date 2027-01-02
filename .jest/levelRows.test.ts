@@ -16,6 +16,11 @@ describe('Level rows (LYR-680)', () => {
     }
   });
 
+  it('shows a language\'s details in Review setup on a phone only once it is ticked', () => {
+    expect(session).toContain('const detailed = columns || on;');
+    expect(session).toMatch(/<Collapse open=\{detailed\}>\s*<LevelRowTexts/);
+  });
+
   it('has no Get closer button, and a button only for a step that can be reached', () => {
     expect(reach).not.toMatch(/Get closer|closerLabel/);
     expect(reach).toContain("if (!next || nextLevelKind(next) !== 'reach')");

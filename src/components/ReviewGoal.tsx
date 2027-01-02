@@ -14,6 +14,8 @@ const FLAME_GRADIENT = gradientStyle(Platform.OS, `linear-gradient(90deg, #E1705
  * In a language's row of Review setup (LYR-370): today's words toward its goal, and its streak, laid out as the level
  * row over it (LYR-680): the flame in the icon column, then the bar, the streak's days and today's count
  */
+export const GOAL_LINE_HEIGHT = 16;
+
 export function GoalLine({ goal }: { goal: LanguageGoal | undefined }) {
   // Its place is kept while the goals are worked out, so the rows don't jump
   if (!goal) return <View style={styles.line} />;
@@ -87,7 +89,7 @@ export function GoalMetCard({ met }: { met: GoalMet }) {
 }
 
 const styles = StyleSheet.create({
-  line: { flexDirection: 'row', alignItems: 'center', gap: 3, minHeight: 16, paddingLeft: LEVEL_INDENT },
+  line: { flexDirection: 'row', alignItems: 'center', gap: 3, minHeight: GOAL_LINE_HEIGHT, paddingLeft: LEVEL_INDENT },
   flame: { width: LEVEL_ICON, alignItems: 'flex-start' },
   goal: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 7 },
   lineText: { fontSize: 12, color: Colors.textSecondary },

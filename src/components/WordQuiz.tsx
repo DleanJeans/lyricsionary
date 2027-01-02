@@ -2,7 +2,7 @@ import { usePerfRender } from '../utils/perfLog';
 import { Ionicons } from '@expo/vector-icons';
 import type { Rect } from '../utils/dropdownPlace';
 import React, { ReactNode, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, AppState, Platform, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, AppState, Platform, StyleSheet, TouchableOpacity, View, type StyleProp, type ViewStyle } from 'react-native';
 import BusyTouchable from './BusyTouchable';
 import { stepChange } from '../utils/stepChange';
 import { CoveredByStage, FULL_ICONS, SkillStage, TrackConfetti, useTrackCelebration } from './Celebration';
@@ -981,9 +981,9 @@ function movedSense(from: WordEntry, entry: WordEntry): { key: string; text: str
 export const signed = (n: number, unit = '') => `${n < 0 ? '−' : '+'}${Math.abs(n)}${unit}`;
 
 /** "⚡ Quick answer: ..." at the top of the skills panel, with a line under it (LYR-285) */
-export function QuickNote({ note, bare = false, iconRef, children }: { note: string; /** Where its points fly from (LYR-635) */ iconRef?: (view: View | null) => void; /** No line under it, when nothing follows */ bare?: boolean; /** A button at the end of its line */ children?: React.ReactNode }) {
+export function QuickNote({ note, bare = false, style, iconRef, children }: { note: string; style?: StyleProp<ViewStyle>; /** Where its points fly from (LYR-635) */ iconRef?: (view: View | null) => void; /** No line under it, when nothing follows */ bare?: boolean; /** A button at the end of its line */ children?: React.ReactNode }) {
   return (
-    <View style={[styles.quickNote, bare && styles.quickNoteBare]}>
+    <View style={[styles.quickNote, bare && styles.quickNoteBare, style]}>
       <View ref={iconRef} collapsable={false}>
         <Ionicons name="flash" size={14} color={Colors.warning} style={styles.quickIcon} />
       </View>

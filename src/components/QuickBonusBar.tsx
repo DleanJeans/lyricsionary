@@ -22,8 +22,11 @@ const TICK_MS = 100;
 const MISSED_MS = 3000;
 const SLIDE_MS = 350;
 
-/** The Quick Bonus countdown above Check (LYR-406). Gone or not timed, it keeps its space, so nothing jumps */
-export default function QuickBonusBar({ label, limit, timer, picks, style }: QuickBonus & { style?: StyleProp<ViewStyle> }) {
+/**
+ * The Quick Bonus countdown (LYR-406). Gone or not timed, it keeps its space, so nothing jumps. Once `answered` it stops
+ * where it is, without its seconds, and `lost` greys it; one already gone by then gives up its space
+ */
+export default function QuickBonusBar({ label, limit, timer, picks, answered = false, lost = false, style }: QuickBonus & { answered?: boolean; lost?: boolean; style?: StyleProp<ViewStyle> }) {
   const [now, setNow] = useState(() => Date.now());
   const missedAt = useRef<number | null>(null);
   const clock = timer.clock(now);
@@ -34,16 +37,18 @@ export default function QuickBonusBar({ label, limit, timer, picks, style }: Qui
   const away = !view || (missedAt.current !== null && now - missedAt.current >= MISSED_MS);
 
   useEffect(() => {
+    if (answered) return;
     const id = setInterval(() => setNow(Date.now()), TICK_MS);
     return () => clearInterval(id);
-  }, []);
+  }, [answered]);
 
   // A running bar follows each tick; a new pick glides to its time
-  const fill = useSharedValue(view?.fill ?? 0);
+  const left = lost ? 0 : view?.fill ?? 0;
+  const fill = useSharedValue(left);
   const running = view?.phase === 'running';
   useEffect(() => {
-    fill.value = withTiming(view?.fill ?? 0, { duration: running ? TICK_MS : SLIDE_MS, easing: running ? Easing.linear : Easing.out(Easing.cubic) });
-  }, [view?.fill, running]);
+    fill.value = withTiming(left, { duration: running ? TICK_MS : SLIDE_MS, easing: running ? Easing.linear : Easing.out(Easing.cubic) });
+  }, [left, running]);
   const shown = useSharedValue(away ? 0 : 1);
   useEffect(() => {
     shown.value = withTiming(away ? 0 : 1, { duration: SLIDE_MS, easing: Easing.out(Easing.cubic) });
@@ -54,18 +59,20 @@ export default function QuickBonusBar({ label, limit, timer, picks, style }: Qui
   // Never timed, e.g. a quiz carried on after a reload: no space either
   const timed = useRef(false);
   if (view) timed.current = true;
-  if (!timed.current) return null;
+  if (!timed.current || (answered && away)) return null;
 
   const late = running && view!.fill * limit < 1.5;
-  const color = view?.phase === 'locked' ? Colors.success : missed ? Colors.textMuted : late ? Colors.orange : Colors.warning;
-  const text = missed ? 'Quick Bonus missed' : view?.phase === 'locked' ? `${label} locked` : label;
+  const gone = missed || lost;
+  const locked = !gone && view?.phase === 'locked';
+  const color = gone ? Colors.textMuted : locked ? Colors.success : late ? Colors.orange : Colors.warning;
+  const text = gone ? 'Quick Bonus missed' : locked ? `${label} locked` : label;
   return (
     <Animated.View style={[styles.wrap, style, barStyle]} pointerEvents="none" accessibilityElementsHidden={away} importantForAccessibility={away ? 'no-hide-descendants' : 'auto'}>
       <View style={styles.row}>
-        <Ionicons name={view?.phase === 'locked' ? 'checkmark' : 'flash'} size={14} color={color} />
+        <Ionicons name={locked ? 'checkmark' : 'flash'} size={14} color={color} />
         <Text style={[styles.label, { color }]}>{text}</Text>
         {clock?.paused ? <Ionicons name="pause" size={11} color={Colors.textSecondary} /> : null}
-        {view?.time ? <Text style={[styles.time, view.last && styles.last]}>{view.time}</Text> : null}
+        {!answered && view?.time ? <Text style={[styles.time, view.last && styles.last]}>{view.time}</Text> : null}
       </View>
       <View style={styles.track}>
         <Animated.View style={[styles.fill, { backgroundColor: color }, fillStyle]} />

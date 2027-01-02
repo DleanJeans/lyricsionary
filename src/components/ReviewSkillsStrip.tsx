@@ -10,6 +10,7 @@ import { SKILL_ICONS, SKILL_NAMES, skillType, wordScore } from '../utils/skills'
 import { CoveredByStage, FULL_ICONS, SkillStage, useCelebrating, useStage } from './Celebration';
 import CountUpText from './CountUpText';
 import PullDown from './PullDown';
+import QuickBonusBar, { type QuickBonus } from './QuickBonusBar';
 import { useFlights, useFlightsBusy, useFlightState } from './SkillFlights';
 import { Text } from './Text';
 import { QuickNote, ScoreBar, signed, StepBar } from './WordQuiz';
@@ -121,7 +122,7 @@ function UnlockLine({ at, below = false }: { at: number; below?: boolean }) {
  * The reviewed word's four skills at the bottom of a quiz: icon, name, a bar in two halves and the
  * points. The skill names are hidden until the strip is pressed (again to hide them); the skill this quiz trains is bold when they show. The entry is the word as the quiz shows it, so the points and the bars move as soon as it's answered.
  */
-export default function ReviewSkillsStrip({ entry: saved, typeId, practice = false, quick: note, answered = false, asked }: { entry: WordEntry; typeId?: string; practice?: boolean; /** Said on top when being quick skipped a skill ahead (LYR-285) */ quick?: string; answered?: boolean; /** The meaning the quiz asked about */ asked?: string }) {
+export default function ReviewSkillsStrip({ entry: saved, typeId, practice = false, quick: note, countdown, judged = false, answered = false, asked }: { entry: WordEntry; typeId?: string; practice?: boolean; /** Said on top when being quick skipped a skill ahead (LYR-285) */ quick?: string; /** The Quick Bonus still to be won, counting down where `quick` then says what it won (LYR-406) */ countdown?: QuickBonus; /** `quick` is this answer's */ judged?: boolean; answered?: boolean; /** The meaning the quiz asked about */ asked?: string }) {
   // Behind the saved word while points are on their way here (LYR-635)
   const flown = useFlightState((s) => s.entry);
   const flownQuick = useFlightState((s) => s.quick);
@@ -145,6 +146,10 @@ export default function ReviewSkillsStrip({ entry: saved, typeId, practice = fal
   const [pulled, setPulled] = useState(false);
   const [bodyHeight, setBodyHeight] = useState(0);
   const down = pulled && !!quick;
+  // Check takes the countdown back, but it stays until the result line takes its place
+  const [held, setHeld] = useState(countdown);
+  if (!answered && countdown !== held) setHeld(countdown);
+  const counting = countdown ?? (answered ? held : undefined);
   // A skill this answer took to 100% plays over the panel (LYR-430), then stays solid green in it
   const stage = useStage();
   const now = useCelebrating();
@@ -154,11 +159,14 @@ export default function ReviewSkillsStrip({ entry: saved, typeId, practice = fal
   return (
     <View style={styles.container}>
       {quick ? (
-        <QuickNote note={quick} bare={down} iconRef={flights?.node('note')}>
+        // As tall as the countdown it took over from, so nothing moves
+        <QuickNote note={quick} bare={down} style={held && !down ? styles.afterCountdown : undefined} iconRef={flights?.node('note')}>
           <TouchableOpacity onPress={() => setPulled(!down)} hitSlop={12} style={styles.pull} accessibilityRole="button" accessibilityLabel={down ? 'Show the skills' : 'Hide the skills'}>
             <Ionicons name={down ? 'chevron-up' : 'chevron-down'} size={18} color={Colors.textSecondary} />
           </TouchableOpacity>
         </QuickNote>
+      ) : counting ? (
+        <QuickBonusBar {...counting} answered={answered} lost={answered && judged && !note} style={styles.countdown} />
       ) : null}
       <PullDown down={down}>
       <CoveredByStage playing={playing}>
@@ -193,7 +201,7 @@ export default function ReviewSkillsStrip({ entry: saved, typeId, practice = fal
         </Animated.View>
         );
       })}
-      {answered && skillType(typeId)?.skills.includes('meaning') ? (
+      {answered && skillType(typeId)?.skills.includes('meaning') && shownMeanings(entry, asked) ? (
         <Animated.View entering={FadeIn.duration(250)} style={styles.meaningsSlot}>
           <Meanings key={entry.id} entry={entry} asked={asked} />
         </Animated.View>
@@ -222,6 +230,10 @@ const styles = StyleSheet.create({
   container: { backgroundColor: Colors.surface, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10 },
   body: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 8, columnGap: 14 },
   bodyUnderNote: { paddingTop: 8 },
+  // The line under it goes with it once it has slid away
+  countdown: { marginBottom: 8, paddingBottom: 8, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: Colors.border },
+  // The bar's 29 and its line's 8
+  afterCountdown: { minHeight: 37 + StyleSheet.hairlineWidth, alignItems: 'center' },
   // In the note's line without making it taller
   pull: { marginVertical: -2, paddingHorizontal: 2 },
   cell: { flexBasis: '44%', flexGrow: 1, gap: 4 },
